@@ -92,3 +92,36 @@ def test_vacuum_adapters_straight_and_elbow():
     f = {x["name"]: x for x in hw.catalog()["kinds"]["hose_adapter"]["fields"]}
     assert f["bend"]["options"] == list(more.VAC_BENDS) and len(f["a_size"]["options"]) == len(more.VAC_SIZES)
     assert hw.catalog()["kinds"]["hose_adapter"]["label"] == "Vacuum or hose adapter"
+
+
+def test_vacuum_adapter_threads_onto_the_hose():
+    from build123d import Align, Cylinder, Pos, mirror, Plane
+    from enclosure import hardware as hw
+    T = "threads onto the hose"
+    plain = hw.make("hose_adapter", b_fits="over the port", end_b=50.6, taper=0)
+    left = hw.make("hose_adapter", b_fits=T)
+    s = left["shape"]
+    assert s.is_valid and len(s.solids()) == 1 and left["info"]["end_a"] == 50.6            # the hose's 50 mm plus a little, and it is the bigger end
+    assert any("left-hand thread, 6 mm from ridge to ridge and 2.5 mm deep" in n and "anticlockwise" in n for n in left["notes"])
+    assert any("Cut a test piece" in c for c in left["checks"])
+    # The ridge stands 2.5 mm into the socket: a rod of the hose's valley size passes, one of its ridge size does not.
+    rod = lambda d: Pos(0, 0, 2) * Cylinder(d / 2, 20, align=(Align.CENTER, Align.CENTER, Align.MIN))   # noqa: E731
+    clear = s & rod(45.4)
+    assert clear is None or clear.volume < 1e-3
+    assert (s & rod(50.0)).volume > 500
+    # A right-hand one is its mirror image, not the same thing.
+    right = hw.make("hose_adapter", b_fits=T, thread_hand="right")["shape"]
+    assert right.volume == pytest.approx(s.volume, rel=1e-3)
+    both = s & right
+    assert both.volume < s.volume - 300
+    assert (mirror(s, Plane.XZ) & right).volume == pytest.approx(s.volume, rel=2e-3)
+    for kw in (dict(a_fits=T, end_b=35), dict(b_fits=T, bend="90° elbow"), dict(a_fits=T, bend="45° elbow", end_b=32, b_fits="over the port"),
+               dict(b_fits=T, thread_d=38, thread_pitch=4.5, thread_depth=1.8, end_a=57.2), dict(a_fits=T, b_fits=T)):
+        q = hw.make("hose_adapter", **kw)["shape"]
+        assert q.is_valid and len(q.solids()) == 1, kw
+    for bad in ({"b_fits": T, "thread_depth": 6}, {"b_fits": T, "thread_pitch": 1}, {"b_fits": T, "thread_hand": "up"}, {"b_fits": T, "thread_d": 5}):
+        with pytest.raises(ValueError):
+            hw.make("hose_adapter", **bad)
+    f = {x["name"]: x for x in hw.catalog()["kinds"]["hose_adapter"]["fields"]}
+    assert T in f["b_fits"]["options"] and f["thread_hand"]["options"] == ["left", "right"]
+    assert plain["shape"].is_valid

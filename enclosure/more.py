@@ -733,8 +733,22 @@ VAC_SIZES = {"custom (the diameter below)": None,
 VAC_BENDS = {"straight": 0.0, "45° elbow": 45.0, "90° elbow": 90.0}
 
 
+VAC_WAYS = ("inside the hose", "over the port", "threads onto the hose")
+
+
+def _hose_thread(socket_d: float, length: float, pitch: float, depth: float, hand: str):
+    """The thread inside a socket: a ridge winding round its wall that sits in the valleys of a
+    corrugated hose. Its flanks lean at 45 degrees where the pitch allows, so it prints unsupported."""
+    from bd_warehouse.thread import Thread
+    apex_w = pitch * 0.18
+    root_w = min(pitch * 0.82, apex_w + 2 * depth)
+    return Thread(apex_radius=socket_d / 2 - depth, apex_width=apex_w, root_radius=socket_d / 2 + 0.25, root_width=root_w, pitch=pitch,
+                  length=max(pitch * 1.2, length), hand=hand, end_finishes=("fade", "fade"))
+
+
 def hose_adapter(end_a=35.0, a_fits="inside the hose", end_b=58.0, b_fits="inside the hose", length_a=30.0, length_b=30.0, wall=2.0,
-                 a_size="custom (the diameter below)", b_size="custom (the diameter below)", bend="straight", taper=0.4):
+                 a_size="custom (the diameter below)", b_size="custom (the diameter below)", bend="straight", taper=0.4,
+                 thread_d=50.0, thread_pitch=6.0, thread_depth=2.5, thread_hand="left"):
     """A vacuum or hose adapter: joins a shop vac hose to a tool's dust port, two hoses, or a hose to a
     different vacuum. Each end either pushes inside a hose or socket, or slips over a port, with a
     slight taper so it wedges tight. Straight, or an elbow of 45 or 90 degrees. Start from a usual
@@ -747,16 +761,31 @@ def hose_adapter(end_a=35.0, a_fits="inside the hose", end_b=58.0, b_fits="insid
     la, lb, w, tp, ang = float(length_a), float(length_b), float(wall), float(taper), VAC_BENDS[bend]
     _rng("end A", A, 8, 200); _rng("end B", B, 8, 200); _rng("length A", la, 10, 100); _rng("length B", lb, 10, 100); _rng("wall", w, 1.4, 5)
     _rng("taper", tp, 0, 3)                        # on the diameter, over an end's length
-    ways = ("inside the hose", "over the port")
+    ways = VAC_WAYS
     if a_fits not in ways or b_fits not in ways:
-        raise ValueError(f"each end goes: {' or '.join(ways)}")
+        raise ValueError(f"each end goes: {', '.join(ways)}")
     said_taper = tp
     if ang:
         tp = max(tp, 0.04)                         # an elbow's pieces join cleanly with a hair of taper
+    # An end that screws onto the hose: a straight socket a little over the hose's ridges, with a thread inside.
+    td, tpitch, tdepth = float(thread_d), float(thread_pitch), float(thread_depth)
+    threaded = ways[2] in (a_fits, b_fits)
+    if threaded:
+        _rng("hose diameter over its ridges", td, 15, 150); _rng("thread pitch", tpitch, 2, 25)
+        _rng("thread depth", tdepth, 0.8, min(8.0, tpitch * 0.6, td / 6))
+        if thread_hand not in ("left", "right"):
+            raise ValueError("thread: left or right")
+        if a_fits == ways[2]:
+            A = td + 0.6
+        if b_fits == ways[2]:
+            B = td + 0.6
 
     def radii(d, fits):                            # (outside at the mouth, outside at the root, inside at the mouth, inside at the root)
         if fits == ways[0]:                        # a plug: the outside is the size, a touch smaller at the mouth
             return (d - tp) / 2, (d + tp) / 2, (d - tp) / 2 - w, (d + tp) / 2 - w
+        if fits == ways[2]:                        # threaded: straight sided, with a thicker wall to carry the thread
+            e = 0.02 if ang else 0.0
+            return d / 2 + w + 1.0 + e, d / 2 + w + 1.0, d / 2 + e, d / 2
         return (d + tp) / 2 + w, (d - tp) / 2 + w, (d + tp) / 2, (d - tp) / 2      # a socket: the inside is the size, wider at the mouth
     a_om, a_or, a_im, a_ir = radii(A, a_fits)
     b_om, b_or, b_im, b_ir = radii(B, b_fits)
@@ -772,6 +801,10 @@ def hose_adapter(end_a=35.0, a_fits="inside the hose", end_b=58.0, b_fits="insid
         outer = revolve(Plane.XZ * Polygon((0, 0), (a_om, 0), (a_or, z1), (b_or, z2), (b_om, z3), (0, z3), align=None), Axis.Z)
         inner = revolve(Plane.XZ * Polygon((0, -1), (a_im, -1), (a_im, 0), (a_ir, z1), (b_ir, z2), (b_im, z3), (b_im, z3 + 1), (0, z3 + 1), align=None), Axis.Z)
         body = outer - inner
+        if a_fits == ways[2]:
+            body += Pos(0, 0, 1.0) * _hose_thread(A, la - 2.0, tpitch, tdepth, thread_hand)
+        if b_fits == ways[2]:
+            body += Pos(0, 0, z2 + 1.0) * _hose_thread(B, lb - 2.0, tpitch, tdepth, thread_hand)
         length = z3
         how = "print it big end down as it stands, no supports"
     else:
@@ -787,6 +820,10 @@ def hose_adapter(end_a=35.0, a_fits="inside the hose", end_b=58.0, b_fits="insid
         outer += end_o.rotate(turn, ang)
         inner += end_i.rotate(turn, ang)
         body = outer - inner
+        if a_fits == ways[2]:
+            body += Pos(0, 0, 1.0) * _hose_thread(A, la - 2.0, tpitch, tdepth, thread_hand)
+        if b_fits == ways[2]:
+            body += (Pos(0, 0, z2 + 1.0) * _hose_thread(B, lb - 2.0, tpitch, tdepth, thread_hand)).rotate(turn, ang)
         if not body.is_valid:                      # same-size ends can leave a seam the modeller dislikes: tidy it, or nudge the bore
             for fix in (lambda: body.clean(), lambda: body.fix(), lambda: outer - inner.scale(1.0005)):
                 try:
@@ -800,11 +837,20 @@ def hose_adapter(end_a=35.0, a_fits="inside the hose", end_b=58.0, b_fits="insid
         length = max(bb.size.X, bb.size.Z)
         how = (f"a {ang:g}° elbow: print it standing on its big end with supports under the bend (tree supports, from the bed only), "
                "or lay it on its side and support the inside; either way 3 walls so the bend is strong")
-    notes = [f"vacuum adapter, {bend}: one end Ø{A:g} mm ({a_fits}), the other Ø{B:g} mm ({b_fits}), {length:.1f} mm long, walls {w:g} mm, "
+    say = lambda d, fits: (f"threads onto a Ø{td:g} mm hose" if fits == ways[2] else f"Ø{d:g} mm ({fits})")   # noqa: E731
+    notes = [f"vacuum adapter, {bend}: one end {say(A, a_fits)}, the other {say(B, b_fits)}, {length:.1f} mm long, walls {w:g} mm, "
              + (f"each end tapered {said_taper:g} mm on its diameter to wedge" if said_taper else "straight sided ends"), how,
              "measure the hose or port with calipers: 'inside the hose' takes the hose's inside diameter, 'over the port' the port's outside. "
              "The sizes in the list are nominal: makers differ by a millimetre or so"]
-    return _out(body, notes, ["hose cuffs are rubbery and ports are tapered: if it's loose, add 0.5 mm and reprint; the test piece tool cuts just one end to try first"],
+    if threaded:
+        notes.insert(1, f"the threaded end is a socket Ø{td + 0.6:g} mm inside with a {thread_hand}-hand thread, {tpitch:g} mm from ridge to ridge and {tdepth:g} mm deep, "
+                        f"to screw straight onto the hose the way its own cuff does: {'turn it anticlockwise to tighten' if thread_hand == 'left' else 'turn it clockwise to tighten'}")
+        notes.append("for the thread, measure the bare hose (or the part its cuff screws onto): the diameter across the tops of the ridges, the distance from one ridge to the next, "
+                     "and how far the ridges stand up. Most vacuum hoses wind left-handed: looking at the end, the ridge runs away from you as it goes anticlockwise")
+    if not body.is_valid or len(body.solids()) != 1:
+        raise ValueError("the adapter didn't come out as one sound piece at these sizes: try a slightly different thread depth or pitch")
+    return _out(body, notes, ["hose cuffs are rubbery and ports are tapered: if it's loose, add 0.5 mm and reprint; the test piece tool cuts just one end to try first"]
+                + (["the thread is cut to your three measurements, not to a known standard: print just the threaded end first (Cut a test piece) and try it on the hose"] if threaded else []),
                 {"length": round(length, 1), "bore": round(2 * min(a_im, a_ir, b_im, b_ir), 2), "end_a": A, "end_b": B})
 
 
@@ -1369,6 +1415,7 @@ KINDS = {
     "funnel": (funnel, "Funnel", {"top_d": 90.0, "neck_d": 18.0, "neck_length": 35.0, "height": 0.0, "wall": 1.6, "hang_tab": True}),
     "hose_adapter": (hose_adapter, "Vacuum or hose adapter", {"bend": "straight", "a_size": "custom (the diameter below)", "end_a": 35.0, "a_fits": "inside the hose",
                                                               "b_size": "custom (the diameter below)", "end_b": 58.0, "b_fits": "inside the hose", "taper": 0.4,
+                                                              "thread_d": 50.0, "thread_pitch": 6.0, "thread_depth": 2.5, "thread_hand": "left",
                                                                 "length_a": 30.0, "length_b": 30.0, "wall": 2.0}),
     "test_point_plate": (test_point_plate, "Test-point or jack plate", {"labels": "TP1|TP2|TP3|GND", "hole_d": 8.0, "pitch": 19.05, "text_size": 5.0,
                                                                          "thickness": 3.0, "rows": 1, "mount_holes": True}),
@@ -1449,6 +1496,8 @@ KIND_LABELS = {
     ("hose_adapter", "end_a"): ("End A diameter (when custom)", "len"), ("hose_adapter", "a_fits"): ("End A goes", "select"),
     ("hose_adapter", "end_b"): ("End B diameter (when custom)", "len"), ("hose_adapter", "b_fits"): ("End B goes", "select"),
     ("hose_adapter", "taper"): ("Taper on each end's diameter (0: straight sided)", "len"),
+    ("hose_adapter", "thread_d"): ("Threaded end: hose diameter over its ridges", "len"), ("hose_adapter", "thread_pitch"): ("Threaded end: ridge to ridge", "len"),
+    ("hose_adapter", "thread_depth"): ("Threaded end: how far the ridges stand up", "len"), ("hose_adapter", "thread_hand"): ("Threaded end: thread winds", "select"),
     ("hose_adapter", "length_a"): ("End A length", "len"), ("hose_adapter", "length_b"): ("End B length", "len"),
     ("test_point_plate", "labels"): ("Labels (put | between them)", "text"), ("test_point_plate", "hole_d"): ("Hole diameter", "len"),
     ("test_point_plate", "pitch"): ("Hole spacing (19.05: dual banana)", "len"), ("test_point_plate", "text_size"): ("Text height", "len"),
@@ -1473,7 +1522,7 @@ CHOICES = {
     **{(k, "face"): ["narrow face", "wide face"] for k in ("extrusion_offset_jig", "extrusion_freehand_jig")},
     ("flat_plate", "holes"): ["corners", "grid", "none"], ("slip_cap", "shape"): ["round", "square", "rectangle"],
     ("board_mount", "board"): list(BOARDS), ("board_mount", "style"): ["standoffs", "corner tray"], ("board_mount", "screw"): list(PILOT),
-    ("extrusion_bracket", "holes"): [1, 2], ("hose_adapter", "a_fits"): _WAYS, ("hose_adapter", "b_fits"): _WAYS,
+    ("extrusion_bracket", "holes"): [1, 2], ("hose_adapter", "a_fits"): list(VAC_WAYS), ("hose_adapter", "b_fits"): list(VAC_WAYS), ("hose_adapter", "thread_hand"): ["left", "right"],
     ("hose_adapter", "bend"): list(VAC_BENDS), ("hose_adapter", "a_size"): list(VAC_SIZES), ("hose_adapter", "b_size"): list(VAC_SIZES),
 }
 GROUPS = {
