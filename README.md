@@ -321,7 +321,7 @@ Each part comes as STEP and STL with a notes file, and the page's Parts tab draw
 
 ### Print plate
 
-`POST /api/plate` (the Print plate panel on the Parts tab) lays the box's printed parts and any parts
+`POST /api/plate` (the Print tab) lays the box's printed parts and any parts
 out on your bed, each turned the way it prints best, as a 3MF. With PrusaSlicer on the server (the
 Docker image has it) it also slices the plate for the real print time and grams, which the summary
 PDF and parts list then use. The times come from PrusaSlicer's default printer settings: your own

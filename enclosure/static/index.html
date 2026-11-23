@@ -164,6 +164,20 @@
   .card:hover, .card:focus-visible { border-color: var(--accent, #2f6fde); }
   .card b { font-size: 14px; }
   .card span { font-size: 12px; color: var(--muted); line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  details.opt { border: 1px solid var(--line); border-radius: 7px; padding: 4px 10px; margin: 6px 0; }
+  details.opt[open] { padding-bottom: 10px; background: var(--soft); }
+  details.opt > summary { font-weight: 600; color: var(--ink); font-size: 13px; margin: 3px 0; }
+  #addons { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 10px; }
+  #addons .row { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; margin: 5px 0; }
+  #addons .row > span { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); width: 100%; }
+  #addons button { border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 999px; font: inherit; font-size: 12.5px; padding: 4px 10px; cursor: pointer; }
+  #addons button[aria-pressed=true] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+  legend button.hide { border: none; background: none; color: var(--muted); font: inherit; font-size: 11px; text-transform: none; letter-spacing: 0; cursor: pointer; margin-left: 6px; text-decoration: underline; }
+  #makelist details.grp { border-top: 1px solid var(--line); padding: 2px 0; }
+  #makelist details.grp > summary { font-size: 14px; font-weight: 600; color: var(--ink); padding: 9px 0; margin: 0; }
+  #makelist details.grp > summary span { color: var(--muted); font-weight: 400; font-size: 12.5px; margin-left: 6px; }
+  #makelist details.grp[open] { padding-bottom: 14px; }
+  #platecount { font-size: 11px; opacity: .75; }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; }
   .chip { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); overflow: hidden; }
   .chip button { border: none; background: none; color: var(--ink); font: inherit; font-size: 13px; padding: 5px 10px; cursor: pointer; }
@@ -190,6 +204,7 @@
     <button role="tab" aria-selected="false" data-tab="make">Home</button>
     <button role="tab" aria-selected="true" id="boxestab">Boxes</button>
     <button role="tab" aria-selected="false" data-tab="parts">Parts</button>
+    <button role="tab" aria-selected="false" data-tab="print">Print <span id="platecount"></span></button>
     <button role="tab" aria-selected="false" data-tab="guide">Design guide</button>
   </div>
 </header>
@@ -197,14 +212,16 @@
   <span>Kind of box:</span>
   <button role="tab" aria-selected="true" data-tab="box">To a size</button>
   <button role="tab" aria-selected="false" data-tab="fit">Round a circuit board</button>
-  <button role="tab" aria-selected="false" data-tab="shapes">Hinged case, round, outline</button>
+  <button role="tab" aria-selected="false" data-tab="shapes" data-shape="case">Hinged case</button>
+  <button role="tab" aria-selected="false" data-tab="shapes" data-shape="round">Round, screw cap</button>
+  <button role="tab" aria-selected="false" data-tab="shapes" data-shape="outline">From an outline</button>
   <button role="tab" aria-selected="false" data-tab="stock">Fit a bought box</button>
 </nav>
 <main>
 <!-- ============ QUICK BOX ============ -->
 <form id="boxform" autocomplete="off" novalidate>
-  <p class="intro">An enclosure from a size and a few choices. Sizes are in the units chosen at the top, measured from the centre of the inside, with Z up. Files are always millimetres. The preview updates as you type.</p>
-  <details class="startbox" id="describe" open>
+  <p class="intro">A box from a size. Add only the features you want below. The preview updates as you type.</p>
+  <details class="startbox" id="describe">
     <summary>Describe it in words</summary>
     <p class="hint">Name the board (a Raspberry Pi, an Arduino Uno, or a size like 80x50), the connectors and controls, a display or batteries, and where it lives. It reads keywords, and lists everything it assumed.</p>
     <textarea name="ds_text" rows="3" style="width:100%;font:inherit;font-size:13px;border:1px solid var(--line);border-radius:5px;padding:6px;background:var(--bg);color:var(--ink)" placeholder="ESP32 board 60x40, USB-C, two buttons, OLED, wall-mounted, splash-proof"></textarea>
@@ -596,7 +613,8 @@
       <input type="radio" name="format" id="f-sw" value="solidworks"><label for="f-sw" title="STEP plus a SolidWorks macro that builds the box as editable features">+ SolidWorks</label>
     </div>
     <label class="check" style="margin:0"><input name="stl" type="checkbox" checked> STL</label>
-    <button class="go" type="submit">Download</button><button class="plain" type="button" id="boxkit" title="Plate 3MF, STLs, STEP, pictures and a README in one folder">Print folder</button>
+    <button class="go" type="submit">Download</button><button class="plain" type="button" id="boxadd">Add to print plate</button>
+    <details style="width:100%"><summary>More: fit a board, share link, open and save, Onshape</summary>
     <div class="links small" style="width:100%;margin:0">
       <button class="plain" type="button" id="tofit">Fit a board in it</button>
       <button class="plain" type="button" id="toonshape" hidden>Send to Onshape</button>
@@ -606,7 +624,7 @@
       <button class="plain" type="button" id="savebtn">Save version</button>
       <input type="file" id="openfile" accept=".json" hidden>
       <span class="hint" id="sharestate" style="margin:0;align-self:center"></span>
-    </div>
+    </div></details>
     <details id="library" style="width:100%" hidden>
       <summary>Team library (shared on this server)</summary>
       <div class="grid g2" style="margin-top:6px">
@@ -729,7 +747,7 @@
 </form>
 
 <form id="partform" autocomplete="off" novalidate hidden>
-  <p class="intro">Screws, nuts, washers, spacers, springs, clips, wheels, brackets, holders, labels, battery compartments, Gridfinity bins and more: the Make page lists them all. Reference parts are the standard part at its standard size, to drop into an assembly; parts for printing have their threads modelled with clearance, so a printed bolt goes into a printed nut.</p>
+  <p class="intro">Pick a part and type its sizes. Home lists them all with a search.</p>
   <fieldset class="first">
     <legend>Part</legend>
     <div class="grid g2">
@@ -748,7 +766,7 @@
       <label class="f" id="pmat-wrap">Plastic<select name="pmaterial"></select></label>
     </div>
   </fieldset>
-  <div class="actions"><button class="go" type="submit">Download STEP + STL</button><button class="plain" type="button" id="partkit" title="Plate 3MF, STL, STEP, pictures and a README in one folder">Print folder</button><button class="plain" type="button" id="padd">Add to print plate</button><button class="plain" type="button" id="pos" hidden>Send to Onshape</button><span class="hint" id="pstate"></span></div>
+  <div class="actions"><button class="go" type="submit">Download STEP + STL</button><button class="plain" type="button" id="padd">Add to print plate</button><button class="plain" type="button" id="pos" hidden>Send to Onshape</button><span class="hint" id="pstate"></span></div>
   <details id="mypresets">
     <summary>My presets: sizes you use again</summary>
     <div class="links" style="align-items:end;margin-top:6px"><label class="f" style="flex:1">Name<input id="preset_name" maxlength="60" placeholder="Garage shelf bracket"></label>
@@ -763,29 +781,12 @@
     <button class="plain" type="button" id="plibsave">Save this part's settings</button>
     <div id="plibout"></div>
   </details>
-  <fieldset>
-    <legend>Print plate</legend>
-    <p class="hint">Everything you'll print, laid out on one bed as a 3MF file, each part turned the way it prints best. With PrusaSlicer on the server you also get its print time and grams.</p>
-    <div id="platelist"></div>
-    <label class="check"><input type="checkbox" name="plate_box" checked> The box from Quick box (base and lid)</label>
-    <div class="grid g2">
-      <label class="f">Printer bed<select name="plate_bed">
-        <option value="prusa-mk4">Prusa MK4 / MK3 (250 x 210)</option><option value="prusa-mini">Prusa Mini (180 x 180)</option>
-        <option value="bambu-x1">Bambu X1 / P1 (256 x 256)</option><option value="bambu-h3c">Bambu H3C (330 x 320)</option><option value="ender-3">Ender 3 (220 x 220)</option>
-        <option value="prusa-xl">Prusa XL (360 x 360)</option><option value="voron-350">Voron 350</option></select></label>
-      <label class="f">Plastic<select name="plate_mat"><option>PETG</option><option>PLA</option><option>ABS</option><option>ASA</option></select></label>
-    </div>
-    <div class="links"><button class="plain" type="button" id="plateshow">Lay it out</button><button class="go" type="button" id="platedl">Download 3MF</button><button class="plain" type="button" id="platekit">Print folder</button></div>
-    <p class="hint">A print folder is everything for one design in one zip: the plate as 3MF with every part turned to print, each part as STL and STEP, pictures of the 3D view, a README with sizes, print settings, time and filament, and for a Bambu bed a script that slices the plate in your Bambu Studio. It uses the bed and plastic chosen here.</p>
-  </fieldset>
 </form>
 
 <form id="shapeform" autocomplete="off" novalidate hidden>
-  <p class="intro">Other kinds of box: a hinged case with snap latches, a round box with a screw-on cap, or a box shaped to an outline you draw.</p>
-  <fieldset class="first">
+  <fieldset class="first" data-shape="case">
     <legend>Hinged case, snap latches</legend>
     <p class="hint">A parts-organiser style case: a tray, a lid that snaps onto hinges along the back, and separate latch tabs that pivot on the lid and click onto the tray. Every joint is a printed ball in a printed socket, so there's nothing to buy.</p>
-        <p class="hint" id="cs_inside">Inside it: <button type="button" class="add" data-jump="cs_secs">Sections side by side</button> <button type="button" class="add" data-jump="cs_dx">Fixed dividers</button> <button type="button" class="add" data-jump="cs_ic">Lift-out bins</button> <button type="button" class="add" data-jump="cs_gc">Gridfinity bins</button> <button type="button" class="add" data-jump="cs_pk">Pocket tray</button></p>
 <div class="grid">
       <label class="f">Inside length<span class="unit" data-unit="mm"><input name="cs_l" type="number" min="45" step="1" value="160"></span></label>
       <label class="f">Inside width<span class="unit" data-unit="mm"><input name="cs_w" type="number" min="30" step="1" value="100"></span></label>
@@ -796,17 +797,25 @@
       <label class="f">Corner radius<span class="unit" data-unit="mm"><input name="cs_r" type="number" min="0.6" step="0.5" value="3"></span></label>
       <label class="f">Hinges (0: automatic)<input name="cs_hinges" type="number" min="0" max="6" step="1" value="0"></label>
       <label class="f">Latches (0: automatic)<input name="cs_latches" type="number" min="0" max="6" step="1" value="0"></label>
-      <label class="f">Dividers across the length<input name="cs_dx" type="number" min="0" max="12" step="1" value="0"></label>
-      <label class="f">Dividers across the width<input name="cs_dy" type="number" min="0" max="12" step="1" value="0"></label>
     </div>
     <label class="check"><input type="checkbox" name="cs_ribs" checked> Ribs under the lid over the dividers (keeps small parts in their pockets)</label>
-    <p class="hint" style="margin-top:10px"><b>Sections side by side</b>: list what goes in the case and it is laid out for you, one section after another along the length with a wall between. The sections set the case's inside length and width (and the height, if something is taller), so you only type what each thing needs.</p>
+    <p class="hint" style="margin-top:10px">What goes inside. Open the one you want and leave the rest shut.</p>
+    <details class="opt"><summary>A space for each thing: sections laid out for you</summary>
+    <p class="hint"><b>Sections side by side</b>: list what goes in the case and it is laid out for you, one section after another along the length with a wall between. The sections set the case's inside length and width (and the height, if something is taller), so you only type what each thing needs.</p>
     <div class="rows" id="cs_secs"></div>
     <div class="links"><button type="button" class="add" data-sec="space">+ A space for a thing</button><button type="button" class="add" data-sec="holes">+ A block of holes</button><button type="button" class="add" data-sec="cells">+ Compartments</button><button type="button" class="add" data-sec="open">+ Open space (what is left of the row)</button><button type="button" class="add" data-sec="break">+ Start a new row (nearer the latches)</button></div>
     <label class="check"><input type="checkbox" name="cs_sfront"> Put the first row along the front, by the latches (unticked: along the back, by the hinges)</label>
     <label class="f">Walls between sections and compartments<span class="unit" data-unit="mm"><input name="cs_swall" type="number" min="0.8" max="6" step="0.1" value="1.2"></span></label>
     <p class="hint">Just list things and the layout is worked out: in one row or two, whichever is more compact, always with the hinges on a long side. To lay it out yourself, use "Start a new row": the first row runs along the back by the hinges, and each new row sits in front of the last, nearer the latches. In a row, things with a set size keep it, compartments take as many columns as the case's length allows, and an open space takes whatever is left. A block of holes is solid to the top of the tray, with the holes and the slot cut down into its top.</p>
-    <p class="hint" style="margin-top:10px"><b>Lift-out inserts</b> (instead of dividers): loose bins on a grid of cells that fill the tray. They stand the full inside height, so the lid holds them and their contents down.</p>
+    </details>
+    <details class="opt"><summary>Fixed dividers</summary>
+    <div class="grid g2">
+      <label class="f">Dividers across the length<input name="cs_dx" type="number" min="0" max="12" step="1" value="0"></label>
+      <label class="f">Dividers across the width<input name="cs_dy" type="number" min="0" max="12" step="1" value="0"></label>
+    </div>
+    </details>
+    <details class="opt"><summary>Lift-out bins</summary>
+    <p class="hint"><b>Lift-out inserts</b> (instead of dividers): loose bins on a grid of cells that fill the tray. They stand the full inside height, so the lid holds them and their contents down.</p>
     <div class="grid">
       <label class="f">Cells along the length (0: none)<input name="cs_ic" type="number" min="0" max="12" step="1" value="0"></label>
       <label class="f">Cells across the width<input name="cs_ir" type="number" min="0" max="12" step="1" value="0"></label>
@@ -819,7 +828,9 @@
       <label class="check"><input type="checkbox" name="cs_iscoop"> Rounded front inside (scoop)</label>
       <label class="check"><input type="checkbox" name="cs_ilabel"> Label tab along the back</label>
     </div>
-    <p class="hint" style="margin-top:10px"><b>Or Gridfinity bins</b>: a Gridfinity baseplate is built into the tray's floor and standard bins drop into it, so bins move between this case and anything else Gridfinity. A unit is 42 mm; the grid sets the case's inside length and width.</p>
+    </details>
+    <details class="opt"><summary>Gridfinity bins</summary>
+    <p class="hint"><b>Or Gridfinity bins</b>: a Gridfinity baseplate is built into the tray's floor and standard bins drop into it, so bins move between this case and anything else Gridfinity. A unit is 42 mm; the grid sets the case's inside length and width.</p>
     <div class="grid">
       <label class="f">Units along the length (0: none)<input name="cs_gc" type="number" min="0" max="9" step="1" value="0"></label>
       <label class="f">Units across the width<input name="cs_gr" type="number" min="0" max="9" step="1" value="0"></label>
@@ -827,14 +838,17 @@
     </div>
     <label class="f">Bigger bins (units along x units across : how many)<input name="cs_gbins" type="text" placeholder="2x1:2, 2x2:1" autocomplete="off"></label>
     <label class="check"><input type="checkbox" name="cs_gfill" checked> Fill the rest with 1 x 1 bins (untick to leave room for bins you already have)</label>
-    <p class="hint" style="margin-top:10px"><b>Or a pocket tray</b>: one lift-out tray with a pocket for each thing (sockets, bits, probes, a meter). Write each as a shape and a size, then a colon and how many: <code>round 12:6, rect 40x25:2, slot 80x12</code>. A round takes its diameter; a rect and a slot (round ends) take length x width.</p>
+    </details>
+    <details class="opt"><summary>Pocket tray</summary>
+    <p class="hint"><b>Or a pocket tray</b>: one lift-out tray with a pocket for each thing (sockets, bits, probes, a meter). Write each as a shape and a size, then a colon and how many: <code>round 12:6, rect 40x25:2, slot 80x12</code>. A round takes its diameter; a rect and a slot (round ends) take length x width.</p>
     <div class="grid g2">
       <label class="f">Pockets<input name="cs_pk" type="text" placeholder="round 12:6, slot 80x12, rect 40x25:2" autocomplete="off"></label>
       <label class="f">Pocket depth (0: to suit)<span class="unit" data-unit="mm"><input name="cs_pkd" type="number" min="0" step="1" value="0"></span></label>
     </div>
-    <div class="links"><button class="plain" type="button" id="csshow">Show it</button><button class="plain" type="button" id="cslink">Copy link</button><button class="go" type="button" id="csdl">Download STEP + STL</button><button class="plain" type="button" id="cstest" title="Just the top of each block of holes, with its holes and slot: a few minutes to print, to try the fit before printing the whole case">Download the test piece (holes and slot only)</button><button class="plain" type="button" id="cskit">Print folder</button><button class="plain" type="button" id="cspreset">Save as my preset</button></div>
+    </details>
+    <div class="links"><button class="plain" type="button" id="csshow">Show it</button><button class="plain" type="button" id="cslink">Copy link</button><button class="go" type="button" id="csdl">Download STEP + STL</button><button class="plain" type="button" id="cstest" title="Just the top of each block of holes, with its holes and slot: a few minutes to print, to try the fit before printing the whole case">Download the test piece (holes and slot only)</button><button class="plain" type="button" id="csadd">Add to print plate</button><button class="plain" type="button" id="cspreset">Save as my preset</button></div>
   </fieldset>
-  <fieldset>
+  <fieldset class="first" data-shape="round">
     <legend>Round box, screw-on cap</legend>
     <div class="grid">
       <label class="f">Inside diameter<span class="unit" data-unit="mm"><input name="rb_d" type="number" min="20" step="1" value="70"></span></label>
@@ -848,7 +862,7 @@
     <label class="f">Cap holes: x, y, diameter; separated by semicolons<input name="rb_cap" placeholder="0, 0, 12"></label>
     <div class="links"><button class="plain" type="button" id="rbshow">Show it</button><button class="go" type="button" id="rbdl">Download STEP + STL</button></div>
   </fieldset>
-  <fieldset>
+  <fieldset class="first" data-shape="outline">
     <legend>Box or shaped tray from an outline (DXF)</legend>
     <p class="hint">Draw a shape as one closed outline in Onshape, SolidWorks, KiCad or Inkscape and export it as DXF in mm. As a box, the walls go outside it and circles inside it become standoffs. As a tray, you get a block with a pocket that shape: trace a tool or a part and it becomes a holder, a drawer insert or a case insert.</p>
     <div class="grid g2"><label class="f">Outline DXF<input type="file" name="ol_dxf" accept=".dxf"></label>
@@ -870,6 +884,28 @@
   </fieldset>
 </form>
 
+<form id="printform" autocomplete="off" novalidate hidden>
+  <p class="intro">Everything you're going to print, laid out on your bed and sliced for time and filament. Put things here with "Add to print plate" on a box, a case or a part.</p>
+  <fieldset class="first">
+    <legend>On the plate</legend>
+    <div id="platelist"></div>
+    <div class="links"><button class="plain" type="button" id="plateclear">Clear the plate</button></div>
+  </fieldset>
+  <fieldset>
+    <legend>Printer</legend>
+    <div class="grid g2">
+      <label class="f">Printer bed<select name="plate_bed">
+        <option value="prusa-mk4">Prusa MK4 / MK3 (250 x 210)</option><option value="prusa-mini">Prusa Mini (180 x 180)</option>
+        <option value="bambu-x1">Bambu X1 / P1 (256 x 256)</option><option value="bambu-h3c">Bambu H3C (330 x 320)</option><option value="ender-3">Ender 3 (220 x 220)</option>
+        <option value="prusa-xl">Prusa XL (360 x 360)</option><option value="voron-350">Voron 350</option></select></label>
+      <label class="f">Plastic<select name="plate_mat"><option>PETG</option><option>PLA</option><option>ABS</option><option>ASA</option></select></label>
+      <label class="f">Filament price<span class="unit" data-unit="$/kg"><input name="plate_price" type="number" min="1" step="1" value="25"></span></label>
+    </div>
+  </fieldset>
+  <div class="actions"><button class="go" type="button" id="plateshow">Lay it out and slice</button><button class="plain" type="button" id="platedl">Download 3MF</button><button class="plain" type="button" id="platekit">Print folder</button>
+    <p class="hint" style="width:100%">Laying it out turns each part the way it prints best, packs the bed (more plates if it overflows) and gives the print time, grams and cost. The 3MF opens in any slicer. A print folder is one zip with the 3MF, every part as STL and STEP, pictures and a README, and for a Bambu bed a script that slices it in your Bambu Studio.</p></div>
+</form>
+
 <form id="customform" autocomplete="off" novalidate hidden>
   <p class="intro">A shape drawn from your description. It was written by an AI model and hasn't been tested the way the listed parts are: check the sizes here and in your slicer before you print it.</p>
   <fieldset class="first">
@@ -877,7 +913,7 @@
     <p class="hint" id="cu_text"></p>
     <p id="cu_say" style="font-size:13.5px;margin:6px 0"></p>
     <ul class="notes" id="cu_unsure"></ul>
-    <div class="links"><button class="go" type="button" id="cu_dl">Download STL + STEP</button><button class="plain" type="button" id="cu_back">Describe something else</button></div>
+    <div class="links"><button class="go" type="button" id="cu_dl">Download STL + STEP</button><button class="plain" type="button" id="cu_add">Add to print plate</button><button class="plain" type="button" id="cu_back">Describe something else</button></div>
   </fieldset>
   <fieldset>
     <legend>Change it</legend>
@@ -922,11 +958,11 @@
 </section>
 <article id="make" hidden>
   <h2>What do you want to make?</h2>
-  <p class="lead">Pick a thing, type its sizes, and download it as STL and STEP, or as a print folder with the plate laid out. Everything here prints without supports.</p>
+  <p class="lead">Describe it, search for it, or open a group below.</p>
   <div id="ask">
     <b>Describe a custom part</b>
-    <textarea id="askq" rows="3" maxlength="2000" placeholder="A bracket to hold a 32 mm pipe 40 mm off a wall with two M4 screws. Or: a hinged case for my 150 x 60 x 25 mm multimeter, 8 screwdriver bits and 6 small compartments." aria-label="Describe the part you want"></textarea>
-    <div class="links"><button class="go" type="button" id="askgo">Make it</button><span class="hint" id="asksay">Say what it is, what it holds or fits, and the sizes you know. If one of the parts below fits, it opens with your sizes filled in; if not, a new shape is drawn for you.</span></div>
+    <textarea id="askq" rows="2" maxlength="2000" placeholder="A bracket to hold a 32 mm pipe 40 mm off a wall with two M4 screws. Or: a hinged case for my 150 x 60 x 25 mm multimeter, 8 screwdriver bits and 6 small compartments." aria-label="Describe the part you want"></textarea>
+    <div class="links"><button class="go" type="button" id="askgo">Make it</button><span class="hint" id="asksay">Say what it is, what it fits, and the sizes you know.</span></div>
   </div>
   <input id="makeq" type="search" placeholder="Search: bracket, cable, knob, bin, fan..." aria-label="Search the things to make" autocomplete="off">
   <div id="makepresets"></div>
@@ -1137,7 +1173,7 @@ const h = (tag, attrs = {}, ...kids) => {
   for (const k of kids.flat()) if (k != null) e.append(k);
   return e;
 };
-const boxform = $("#boxform"), fitform = $("#fitform"), stockform = $("#stockform");
+const boxform = $("#boxform"), fitform = $("#fitform"), stockform = $("#stockform"), printform = $("#printform");
 const SCREWS = ["M2", "M2.5", "M3", "M4"];
 const FACES = [["left", "Left wall (-X)"], ["right", "Right wall (+X)"], ["front", "Front wall (-Y)"], ["back", "Back wall (+Y)"], ["lid", "Lid"], ["floor", "Floor"]];
 const WALL = new Set(["left", "right", "front", "back"]);
@@ -1501,7 +1537,7 @@ scene.add(new THREE.HemisphereLight(0xffffff, 0x666666, 2.2));
 const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(1, 2, 1.5); scene.add(sun);
 const world = new THREE.Group(); world.rotation.x = -Math.PI / 2; scene.add(world);
 const loader = new STLLoader();
-const views = { box: null, fit: null, stock: null, parts: null, shapes: null, custom: null };
+const views = { box: null, fit: null, stock: null, parts: null, shapes: null, custom: null, print: null };
 let current = null, tab = "box";
 function themeColors() { scene.background = new THREE.Color(getComputedStyle(document.documentElement).getPropertyValue("--view").trim()); }
 themeColors(); matchMedia("(prefers-color-scheme: dark)").addEventListener("change", themeColors);
@@ -2006,6 +2042,7 @@ function openPart(part) {
   }
   if (files) { const keep = {}; for (const el of $$("#pfields input, #pfields select")) if (el.type !== "file") keep[el.name] = el.type === "checkbox" ? el.checked : el.value;
     partFields(); for (const [n, v] of Object.entries(keep)) { const el = partform.elements[n]; if (el) { if (el.type === "checkbox") el.checked = v; else el.value = v; } } }
+  syncFinish();
   partPreview();
 }
 // ---------- My presets (this browser) ----------
@@ -2014,7 +2051,7 @@ function presets() { try { return JSON.parse(localStorage.getItem(MY_PRESETS) ||
 function keepPresets(list) { try { localStorage.setItem(MY_PRESETS, JSON.stringify(list.slice(0, 60))); } catch {} showPresets(); }
 function savePreset(p) { keepPresets([p, ...presets().filter(q => q.name !== p.name)]); }
 function openPreset(p) {
-  if (p.type === "case") { applyCase(p.case); selectTab("shapes"); $("#csshow").click(); }
+  if (p.type === "case") { applyCase(p.case); selectShape("case"); $("#csshow").click(); }
   else { selectTab("parts"); openPart(p.part); }
 }
 function presetChips() {
@@ -2035,13 +2072,13 @@ $("#presetsave").onclick = () => {
 for (const b of $$("#cs_inside [data-jump]")) b.onclick = () => { const el = shapeform.elements[b.dataset.jump] || $("#" + b.dataset.jump).nextElementSibling; el.scrollIntoView({ block: "center", behavior: "smooth" }); el.focus({ preventScroll: true }); };
 $("#cspreset").onclick = () => {
   const b = caseBody(), name = `Case ${+(b.size[0] / U).toFixed(2)} × ${+(b.size[1] / U).toFixed(2)} × ${+(b.size[2] / U).toFixed(2)} ${UNIT()}` + (b.grid_cols ? `, Gridfinity ${b.grid_cols}×${b.grid_rows}` : "") + (b.insert_cols ? `, ${b.insert_cols}×${b.insert_rows} bins` : "");
-  savePreset({ name, type: "case", case: b }); report.replaceChildren(msg("ok", `Saved as "${name}". It's on the Make page and under My presets on the Parts tab.`));
+  savePreset({ name, type: "case", case: b }); report.replaceChildren(msg("ok", `Saved as "${name}". It's on the Home page and under My presets on the Parts tab.`));
 };
 // The bed and the plastic are remembered too.
 function rememberPrinter() {
-  for (const n of ["plate_bed", "plate_mat"]) {
-    const el = partform.elements[n];
-    try { const v = localStorage.getItem("enclosure." + n); if (v && [...el.options].some(o => o.value === v)) el.value = v; } catch {}
+  for (const n of ["plate_bed", "plate_mat", "plate_price"]) {
+    const el = printform.elements[n];
+    try { const v = localStorage.getItem("enclosure." + n); if (v && (!el.options || [...el.options].some(o => o.value === v))) el.value = v; } catch {}
     el.addEventListener("change", () => { try { localStorage.setItem("enclosure." + n, el.value); } catch {} });
   }
 }
@@ -2049,12 +2086,12 @@ function rememberPrinter() {
 const BOXES = [
   ["Box to a size", "An enclosure from inside sizes: lid, holes, vents, text, handles, magnets, mounting, Gridfinity feet or bins inside.", "enclosure case project box lid", () => selectTab("box")],
   ["Box round a circuit board", "Fit an enclosure to a KiCad board or a board's size, with standoffs and connector openings.", "pcb kicad enclosure fit", () => selectTab("fit")],
-  ["Hinged case with snap latches", "A parts-organiser case: tray, hinged lid, latch tabs, with dividers, lift-out bins or Gridfinity bins.", "organiser organizer storage case inserts bins latch", () => { selectTab("shapes"); $("[name=cs_l]").closest("fieldset").scrollIntoView({ block: "start" }); }],
+  ["Hinged case with snap latches", "A parts-organiser case: tray, hinged lid, latch tabs, with dividers, lift-out bins or Gridfinity bins.", "organiser organizer storage case inserts bins latch", () => selectShape("case")],
   ["Box with Gridfinity bins inside", "A lidded box with a Gridfinity baseplate in its floor and bins to drop in.", "gridfinity bins organiser organizer storage box baseplate", () => { selectTab("box"); const c = $("#gi_on"); if (!c.checked) c.click(); c.scrollIntoView({ block: "center" }); }],
-  ["Case for a set of things", "A hinged case laid out for you: list a thing to drop in, a block of holes, some compartments, and it sizes itself round them.", "organiser organizer kit case sections tool set custom layout compartments holes", () => { selectTab("shapes"); $("#cs_secs").scrollIntoView({ block: "center" }); if (!$$("#cs_secs .item").length) $("[data-sec=space]").click(); }],
-  ["Hinged case with Gridfinity bins", "The snap-latch organiser case with a Gridfinity baseplate in the tray and bins sized to it.", "gridfinity bins organiser organizer case hinged latch", () => { selectTab("shapes"); const e = shapeform.elements; if (!+e.cs_gc.value) { e.cs_gc.value = 3; e.cs_gr.value = 2; } e.cs_gc.scrollIntoView({ block: "center" }); e.cs_gc.focus({ preventScroll: true }); }],
-  ["Round box with a screw-on cap", "A threaded jar: a round body and a cap that screws on.", "jar container thread tube", () => { selectTab("shapes"); $("[name=rb_d]")?.closest("fieldset").scrollIntoView({ block: "start" }); }],
-  ["Box or tray to an outline", "A box whose shape follows an outline you draw, or a tray with a pocket that shape to hold a tool or a part.", "custom shape dxf shadow board tool holder insert foam", () => { selectTab("shapes"); $("#olshow").closest("fieldset").scrollIntoView({ block: "start" }); }],
+  ["Case for a set of things", "A hinged case laid out for you: list a thing to drop in, a block of holes, some compartments, and it sizes itself round them.", "organiser organizer kit case sections tool set custom layout compartments holes", () => { selectShape("case"); $("#cs_secs").closest("details").open = true; $("#cs_secs").scrollIntoView({ block: "center" }); if (!$$("#cs_secs .item").length) $("[data-sec=space]").click(); }],
+  ["Hinged case with Gridfinity bins", "The snap-latch organiser case with a Gridfinity baseplate in the tray and bins sized to it.", "gridfinity bins organiser organizer case hinged latch", () => { selectShape("case"); const e = shapeform.elements; if (!+e.cs_gc.value) { e.cs_gc.value = 3; e.cs_gr.value = 2; } e.cs_gc.closest("details").open = true; e.cs_gc.scrollIntoView({ block: "center" }); e.cs_gc.focus({ preventScroll: true }); }],
+  ["Round box with a screw-on cap", "A threaded jar: a round body and a cap that screws on.", "jar container thread tube", () => selectShape("round")],
+  ["Box or tray to an outline", "A box whose shape follows an outline you draw, or a tray with a pocket that shape to hold a tool or a part.", "custom shape dxf shadow board tool holder insert foam", () => selectShape("outline")],
   ["Fit a bought box", "Check a board against an off-the-shelf enclosure and get drilling templates.", "hammond stock enclosure template", () => selectTab("stock")],
 ];
 let makeBest = null;
@@ -2070,10 +2107,11 @@ function showMake() {
   };
   const out = [];
   const boxes = BOXES.filter(([t, d, w]) => hit(t, d, w, "boxes cases"));
-  if (boxes.length) out.push(h("h3", {}, "Boxes and cases"), h("div", { class: "cards" }, boxes.map(([t, d, , go]) => card(t, d, go))));
+  const group = (name, cards, open) => h("details", { class: "grp", open: open || q.length > 0 }, h("summary", {}, name, h("span", {}, String(cards.length))), h("div", { class: "cards" }, cards));
+  if (boxes.length) out.push(group("Boxes and cases", boxes.map(([t, d, , go]) => card(t, d, go)), true));
   if (PARTS) for (const g of [...PARTS.groups, "Other"]) {
     const kinds = Object.entries(PARTS.kinds).filter(([k, v]) => v.group === g && hit(v.label, v.doc, v.words, g, k)).sort((a, b) => a[1].rank - b[1].rank);
-    if (kinds.length) out.push(h("h3", {}, g), h("div", { class: "cards" }, kinds.map(([k, v]) => card(v.label, v.doc, () => { selectTab("parts"); openPart({ kind: k, params: {} }); }))));
+    if (kinds.length) out.push(group(g, kinds.map(([k, v]) => card(v.label, v.doc, () => { selectTab("parts"); openPart({ kind: k, params: {} }); }))));
   }
   if (!out.length) out.push(h("p", { class: "lead", style: "margin-top:16px" }, "Nothing by that name. Try another word, or clear the search."));
   $("#makelist").replaceChildren(...out);
@@ -2110,7 +2148,7 @@ $("#askgo").onclick = async () => {
     say.textContent = "";
     const note = [d.say, ...(d.unsure || []).map(u => "Check: " + u)].filter(Boolean).join(" ");
     if (d.type === "part") { selectTab("parts"); openPart({ kind: d.kind, params: d.params }); }
-    else if (d.type === "case") { selectTab("shapes"); applyCase(d.case); $("#csshow").click(); }
+    else if (d.type === "case") { selectShape("case"); applyCase(d.case); $("#csshow").click(); }
     if (d.type !== "custom" && note) { $("#asknote").textContent = "From your description: " + note; $("#asknote").hidden = false; }
     else showCustom(d, text);
   });
@@ -2528,7 +2566,7 @@ function openCaseLink() {
   try {
     const raw = atob(m[1].replace(/-/g, "+").replace(/_/g, "/"));
     const b = JSON.parse(new TextDecoder().decode(Uint8Array.from(raw, ch => ch.charCodeAt(0))));
-    selectTab("shapes"); applyCase(b);
+    selectShape("case"); applyCase(b);
     $("[name=cs_l]").closest("fieldset").scrollIntoView({ block: "start" });
     $("#csshow").click();
     return true;
@@ -2554,6 +2592,7 @@ function applyCase(b) {
                         ["cs_ir", "insert_rows"], ["cs_il", "insert_layers"], ["cs_ibins", "insert_bins"],
                         ["cs_gc", "grid_cols"], ["cs_gr", "grid_rows"], ["cs_gh", "grid_height"], ["cs_gbins", "grid_bins"]]) if (b[f] != null) e[k].value = b[f];
   for (const [k, f] of [["cs_ribs", "lid_ribs"], ["cs_ifill", "insert_fill"], ["cs_iscoop", "insert_scoop"], ["cs_ilabel", "insert_label"], ["cs_gfill", "grid_fill"]]) if (b[f] != null) e[k].checked = !!b[f];
+  syncOpts(shapeform);
 }
 $("#cslink").onclick = async () => { const url = caseLink(); try { await navigator.clipboard.writeText(url); $("#cslink").textContent = "Link copied"; } catch { history.replaceState(null, "", url); $("#cslink").textContent = "Link is in the address bar"; } setTimeout(() => { $("#cslink").textContent = "Copy link"; }, 2000); };
 $("#csshow").onclick = () => busy($("#csshow"), "Making...", async () => {
@@ -2748,8 +2787,15 @@ let PARTS = null, partData = null, partTimer = null;
 const NUMTYPE = new Set(["num"]);
 let partKind = null;
 const partFiles = {};   // drawings chosen for a part's file fields, by "kind.field"
+// The options every printed part has (edge chamfers, engraving, a fit test) fold away under one heading.
+const FINISH = ["bottom_chamfer", "top_chamfer", "engrave_text", "fit_test"];
+function syncFinish() {
+  const d = $("#pfinish"); if (!d) return;
+  if (FINISH.some(n => { const el = partform.elements["p_" + n]; return el && (el.type === "checkbox" ? el.checked : n === "engrave_text" ? el.value.trim() : num(el.value) > 0); })) d.open = true;
+}
 function partFields() {
   const kindName = partform.elements.kind.value, k = PARTS.kinds[kindName];
+  const finOpen = !!$("#pfinish")?.open && kindName === partKind;
   // Same part, mode switched: keep what was typed.
   const keep = {};
   if (kindName === partKind) for (const el of $$("#pfields input, #pfields select")) if (el.type !== "file") keep[el.name] = el.type === "checkbox" ? el.checked : el.value;
@@ -2805,6 +2851,12 @@ function partFields() {
   if (footEl && !("p_bottom_chamfer" in keep)) {
     let foot = 0; try { foot = +localStorage.getItem("enclosure.foot") || 0; } catch {}
     if (foot > 0) { footEl.dataset.mm = String(foot); footEl.value = show(foot); }
+  }
+  const fin = FINISH.map(n => partform.elements["p_" + n]?.closest("label")).filter(Boolean);
+  if (fin.length) {
+    $("#pfields").append(h("details", { class: "opt", id: "pfinish", style: "grid-column:1/-1", open: finOpen },
+      h("summary", {}, "Finishing: edge chamfers, engraving, fit test"), h("div", { class: "grid" }, fin)));
+    syncFinish();
   }
 }
 // The threads only mean something for screws, nuts and threaded spacers in reference mode (print always has them).
@@ -2885,18 +2937,35 @@ partform.addEventListener("submit", async ev => {
   });
 });
 
-// The print plate: parts added from this tab, kept in this browser.
+// The print plate: boxes, cases and parts added from their tabs, kept in this browser. It lives on the Print tab.
 const PLATE = "enclosure.plate.v1";
-function plateItems() { try { return JSON.parse(localStorage.getItem(PLATE) || "[]"); } catch { return []; } }
+let printNodes = [];
+function plateItems() { try { return JSON.parse(localStorage.getItem(PLATE) || "[]").map(it => ({ type: "part", ...it })); } catch { return []; } }
 function keepPlate(list) { try { localStorage.setItem(PLATE, JSON.stringify(list)); } catch {} showPlate(); }
 function showPlate() {
-  const list = plateItems();
+  const list = plateItems(), n = list.reduce((a, it) => a + (+it.qty || 1), 0);
+  $("#platecount").textContent = n ? `(${n})` : "";
+  $("#plateclear").hidden = !list.length;
   $("#platelist").replaceChildren(...(list.length ? list.map((it, i) => h("div", { class: "links", style: "align-items:center;margin:3px 0" },
     h("span", { style: "flex:1;font-size:12.5px" }, it.label),
+    it.type === "box" ? h("span", { class: "hint", style: "margin:0" }, "1") :
     h("input", { type: "number", min: "1", max: "50", value: it.qty, style: "width:60px", "aria-label": "How many", onchange: ev => { const l = plateItems(); l[i].qty = Math.max(1, Math.min(50, +ev.target.value || 1)); keepPlate(l); } }),
     h("button", { class: "plain", type: "button", "aria-label": "Remove", onclick: () => { const l = plateItems(); l.splice(i, 1); keepPlate(l); } }, "Remove")))
-    : [h("div", { class: "hint" }, "No parts yet: pick one above and press Add to print plate.")]));
+    : [h("div", { class: "hint" }, "Nothing yet. Open a box, a case or a part and press Add to print plate.")]));
 }
+// Put something on the plate, and say so where it was added.
+function addToPlate(btn, item) {
+  let l = plateItems();
+  if (item.type === "box") l = l.filter(it => it.type !== "box");   // one box at a time: adding it again replaces it
+  l.push({ qty: 1, ...item }); keepPlate(l);
+  const old = btn.textContent; btn.textContent = "Added: see Print"; setTimeout(() => { btn.textContent = old; }, 1800);
+}
+const mmText = a => a.map(v => +(v / U).toFixed(U === 1 ? 1 : 2)).join(" × ") + " " + UNIT();
+$("#boxadd").onclick = () => { const b = boxBody(); addToPlate($("#boxadd"), { type: "box", box: b, label: `Box ${mmText(b.size)} (base and lid)` }); };
+$("#csadd").onclick = () => { const b = caseBody(); addToPlate($("#csadd"), { type: "case", case: b, label: `Hinged case ${mmText(b.size)} inside` }); };
+$("#cu_add").onclick = () => { if (!custom) return; const name = custom.text.split(/\s+/).slice(0, 6).join(" ").slice(0, 50) || "Described part";
+  addToPlate($("#cu_add"), { type: "custom", code: $("#cu_code").value, name, label: `Described: ${name}` }); };
+$("#plateclear").onclick = () => keepPlate([]);
 $("#pos").onclick = async () => {
   await busy($("#pos"), "Sending...", async () => {
     const res = await fetch("api/part/onshape", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(partBody()) });
@@ -2909,37 +2978,39 @@ $("#pos").onclick = async () => {
 $("#padd").onclick = () => {
   const b = partBody(), k = PARTS.kinds[b.kind];
   const sz = b.params.size ? ` ${b.params.size}` : "", len_ = b.params.length ? ` x ${b.params.length}` : "";
-  const l = plateItems(); l.push({ kind: b.kind, params: b.params, qty: 1, label: `${k.label}${sz}${len_}${b.params.mode === "print" ? " (printed)" : ""}` });
-  keepPlate(l);
+  addToPlate($("#padd"), { type: "part", kind: b.kind, params: b.params, label: `${k.label}${sz}${len_}${b.params.mode === "print" ? " (printed)" : ""}` });
 };
 function plateBody() {
-  const e = partform.elements;
-  return { box: e.plate_box.checked ? boxBody() : null, parts: plateItems().map(({ kind, params, qty }) => ({ kind, params, qty })),
+  const e = printform.elements, l = plateItems(), of = t => l.filter(it => it.type === t);
+  return { box: of("box")[0]?.box || null, parts: of("part").map(({ kind, params, qty }) => ({ kind, params, qty })),
+           cases: of("case").map(it => ({ case: it.case, qty: it.qty })), customs: of("custom").map(({ code, name, qty }) => ({ code, name, qty })),
            bed: e.plate_bed.value, material: e.plate_mat.value };
 }
+const printSay = (...nodes) => { printNodes = nodes; if (tab === "print") report.replaceChildren(...nodes); };
 $("#plateshow").onclick = async () => {
   await busy($("#plateshow"), "Laying out...", async () => {
     const res = await fetch("api/plate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(plateBody()) });
-    if (!res.ok) { partData = { error: await errorOf(res) }; partReport(); return; }
+    if (!res.ok) { printSay(msg("err", await errorOf(res))); return; }
     const d = await res.json();
-    const g = new THREE.Group();
-    d.meshes.forEach((m, i) => { const mm = mesh(m, 0xb8bec4); mm.position.x = i * (d.bed[0] + 20); g.add(mm); });
-    const bed = new THREE.Mesh(new THREE.PlaneGeometry(d.bed[0], d.bed[1]), new THREE.MeshStandardMaterial({ color: 0x555555, transparent: true, opacity: .25 }));
-    bed.position.set(d.bed[0] / 2, d.bed[1] / 2, 0);
-    g.add(bed);
+    const g = new THREE.Group(), all = new THREE.Group(), step = d.bed[0] + 20;
+    d.meshes.forEach((m, i) => {
+      const mm = mesh(m, 0xb8bec4); mm.position.x = i * step; all.add(mm);
+      const bed = new THREE.Mesh(new THREE.PlaneGeometry(d.bed[0], d.bed[1]), new THREE.MeshStandardMaterial({ color: 0x555555, transparent: true, opacity: .25, side: THREE.DoubleSide }));
+      bed.position.set(i * step + d.bed[0] / 2, d.bed[1] / 2, -0.05); all.add(bed);
+    });
+    all.position.set(-(d.meshes.length * step - 20) / 2, -d.bed[1] / 2, 0); g.add(all);
     const bb = new THREE.Box3().setFromObject(g);
-    views.parts = { group: g, lid: null, top: 0, size: bb.getSize(new THREE.Vector3()), framed: false };
-    empty(""); showView(views.parts);
-    plateShownAt = Date.now();
-    const est = d.estimate, perKg = num(boxform.elements.filament_per_kg.value) || 25;
+    views.print = { group: g, lid: null, top: 0, size: bb.getSize(new THREE.Vector3()), framed: false };
+    if (tab === "print") { empty(""); showView(views.print); }
+    const est = d.estimate, perKg = num(printform.elements.plate_price.value) || 25;
     const hm = hrs => { const m = Math.round(hrs * 60); return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`; };
     const stat = (label, value, sub) => h("div", { style: "flex:1;min-width:120px;padding:8px 10px;border:1px solid var(--line);border-radius:7px;background:var(--soft)" },
       h("div", { class: "hint", style: "margin:0" }, label), h("div", { style: "font-size:20px;font-weight:600;margin:2px 0" }, value), sub ? h("div", { class: "hint", style: "margin:0" }, sub) : null);
-    report.replaceChildren(h("div", { class: "dims" }, "Print plate: ", h("b", {}, d.parts.length > 1 ? `${d.parts.length} plates` : "1 plate"), ` of ${d.material}`),
+    printSay(h("div", { class: "dims" }, "Print plate: ", h("b", {}, d.parts.length > 1 ? `${d.parts.length} plates` : "1 plate"), ` of ${d.material}`),
       h("div", { style: "display:flex;gap:8px;flex-wrap:wrap;margin:8px 0" },
         stat("Print time", hm(est.hours), d.parts.length > 1 ? est.per_plate.map((p, i) => `plate ${i + 1}: ${hm(p.hours)}`).join(", ") : null),
         stat("Filament", `${Math.round(est.grams)} g`, `about ${est.metres} m of 1.75 mm`),
-        stat("Plastic cost", `$${(est.grams / 1000 * perKg).toFixed(2)}`, `at $${perKg}/kg (Quick box tab's price)`)),
+        stat("Plastic cost", `$${(est.grams / 1000 * perKg).toFixed(2)}`, `at $${perKg}/kg`)),
       h("div", { class: "hint" }, d.slicer ? `From ${est.source}. Your own slicer profile will differ a little.` : `Rough estimate (${est.source}); no slicer numbers this time.`),
       ...d.checks.map(c => msg("warn", inUnits(c))),
       h("ul", { class: "notes" }, d.notes.map(n => h("li", {}, inUnits(n)))),
@@ -2963,20 +3034,17 @@ function shots() {
 }
 async function printFolder(btn, body, fail) {
   await busy(btn, "Making...", async () => {
-    const e = partform.elements;
-    const full = { ...body, bed: e.plate_bed.value, material: e.plate_mat.value, images: current ? shots() : [] };
+    const full = { ...body, images: current ? shots() : [] };
     const r = await download(await fetch("api/kit", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(full) }), "print_folder.zip");
     if (r.error) fail(r.error);
   });
 }
-$("#platekit").onclick = () => { const b = plateBody(); printFolder($("#platekit"), { box: b.box, parts: b.parts }, err => { partData = { error: err }; partReport(); }); };
-$("#partkit").onclick = () => printFolder($("#partkit"), { parts: [{ ...partBody(), qty: 1 }] }, err => { partData = { error: err }; partReport(); });
-$("#boxkit").onclick = () => printFolder($("#boxkit"), { box: boxBody(), parts: [] }, err => boxReport(null, err));
-$("#cskit").onclick = () => printFolder($("#cskit"), { case: caseBody() }, err => report.replaceChildren(msg("err", err)));
+$("#platekit").onclick = () => { const b = plateBody(), one = b.cases.length === 1 && !b.box && !b.parts.length && !b.customs.length;
+  printFolder($("#platekit"), one ? { case: b.cases[0].case, bed: b.bed, material: b.material } : b, err => printSay(msg("err", err))); };
 $("#platedl").onclick = async () => {
   await busy($("#platedl"), "Making...", async () => {
     const r = await download(await fetch("api/plate/download", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(plateBody()) }), "print_plate.zip");
-    if (r.error) { partData = { error: r.error }; partReport(); }
+    if (r.error) printSay(msg("err", r.error));
   });
 };
 showPlate();
@@ -2992,10 +3060,69 @@ fetch("api/parts").then(r => r.json()).then(c => {
 
 // ---------- Tabs ----------
 const BOX_TABS = ["box", "fit", "shapes", "stock"];
-let lastBox = "box";
+let lastBox = "box", shapeKind = "case";
+function selectShape(kind) { shapeKind = kind; selectTab("shapes"); }
+// A folded option opens by itself when something in it is set, so nothing that is switched on is out of sight.
+function inUse(root) {
+  if (root.querySelector(".rows > *")) return true;
+  for (const el of root.querySelectorAll("input, select, textarea")) {
+    if (el.type === "file" || el.type === "button" || el.closest("[data-nouse]")) continue;
+    if (el.type === "checkbox" || el.type === "radio") { if (el.checked !== el.defaultChecked) return true; continue; }
+    if (el.tagName === "SELECT") { const d = el.dataset.def ?? ([...el.options].find(o => o.defaultSelected) || el.options[0])?.value; if (d !== undefined && el.value !== d) return true; continue; }
+    if (el.closest(".unit[data-unit=mm], .unit[data-unit=in]")) { if (U === 1 && !el.readOnly && Math.abs(num(el.dataset.mm ?? el.value) - num(el.defaultValue)) > 1e-6) return true; continue; }
+    if (el.value !== el.defaultValue) return true;
+  }
+  return false;
+}
+function syncOpts(root) { for (const d of root.querySelectorAll("details.opt")) if (inUse(d)) d.open = true; }
+
+// ---------- The box form: the basics, and features added from a list ----------
+const ADDONS = [["Inside", ["Board standoffs", "Sections", "Boards standing on edge", "Board under the lid", "Batteries", "Battery door and cables", "Cables", "Heat"]],
+  ["Outside", ["Vents", "Text and artwork", "Handles", "Magnets", "Display windows", "Light pipes", "Mounting", "Look and grounding"]],
+  ["Printing and paperwork", ["3D printing", "Drawings", "Cost and summary", "Made another way", "For the rest of the design"]]];
+const addon = { open: new Set(), sets: new Map(), chips: new Map() };
+try { for (const n of JSON.parse(localStorage.getItem("enclosure.addons") || "[]")) addon.open.add(n); } catch {}
+function addonSync() {
+  for (const [name, fs] of addon.sets) {
+    // The standoffs are there unless switched off, so their section shows whenever the box has any.
+    const used = name === "Board standoffs" ? boxform.elements.so_mode.value !== "none" : name !== "3D printing" && name !== "Cost and summary" && inUse(fs), on = used || addon.open.has(name);
+    fs.hidden = !on;
+    const c = addon.chips.get(name); c.setAttribute("aria-pressed", on); c.title = used ? "In use: clear its settings to hide it" : on ? "Hide" : "Add";
+  }
+}
+function addonToggle(name, on) {
+  on ? addon.open.add(name) : addon.open.delete(name);
+  try { localStorage.setItem("enclosure.addons", JSON.stringify([...addon.open])); } catch {}
+  addonSync();
+  const fs = addon.sets.get(name);
+  if (on) fs.scrollIntoView({ block: "center", behavior: "smooth" });
+  else if (!fs.hidden) $("#status").textContent = name === "Board standoffs" ? "The box has standoffs, so that section stays in view. Set its layout to None to hide it." : `${name} is in use, so it stays in view. Clear its settings to hide it.`;
+}
+(() => {
+  const all = [...boxform.querySelectorAll(":scope > fieldset")], by = new Map(all.map(fs => [fs.querySelector("legend").textContent.trim(), fs]));
+  const panel = h("div", { id: "addons" }, h("div", { class: "hint", style: "margin:0" }, "Add a feature. The ones in use stay in view."));
+  for (const [title, names] of ADDONS) {
+    const row = h("div", { class: "row" }, h("span", {}, title));
+    for (const name of names) {
+      const fs = by.get(name); if (!fs) continue;
+      addon.sets.set(name, fs);
+      const chip = h("button", { type: "button", onclick: () => addonToggle(name, fs.hidden) }, name);
+      addon.chips.set(name, chip); row.append(chip);
+      fs.querySelector("legend").append(h("button", { type: "button", class: "hide", onclick: () => addonToggle(name, false) }, "hide"));
+    }
+    panel.append(row);
+  }
+  for (const el of boxform.querySelectorAll("select")) el.dataset.def = el.value;   // some lists are filled in by the page: what they start at is their default
+  by.get("Holes and cutouts").after(panel);
+  boxform.addEventListener("change", addonSync); boxform.addEventListener("click", () => setTimeout(addonSync, 0));
+  setInterval(() => { if (!boxform.hidden) addonSync(); }, 1200);   // settings filled in by a link, a description or a board
+  addonSync();
+})();
 function selectTab(name) {
   tab = name;
-  for (const b of $$("[data-tab]")) b.setAttribute("aria-selected", b.dataset.tab === name);
+  for (const b of $$("[data-tab]")) b.setAttribute("aria-selected", b.dataset.tab === name && (!b.dataset.shape || b.dataset.shape === shapeKind));
+  for (const fs of $$("#shapeform fieldset[data-shape]")) fs.hidden = fs.dataset.shape !== shapeKind;
+  printform.hidden = name !== "print";
   const isBox = BOX_TABS.includes(name);
   if (isBox) lastBox = name;
   $("#boxestab").setAttribute("aria-selected", isBox); $("#subtabs").hidden = !isBox;
@@ -3011,13 +3138,14 @@ function selectTab(name) {
     if (!$("#fitview").srcdoc) { showView(views.fit); empty(views.fit ? "" : "Read an enclosure to see it here."); }
     else showFitView(true);
     if (!views.fit && !$("#fitview").srcdoc) report.replaceChildren(h("div", { class: "hint" }, "Step 1: pick the enclosure and read it."));
-  } else if (name === "shapes") { empty(views.shapes ? "" : "Show a hinged case, a round box or an outline box here."); showView(views.shapes); report.replaceChildren(); }
+  } else if (name === "shapes") { empty(views.shapes ? "" : "Press Show it to see it here."); showView(views.shapes); report.replaceChildren(); }
   else if (name === "guide" || name === "make") { report.replaceChildren(); }
   else if (name === "parts") { empty(views.parts ? "" : "Pick a part."); showView(views.parts); partReport(); }
+  else if (name === "print") { showPlate(); empty(views.print ? "" : "Press Lay it out and slice to see the bed."); showView(views.print); report.replaceChildren(...printNodes); }
   else if (name === "custom") { empty(views.custom ? "" : "Describe a part on the Make page to see it here."); showView(views.custom); customReport(); }
   else { showView(null); empty("Your bought box's holes come back as STEP and a drilling template PDF."); report.replaceChildren(); }
 }
-for (const b of $$("[data-tab]")) b.onclick = () => selectTab(b.dataset.tab);
+for (const b of $$("[data-tab]")) b.onclick = () => { if (b.dataset.shape) shapeKind = b.dataset.shape; selectTab(b.dataset.tab); };
 $("#boxestab").onclick = () => selectTab(lastBox);
 $("#tobatt").onclick = ev => { ev.preventDefault(); selectTab("parts"); openPart({ kind: "battery_holder", params: {} }); };
 

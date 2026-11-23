@@ -312,11 +312,44 @@ def _plate_items(body: dict) -> list:
         r = hardware.make(kind, **params)
         for n in range(qty):
             items.append(plate.part_item(kind, r["shape"], f"{kind}_{i + 1}" + (f"_{n + 1}" if qty > 1 else ""), r.get("inlay")))
+    for name, shape, qty in _more_groups(body):
+        items += [(f"{name}_{n + 1}" if qty > 1 else name, shape) for n in range(qty)]
     if not items:
-        raise ValueError("nothing to print: add the box or some parts")
+        raise ValueError("nothing to print: add a box, a case or some parts")
     if len(items) > 80:
         raise ValueError("up to 80 parts on a plate")
     return items
+
+
+def _qty(p: dict) -> int:
+    qty = int(p.get("qty") or 1)
+    if not 1 <= qty <= 50:
+        raise ValueError("qty: 1 to 50 of each")
+    return qty
+
+
+def _more_groups(body: dict) -> list:
+    """Hinged cases and described (custom) parts on a plate: (name, shape as it prints, how many)."""
+    from build123d import import_step
+    out = []
+    cases, customs = body.get("cases") or [], body.get("customs") or []
+    if len(cases) > 4 or len(customs) > 6:
+        raise ValueError("up to 4 cases and 6 described parts on a plate")
+    for i, p in enumerate(cases):
+        from . import case
+        m = case.build(case.Case(**{k: v for k, v in (p.get("case") or {}).items() if k in case.Case.__dataclass_fields__}))
+        tag, q = (f"case{i + 1}_" if len(cases) > 1 else ""), _qty(p)
+        out += [(tag + "tray", m["base"], q), (tag + "lid", Pos(0, 0, m["top"]) * (Rot(180, 0, 0) * m["lid"]), q), (tag + "latch_tab", m["tab"], m["n_tabs"] * q)]
+        out += [(tag + ins["name"], ins["shape"], ins["count"] * q) for ins in m["inserts"]]
+    for i, p in enumerate(customs):
+        from . import sandbox
+        made = sandbox.run(str(p.get("code") or ""))
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "p.step").write_bytes(made["step"])
+            shape = import_step(str(Path(d) / "p.step"))
+        name = re.sub(r"[^a-z0-9]+", "_", str(p.get("name") or "").lower()).strip("_")[:30] or "described_part"
+        out.append((name if sum(1 for q in customs if q.get("name") == p.get("name")) == 1 else f"{name}_{i + 1}", shape, _qty(p)))
+    return out
 
 
 def _bed(body: dict) -> tuple[float, float]:
@@ -441,8 +474,12 @@ def print_folder(body: dict):
                     notes += [f"{name}: {n}" for n in r["notes"]]
                     checks += [f"{name}: {c}" for c in r["checks"]]
                     names.append(hardware.KINDS[kind][1] if kind in hardware.KINDS else kind)
+                for n_, sh, q in _more_groups(body):
+                    groups.append((n_, sh, q))
+                    designed.append((n_, sh))
+                names += ["Hinged case"] * len(body.get("cases") or []) + [str(p.get("name") or "Described part")[:60] for p in body.get("customs") or []]
                 if not groups:
-                    raise ValueError("nothing to print: add the box or some parts")
+                    raise ValueError("nothing to print: add a box, a case or some parts")
                 title = names[0] if len(names) == 1 else (names[0] + " and " + (names[1] if len(names) == 2 else f"{len(names) - 1} more parts"))
             title = str(body.get("title") or title)[:120]
             name = kit.slug(title)

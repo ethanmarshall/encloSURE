@@ -100,3 +100,14 @@ def test_endpoints(monkeypatch):
     z = c.post("/api/custom", json={"code": GOOD, "download": True, "text": "plate with a hole"})
     assert z.headers["content-type"] == "application/zip" and len(z.content) > 2000
     assert c.post("/api/custom", json={"code": "import os"}).status_code == 400
+
+
+def test_a_plate_takes_a_case_and_a_described_part(monkeypatch):
+    monkeypatch.delenv("ENCLOSURE_PASSWORD", raising=False)
+    c = TestClient(web.app)
+    body = {"box": None, "parts": [{"kind": "shaft_collar", "params": {}, "qty": 2}], "cases": [{"case": {"size": [100, 60, 30]}, "qty": 1}],
+            "customs": [{"code": GOOD, "name": "my plate", "qty": 2}], "bed": "bambu-h3c", "material": "PETG"}
+    got = c.post("/api/plate", json=body).json()
+    names = [n for p in got["parts"] for n in p]
+    assert {"tray", "lid", "my_plate_1", "my_plate_2", "shaft_collar_1_1"} <= set(names) and got["estimate"]["grams"] > 0
+    assert c.post("/api/plate", json={"customs": [{"code": "import os"}]}).status_code == 400
