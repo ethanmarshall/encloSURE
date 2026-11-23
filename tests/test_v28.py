@@ -59,3 +59,36 @@ def test_cut_says_what_is_wrong():
         assert code >= 400 and word in text
     page = (web.STATIC / "index.html").read_text() if hasattr(web, "STATIC") else open("enclosure/static/index.html").read()
     assert 'id="cutopen"' in page and "api/cut" in page
+
+
+def test_vacuum_adapters_straight_and_elbow():
+    from build123d import Pos, Sphere
+    from enclosure import hardware as hw
+    from enclosure import more
+    plain = hw.make("hose_adapter")
+    assert plain["shape"].is_valid and plain["size"][2] == pytest.approx(73.225) and "vacuum adapter, straight" in plain["notes"][0]
+    # A usual size sets the diameter, whatever is typed in the box.
+    r = hw.make("hose_adapter", a_size="shop vac 2-1/2 in (57.2 mm)", b_size="tool port 35 mm", b_fits="over the port", end_a=10, end_b=10)
+    assert r["info"]["end_a"] == 57.2 and r["info"]["end_b"] == 35.0 and "over the port" in r["notes"][0]
+    for bend, turn in (("45° elbow", 45), ("90° elbow", 90)):
+        e = hw.make("hose_adapter", bend=bend)
+        s = e["shape"]
+        assert s.is_valid and len(s.solids()) == 1 and e["size"][0] > plain["size"][0] and "supports" in e["notes"][1]
+    # The 90 degree elbow is open right round the bend, and its far end points sideways.
+    z2 = 30 + (29.2 - 17.7) * 1.15
+    rb = max(17.7 * 1.4, 27.7)
+    for at in ((0, 0, 5), (0, 0, z2), (rb - rb * 0.707, 0, z2 + rb * 0.707), (rb + 15, 0, z2 + rb)):
+        hit = s & (Pos(*at) * Sphere(12))
+        assert hit is None or hit.volume < 1e-3
+    assert s.bounding_box().max.X > rb + 25 and s.bounding_box().max.Z == pytest.approx(z2 + rb + 17.9, abs=0.5)
+    # Same-size ends, no taper, sockets: the awkward ones still come out as one sound solid.
+    for kw in (dict(bend="45° elbow", taper=0, end_a=35, end_b=35, a_fits="over the port", b_fits="over the port"),
+               dict(bend="45° elbow", end_a=35, end_b=35), dict(bend="90° elbow", taper=0, end_a=100, end_b=35)):
+        q = hw.make("hose_adapter", **kw)["shape"]
+        assert q.is_valid and len(q.solids()) == 1
+    for bad in ({"bend": "u-turn"}, {"a_size": "garden hose"}, {"taper": 5}, {"end_a": 4}):
+        with pytest.raises(ValueError):
+            hw.make("hose_adapter", **bad)
+    f = {x["name"]: x for x in hw.catalog()["kinds"]["hose_adapter"]["fields"]}
+    assert f["bend"]["options"] == list(more.VAC_BENDS) and len(f["a_size"]["options"]) == len(more.VAC_SIZES)
+    assert hw.catalog()["kinds"]["hose_adapter"]["label"] == "Vacuum or hose adapter"

@@ -397,6 +397,9 @@ assembly, CAD workflow, sheet metal (with RMFG's published limits) and moulding.
   for two sizes, pillow block for a ball bearing. Also a T-slot foot and soft vise jaws.
 - **On any printed part**: a top edge chamfer, and a few words cut into the biggest flat on top
   (`top_chamfer`, `engrave_text`).
+- **Vacuum adapters**: the hose adapter now starts from usual sizes (shop vac 1-1/4, 1-7/8 and
+  2-1/2 in, 27/35/39 mm tool ports, 4 in dust collection) or your own diameters, each end going
+  inside a hose or over a port, straight or as a 45 or 90 degree elbow, with the taper yours to set.
 - **Cut a test piece**: on any box, hinged case, round box or part, "Cut a test piece" lets you
   drag a box round the part that has to fit, trim its height, and export just that as STL and STEP
   (`/api/cut`), cut from the real model.

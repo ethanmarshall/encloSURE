@@ -724,15 +724,35 @@ def funnel(top_d=90.0, neck_d=18.0, neck_length=35.0, height=0.0, wall=1.6, hang
     return _out(body, notes, [], {"bore": round(d - 2 * w - 0.6, 2)})
 
 
-def hose_adapter(end_a=35.0, a_fits="inside the hose", end_b=58.0, b_fits="inside the hose", length_a=30.0, length_b=30.0, wall=2.0):
-    """An adapter between two hose or port sizes (a shop vac to a tool, two dust hoses): each end
-    either pushes inside a hose or slips over a port, with a slight taper so it wedges tight."""
-    A, B, la, lb, w = float(end_a), float(end_b), float(length_a), float(length_b), float(wall)
+# Nominal sizes to start from. Vacuum makers each cut their tapers a little differently, so measure yours.
+VAC_SIZES = {"custom (the diameter below)": None,
+             "shop vac 1-1/4 in (31.8 mm)": 31.8, "shop vac 1-7/8 in (47.6 mm)": 47.6, "shop vac 2-1/2 in (57.2 mm)": 57.2,
+             "tool port 27 mm": 27.0, "tool port 35 mm": 35.0, "tool port 39 mm": 39.0,
+             "household vacuum 32 mm": 32.0, "household vacuum 35 mm": 35.0,
+             "dust collection 4 in (101.6 mm)": 101.6}
+VAC_BENDS = {"straight": 0.0, "45° elbow": 45.0, "90° elbow": 90.0}
+
+
+def hose_adapter(end_a=35.0, a_fits="inside the hose", end_b=58.0, b_fits="inside the hose", length_a=30.0, length_b=30.0, wall=2.0,
+                 a_size="custom (the diameter below)", b_size="custom (the diameter below)", bend="straight", taper=0.4):
+    """A vacuum or hose adapter: joins a shop vac hose to a tool's dust port, two hoses, or a hose to a
+    different vacuum. Each end either pushes inside a hose or socket, or slips over a port, with a
+    slight taper so it wedges tight. Straight, or an elbow of 45 or 90 degrees. Start from a usual
+    size or type the diameters you measured."""
+    if a_size not in VAC_SIZES or b_size not in VAC_SIZES:
+        raise ValueError(f"size: one of {', '.join(VAC_SIZES)}")
+    if bend not in VAC_BENDS:
+        raise ValueError(f"shape: one of {', '.join(VAC_BENDS)}")
+    A, B = VAC_SIZES[a_size] or float(end_a), VAC_SIZES[b_size] or float(end_b)
+    la, lb, w, tp, ang = float(length_a), float(length_b), float(wall), float(taper), VAC_BENDS[bend]
     _rng("end A", A, 8, 200); _rng("end B", B, 8, 200); _rng("length A", la, 10, 100); _rng("length B", lb, 10, 100); _rng("wall", w, 1.4, 5)
+    _rng("taper", tp, 0, 3)                        # on the diameter, over an end's length
     ways = ("inside the hose", "over the port")
     if a_fits not in ways or b_fits not in ways:
         raise ValueError(f"each end goes: {' or '.join(ways)}")
-    tp = 0.4                                      # taper on the diameter over an end's length
+    said_taper = tp
+    if ang:
+        tp = max(tp, 0.04)                         # an elbow's pieces join cleanly with a hair of taper
 
     def radii(d, fits):                            # (outside at the mouth, outside at the root, inside at the mouth, inside at the root)
         if fits == ways[0]:                        # a plug: the outside is the size, a touch smaller at the mouth
@@ -748,14 +768,44 @@ def hose_adapter(end_a=35.0, a_fits="inside the hose", end_b=58.0, b_fits="insid
             (B, lb, b_om, b_or, b_im, b_ir, b_fits), (A, la, a_om, a_or, a_im, a_ir, a_fits)
     mid = max(6.0, abs(a_or - b_or) * 1.15, abs(a_ir - b_ir) * 1.15)
     z1, z2, z3 = la, la + mid, la + mid + lb
-    outer = revolve(Plane.XZ * Polygon((0, 0), (a_om, 0), (a_or, z1), (b_or, z2), (b_om, z3), (0, z3), align=None), Axis.Z)
-    inner = revolve(Plane.XZ * Polygon((0, -1), (a_im, -1), (a_im, 0), (a_ir, z1), (b_ir, z2), (b_im, z3), (b_im, z3 + 1), (0, z3 + 1), align=None), Axis.Z)
-    body = outer - inner
-    notes = [f"hose adapter: one end Ø{A:g} mm ({a_fits}), the other Ø{B:g} mm ({b_fits}), {z3:g} mm long, walls {w:g} mm, "
-             f"each end tapered {tp:g} mm on its diameter to wedge", "print it big end down as it stands, no supports",
-             "measure the hose or port with calipers: 'inside the hose' takes the hose's inside diameter, 'over the port' the port's outside"]
-    return _out(body, notes, ["hose cuffs are rubbery and ports are tapered: if it's loose, add 0.5 mm and reprint the end"],
-                {"length": round(z3, 1), "bore": round(2 * min(a_im, a_ir, b_im, b_ir), 2)})
+    if not ang:
+        outer = revolve(Plane.XZ * Polygon((0, 0), (a_om, 0), (a_or, z1), (b_or, z2), (b_om, z3), (0, z3), align=None), Axis.Z)
+        inner = revolve(Plane.XZ * Polygon((0, -1), (a_im, -1), (a_im, 0), (a_ir, z1), (b_ir, z2), (b_im, z3), (b_im, z3 + 1), (0, z3 + 1), align=None), Axis.Z)
+        body = outer - inner
+        length = z3
+        how = "print it big end down as it stands, no supports"
+    else:
+        # End A and the change of size stand upright; then the pipe turns, and end B carries on along the new line.
+        turn = Axis((max(b_or * 1.4, b_or + 10.0), 0, z2), (0, 1, 0))         # the middle of the bend's curve
+        outer = revolve(Plane.XZ * Polygon((0, 0), (a_om, 0), (a_or, z1), (b_or, z2), (0, z2), align=None), Axis.Z)
+        inner = revolve(Plane.XZ * Polygon((0, -1), (a_im, -1), (a_im, 0), (a_ir, z1), (b_ir, z2), (b_ir, z2 + 0.01), (0, z2 + 0.01), align=None), Axis.Z)
+        # The bend is a hair fatter outside and inside than the pipes it joins, so no two surfaces lie exactly on each other.
+        outer += revolve(Pos(0, 0, z2) * Circle(b_or + 0.02), turn, ang)
+        inner += revolve(Pos(0, 0, z2) * Circle(b_ir + 0.02), turn, ang)
+        end_o = revolve(Plane.XZ * Polygon((0, z2 - 0.01), (b_or, z2 - 0.01), (b_om, z2 + lb), (0, z2 + lb), align=None), Axis.Z)
+        end_i = revolve(Plane.XZ * Polygon((0, z2 - 0.02), (b_ir, z2 - 0.02), (b_im, z2 + lb), (b_im, z2 + lb + 1), (0, z2 + lb + 1), align=None), Axis.Z)
+        outer += end_o.rotate(turn, ang)
+        inner += end_i.rotate(turn, ang)
+        body = outer - inner
+        if not body.is_valid:                      # same-size ends can leave a seam the modeller dislikes: tidy it, or nudge the bore
+            for fix in (lambda: body.clean(), lambda: body.fix(), lambda: outer - inner.scale(1.0005)):
+                try:
+                    got = fix()
+                    if got.is_valid and len(got.solids()) == 1:
+                        body = got
+                        break
+                except Exception:
+                    continue
+        bb = body.bounding_box()
+        length = max(bb.size.X, bb.size.Z)
+        how = (f"a {ang:g}° elbow: print it standing on its big end with supports under the bend (tree supports, from the bed only), "
+               "or lay it on its side and support the inside; either way 3 walls so the bend is strong")
+    notes = [f"vacuum adapter, {bend}: one end Ø{A:g} mm ({a_fits}), the other Ø{B:g} mm ({b_fits}), {length:.1f} mm long, walls {w:g} mm, "
+             + (f"each end tapered {said_taper:g} mm on its diameter to wedge" if said_taper else "straight sided ends"), how,
+             "measure the hose or port with calipers: 'inside the hose' takes the hose's inside diameter, 'over the port' the port's outside. "
+             "The sizes in the list are nominal: makers differ by a millimetre or so"]
+    return _out(body, notes, ["hose cuffs are rubbery and ports are tapered: if it's loose, add 0.5 mm and reprint; the test piece tool cuts just one end to try first"],
+                {"length": round(length, 1), "bore": round(2 * min(a_im, a_ir, b_im, b_ir), 2), "end_a": A, "end_b": B})
 
 
 # ---------- Panels for trainers and test gear ----------
@@ -1317,7 +1367,8 @@ KINDS = {
     "centre_finder": (centre_finder, "Centre finder", {"max_d": 100.0, "thickness": 4.0}),
     "setup_blocks": (setup_blocks, "Setup blocks", {"sizes": "3, 6, 10, 12, 20", "length": 50.0, "width": 20.0}),
     "funnel": (funnel, "Funnel", {"top_d": 90.0, "neck_d": 18.0, "neck_length": 35.0, "height": 0.0, "wall": 1.6, "hang_tab": True}),
-    "hose_adapter": (hose_adapter, "Hose or vacuum adapter", {"end_a": 35.0, "a_fits": "inside the hose", "end_b": 58.0, "b_fits": "inside the hose",
+    "hose_adapter": (hose_adapter, "Vacuum or hose adapter", {"bend": "straight", "a_size": "custom (the diameter below)", "end_a": 35.0, "a_fits": "inside the hose",
+                                                              "b_size": "custom (the diameter below)", "end_b": 58.0, "b_fits": "inside the hose", "taper": 0.4,
                                                                 "length_a": 30.0, "length_b": 30.0, "wall": 2.0}),
     "test_point_plate": (test_point_plate, "Test-point or jack plate", {"labels": "TP1|TP2|TP3|GND", "hole_d": 8.0, "pitch": 19.05, "text_size": 5.0,
                                                                          "thickness": 3.0, "rows": 1, "mount_holes": True}),
@@ -1394,8 +1445,10 @@ KIND_LABELS = {
     ("setup_blocks", "sizes"): ("Heights, mm (commas between)", "text"),
     ("funnel", "top_d"): ("Top diameter", "len"), ("funnel", "neck_d"): ("Spout outside diameter", "len"), ("funnel", "neck_length"): ("Spout length", "len"),
     ("funnel", "height"): ("Cone height (0: just over 45°)", "len"), ("funnel", "hang_tab"): ("Hanging tab", "bool"),
-    ("hose_adapter", "end_a"): ("End A diameter", "len"), ("hose_adapter", "a_fits"): ("End A goes", "select"),
-    ("hose_adapter", "end_b"): ("End B diameter", "len"), ("hose_adapter", "b_fits"): ("End B goes", "select"),
+    ("hose_adapter", "bend"): ("Shape", "select"), ("hose_adapter", "a_size"): ("End A: a usual size", "select"), ("hose_adapter", "b_size"): ("End B: a usual size", "select"),
+    ("hose_adapter", "end_a"): ("End A diameter (when custom)", "len"), ("hose_adapter", "a_fits"): ("End A goes", "select"),
+    ("hose_adapter", "end_b"): ("End B diameter (when custom)", "len"), ("hose_adapter", "b_fits"): ("End B goes", "select"),
+    ("hose_adapter", "taper"): ("Taper on each end's diameter (0: straight sided)", "len"),
     ("hose_adapter", "length_a"): ("End A length", "len"), ("hose_adapter", "length_b"): ("End B length", "len"),
     ("test_point_plate", "labels"): ("Labels (put | between them)", "text"), ("test_point_plate", "hole_d"): ("Hole diameter", "len"),
     ("test_point_plate", "pitch"): ("Hole spacing (19.05: dual banana)", "len"), ("test_point_plate", "text_size"): ("Text height", "len"),
@@ -1421,6 +1474,7 @@ CHOICES = {
     ("flat_plate", "holes"): ["corners", "grid", "none"], ("slip_cap", "shape"): ["round", "square", "rectangle"],
     ("board_mount", "board"): list(BOARDS), ("board_mount", "style"): ["standoffs", "corner tray"], ("board_mount", "screw"): list(PILOT),
     ("extrusion_bracket", "holes"): [1, 2], ("hose_adapter", "a_fits"): _WAYS, ("hose_adapter", "b_fits"): _WAYS,
+    ("hose_adapter", "bend"): list(VAC_BENDS), ("hose_adapter", "a_size"): list(VAC_SIZES), ("hose_adapter", "b_size"): list(VAC_SIZES),
 }
 GROUPS = {
     "Measure and replace": ["bushing", "flat_plate", "slip_cap", "edge_clip", "tool_clip"],
@@ -1444,6 +1498,6 @@ WORDS = {
     "extrusion_end_cap": "8020 80/20 1515 2020 aluminium aluminum profile cap", "extrusion_bracket": "8020 80/20 1515 2020 gusset angle corner",
     "extrusion_cable_guide": "8020 80/20 cable clip wire hook", "extrusion_panel_clip": "8020 80/20 acrylic panel holder", "extrusion_handle": "8020 80/20 cart pull grab",
     "shelf_pin_jig": "cabinet drilling 32 mm system", "clamp_square": "corner clamp square assembly woodworking", "centre_finder": "center finder round stock",
-    "setup_blocks": "gauge blocks height spacer", "funnel": "pour spout", "hose_adapter": "shop vac vacuum dust collection reducer coupler",
+    "setup_blocks": "gauge blocks height spacer", "funnel": "pour spout", "hose_adapter": "shop vac vacuum adapter dust collection reducer coupler elbow hose cuff tool port sander ridgid craftsman festool dewalt",
     "test_point_plate": "banana jack binding post panel trainer", "panel_bezel": "display frame meter trim", "terminal_cover": "terminal block guard shield barrier strip",
 }
