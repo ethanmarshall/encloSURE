@@ -155,6 +155,9 @@
   #make h2 { margin: 4px 0 4px; font-size: 20px; }
   #make h3 { margin: 20px 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
   #make .lead { color: var(--muted); font-size: 13.5px; margin: 0 0 12px; max-width: 760px; }
+  #ask { border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 12px 14px; margin: 0 0 16px; max-width: 760px; }
+  #ask b { font-size: 14px; } #ask textarea, #customform textarea { width: 100%; font: inherit; font-size: 14px; border: 1px solid var(--line); border-radius: 5px; padding: 8px; background: var(--bg); color: var(--ink); margin: 6px 0; resize: vertical; }
+  #customform textarea.code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; white-space: pre; }
   #makeq { max-width: 460px; font-size: 16px; padding: 9px 12px; }
   .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(215px, 1fr)); gap: 10px; }
   .card { text-align: left; border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 8px; padding: 10px 12px; cursor: pointer; font: inherit; display: flex; flex-direction: column; gap: 4px; min-height: 74px; }
@@ -867,6 +870,29 @@
   </fieldset>
 </form>
 
+<form id="customform" autocomplete="off" novalidate hidden>
+  <p class="intro">A shape drawn from your description. It was written by an AI model and hasn't been tested the way the listed parts are: check the sizes here and in your slicer before you print it.</p>
+  <fieldset class="first">
+    <legend>What you asked for</legend>
+    <p class="hint" id="cu_text"></p>
+    <p id="cu_say" style="font-size:13.5px;margin:6px 0"></p>
+    <ul class="notes" id="cu_unsure"></ul>
+    <div class="links"><button class="go" type="button" id="cu_dl">Download STL + STEP</button><button class="plain" type="button" id="cu_back">Describe something else</button></div>
+  </fieldset>
+  <fieldset>
+    <legend>Change it</legend>
+    <textarea id="cu_change" rows="3" maxlength="2000" placeholder="Make the base 5 mm thicker and round the outside corners." aria-label="What to change"></textarea>
+    <div class="links"><button class="plain" type="button" id="cu_go">Change it</button><span class="hint" id="cu_state"></span></div>
+  </fieldset>
+  <fieldset>
+    <legend>The recipe</legend>
+    <details><summary>build123d code that draws it (you can edit it and run it again)</summary>
+      <textarea id="cu_code" class="code" rows="18" spellcheck="false" aria-label="The recipe"></textarea>
+      <div class="links"><button class="plain" type="button" id="cu_run">Run my edit</button></div>
+    </details>
+  </fieldset>
+</form>
+
 <section class="view">
   <div id="canvas"><div class="empty" id="empty" hidden></div></div>
   <iframe id="fitview" title="Fit check 3D view" hidden></iframe>
@@ -891,11 +917,17 @@
       <div class="links" style="margin-top:6px"><button class="go" type="button" id="cutgo">Export this piece (STL + STEP)</button><button class="plain" type="button" id="cutall">Whole footprint</button><button class="plain" type="button" id="cutclose">Close</button><span class="hint" id="cutsay"></span></div>
     </div>
   </div>
+  <div id="asknote" hidden style="margin:8px 12px 0;padding:8px 10px;border:1px solid var(--line);border-radius:6px;font-size:13px;background:var(--panel)"></div>
   <div class="report" id="report"></div>
 </section>
 <article id="make" hidden>
   <h2>What do you want to make?</h2>
   <p class="lead">Pick a thing, type its sizes, and download it as STL and STEP, or as a print folder with the plate laid out. Everything here prints without supports.</p>
+  <div id="ask">
+    <b>Describe a custom part</b>
+    <textarea id="askq" rows="3" maxlength="2000" placeholder="A bracket to hold a 32 mm pipe 40 mm off a wall with two M4 screws. Or: a hinged case for my 150 x 60 x 25 mm multimeter, 8 screwdriver bits and 6 small compartments." aria-label="Describe the part you want"></textarea>
+    <div class="links"><button class="go" type="button" id="askgo">Make it</button><span class="hint" id="asksay">Say what it is, what it holds or fits, and the sizes you know. If one of the parts below fits, it opens with your sizes filled in; if not, a new shape is drawn for you.</span></div>
+  </div>
   <input id="makeq" type="search" placeholder="Search: bracket, cable, knob, bin, fan..." aria-label="Search the things to make" autocomplete="off">
   <div id="makepresets"></div>
   <div id="makelist"></div>
@@ -1469,7 +1501,7 @@ scene.add(new THREE.HemisphereLight(0xffffff, 0x666666, 2.2));
 const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(1, 2, 1.5); scene.add(sun);
 const world = new THREE.Group(); world.rotation.x = -Math.PI / 2; scene.add(world);
 const loader = new STLLoader();
-const views = { box: null, fit: null, stock: null, parts: null, shapes: null };
+const views = { box: null, fit: null, stock: null, parts: null, shapes: null, custom: null };
 let current = null, tab = "box";
 function themeColors() { scene.background = new THREE.Color(getComputedStyle(document.documentElement).getPropertyValue("--view").trim()); }
 themeColors(); matchMedia("(prefers-color-scheme: dark)").addEventListener("change", themeColors);
@@ -2046,6 +2078,65 @@ function showMake() {
   if (!out.length) out.push(h("p", { class: "lead", style: "margin-top:16px" }, "Nothing by that name. Try another word, or clear the search."));
   $("#makelist").replaceChildren(...out);
 }
+// ---------- Describe a custom part ----------
+let custom = null;   // { text, code, size, volume, say, unsure }
+const postJSON = (url, body) => fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+function customReport() {
+  if (tab !== "custom") return;
+  if (!custom) { report.replaceChildren(); return; }
+  const f = v => +(v / U).toFixed(U === 1 ? 2 : 3);
+  report.replaceChildren(h("div", { class: "dims" }, "Custom part: ", h("b", {}, custom.size.map(f).join(" × ")), ` ${UNIT()} overall, ${(custom.volume / 1000).toFixed(1)} cm³`),
+    ...(custom.solids > 1 ? [msg("warn", `This came out as ${custom.solids} separate pieces. If it should be one, say so under Change it.`)] : []));
+}
+function showCustom(d, text) {
+  custom = { text: text ?? custom?.text ?? "", code: d.code, size: d.size, volume: d.volume, solids: d.solids, say: d.say ?? "", unsure: d.unsure || [] };
+  $("#cu_text").textContent = custom.text; $("#cu_say").textContent = custom.say; $("#cu_code").value = custom.code;
+  $("#cu_unsure").replaceChildren(...custom.unsure.map(u => h("li", {}, "Check: " + u)));
+  $("#cu_state").textContent = ""; $("#cu_change").value = "";
+  views.custom = makeView({ base: d.base }); selectTab("custom");
+}
+async function askFor(text, previous) {
+  const res = await postJSON("api/ask", previous ? { text, previous } : { text });
+  if (!res.ok) return { error: await errorOf(res) };
+  return res.json();
+}
+$("#askgo").onclick = async () => {
+  const text = $("#askq").value.trim(), say = $("#asksay");
+  if (text.length < 4) { say.textContent = "Type what you want to make first."; return; }
+  say.textContent = "Working it out. A listed part takes a few seconds; a new shape can take a minute.";
+  await busy($("#askgo"), "Thinking...", async () => {
+    let d; try { d = await askFor(text); } catch { d = { error: "The server didn't answer. Try again." }; }
+    if (d.error) { say.textContent = d.error; return; }
+    say.textContent = "";
+    const note = [d.say, ...(d.unsure || []).map(u => "Check: " + u)].filter(Boolean).join(" ");
+    if (d.type === "part") { selectTab("parts"); openPart({ kind: d.kind, params: d.params }); }
+    else if (d.type === "case") { selectTab("shapes"); applyCase(d.case); $("#csshow").click(); }
+    if (d.type !== "custom" && note) { $("#asknote").textContent = "From your description: " + note; $("#asknote").hidden = false; }
+    else showCustom(d, text);
+  });
+};
+$("#askq").addEventListener("keydown", ev => { if (ev.key === "Enter" && (ev.metaKey || ev.ctrlKey)) $("#askgo").click(); });
+fetch("api/ask").then(r => r.json()).then(j => { if (!j.ready) { $("#askgo").disabled = true;
+  $("#asksay").textContent = "Not switched on yet: this needs an Anthropic API key on the server. In Render, open the service's Environment page and add ANTHROPIC_API_KEY, then it turns on by itself."; } }).catch(() => {});
+$("#cu_back").onclick = () => { selectTab("make"); $("#askq").focus(); };
+$("#cu_go").onclick = async () => {
+  const text = $("#cu_change").value.trim(); if (!custom || text.length < 4) { $("#cu_state").textContent = "Say what to change."; return; }
+  $("#cu_state").textContent = "Redrawing. This can take a minute.";
+  await busy($("#cu_go"), "Thinking...", async () => {
+    let d; try { d = await askFor(text, { code: custom.code }); } catch { d = { error: "The server didn't answer. Try again." }; }
+    if (d.error) { $("#cu_state").textContent = d.error; return; }
+    showCustom(d, custom.text + " Then: " + text);
+  });
+};
+$("#cu_run").onclick = () => busy($("#cu_run"), "Running...", async () => {
+  const res = await postJSON("api/custom", { code: $("#cu_code").value });
+  if (!res.ok) { $("#cu_state").textContent = await errorOf(res); report.replaceChildren(msg("err", $("#cu_state").textContent)); return; }
+  const d = await res.json(); showCustom({ ...d, say: custom?.say, unsure: custom?.unsure }, custom?.text);
+});
+$("#cu_dl").onclick = () => custom && busy($("#cu_dl"), "Making...", async () => {
+  const r = await download(await postJSON("api/custom", { code: $("#cu_code").value, download: true, text: custom.text, name: custom.text.split(/\s+/).slice(0, 5).join(" ") }), "custom_part.zip");
+  if (r.error) $("#cu_state").textContent = r.error;
+});
 $("#makeq").addEventListener("input", showMake);
 $("#makeq").addEventListener("keydown", ev => { if (ev.key === "Enter") { ev.preventDefault(); (makeBest || $("#makelist .card"))?.click(); } });
 $("#plibsave").onclick = async () => {
@@ -2909,8 +3000,9 @@ function selectTab(name) {
   if (isBox) lastBox = name;
   $("#boxestab").setAttribute("aria-selected", isBox); $("#subtabs").hidden = !isBox;
   boxform.hidden = name !== "box"; fitform.hidden = name !== "fit"; stockform.hidden = name !== "stock"; partform.hidden = name !== "parts";
-  $("#shapeform").hidden = name !== "shapes"; $("#guide").hidden = name !== "guide"; $("#make").hidden = name !== "make";
+  $("#shapeform").hidden = name !== "shapes"; $("#customform").hidden = name !== "custom"; $("#guide").hidden = name !== "guide"; $("#make").hidden = name !== "make";
   $(".view").hidden = name === "guide" || name === "make";
+  if (name === "make") $("#asknote").hidden = true;
   if (name === "make") { showMake(); if (matchMedia("(min-width: 761px)").matches) $("#makeq").focus(); }
   $("#status").textContent = "";
   if (name !== "fit") showFitView(false);
@@ -2922,6 +3014,7 @@ function selectTab(name) {
   } else if (name === "shapes") { empty(views.shapes ? "" : "Show a hinged case, a round box or an outline box here."); showView(views.shapes); report.replaceChildren(); }
   else if (name === "guide" || name === "make") { report.replaceChildren(); }
   else if (name === "parts") { empty(views.parts ? "" : "Pick a part."); showView(views.parts); partReport(); }
+  else if (name === "custom") { empty(views.custom ? "" : "Describe a part on the Make page to see it here."); showView(views.custom); customReport(); }
   else { showView(null); empty("Your bought box's holes come back as STEP and a drilling template PDF."); report.replaceChildren(); }
 }
 for (const b of $$("[data-tab]")) b.onclick = () => selectTab(b.dataset.tab);

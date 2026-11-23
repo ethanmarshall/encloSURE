@@ -700,6 +700,67 @@ def cut_test_piece(body: dict):
         _bad(e)
 
 
+_asked: list = []     # when each description was asked for, to cap what the key can be made to spend
+
+
+def _described(got: dict) -> dict:
+    """A describe() answer as JSON: the solid goes as base64 STL, and the STEP stays on the server (it is remade on download)."""
+    if got.get("type") == "custom":
+        got = {k: v for k, v in got.items() if k != "step"}
+        got["base"] = base64.b64encode(got.pop("stl")).decode()
+    return got
+
+
+@app.get("/api/ask")
+def describe_ready():
+    from . import ask as describe
+    return {"ready": describe.configured()}
+
+
+@app.post("/api/ask")
+def describe_part(body: dict):
+    """Words in, a thing to make out: one of the site's parts with its settings, a case layout, or a new shape from a recipe."""
+    from . import ask as describe
+    if not describe.configured():
+        raise HTTPException(status_code=503, detail="Describing a part isn't switched on yet: the server needs an Anthropic API key "
+                            "(ANTHROPIC_API_KEY in the host's environment variables).")
+    now = time.time()
+    while _asked and now - _asked[0] > 3600:
+        _asked.pop(0)
+    if len(_asked) >= 60:
+        raise HTTPException(status_code=429, detail="That's 60 descriptions in the last hour, which is the limit. Try again in a while.")
+    _asked.append(now)
+    prev = body.get("previous") if isinstance(body.get("previous"), dict) else None
+    try:
+        return _described(describe.describe(body.get("text", ""), previous=prev))
+    except (ValueError, RuntimeError) as e:
+        _bad(e)
+
+
+@app.post("/api/custom")
+def custom_recipe(body: dict):
+    """Run a recipe again (after the person edited it), for the preview or as a zip of STL, STEP and the recipe."""
+    from . import sandbox
+    code = str(body.get("code") or "")
+    try:
+        made = sandbox.run(code)
+    except sandbox.RecipeError as e:
+        _bad(e)
+    if not body.get("download"):
+        return {"type": "custom", "code": code, "size": made["size"], "volume": made["volume"], "solids": made["solids"],
+                "base": base64.b64encode(made["stl"]).decode()}
+    name = re.sub(r"[^a-z0-9]+", "_", str(body.get("name") or "custom part").lower()).strip("_")[:40] or "custom_part"
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr(f"{name}/{name}.stl", made["stl"])
+        z.writestr(f"{name}/{name}.step", made["step"])
+        z.writestr(f"{name}/recipe.py", code)
+        z.writestr(f"{name}/notes.txt", f"{body.get('text') or 'Custom part'}\n\nSize {made['size'][0]:g} x {made['size'][1]:g} x {made['size'][2]:g} mm, "
+                   f"{made['volume'] / 1000:.1f} cm3.\nThis shape was written by an AI model from the description above and has not been checked the way "
+                   "the site's own parts are: measure it in your slicer before printing.\nrecipe.py is the build123d code that made it.\n")
+    return Response(buf.getvalue(), media_type="application/zip", headers={"Content-Disposition": f'attachment; filename="{name}.zip"'})
+
+
 @app.post("/api/outline")
 async def outline_box(dxf: UploadFile = File(...), height: float = Form(30.0), wall: float = Form(2.0),
                       floor: float = Form(2.0), lip: float = Form(3.0), standoff_height: float = Form(5.0),

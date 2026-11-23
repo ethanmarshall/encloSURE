@@ -167,6 +167,21 @@ window sizes, set yours from the module); batteries (AA, AAA, 18650, 21700); and
 (splash-proof, wall-mounted, DIN, on a desk, hot). Everything it assumed is listed, and wall openings
 start spread round the walls, to move to where your connectors are.
 
+## Describe a custom part
+
+On the web page's Home screen, type what you want ("a bracket to hold a 32 mm pipe 40 mm off a wall with two M4 screws") and press Make it.
+A language model reads it and does one of three things: opens one of the listed parts with your sizes filled in, lays out a hinged case from
+the things you listed, or, when nothing listed fits, writes a short build123d recipe for a new shape. You can ask for changes in words, edit
+the recipe yourself, and download STL, STEP and the recipe.
+
+It needs an Anthropic API key in the server's environment as `ANTHROPIC_API_KEY` (never in a file or the repository). `ENCLOSURE_AI_MODEL`
+picks the model (default `claude-sonnet-5-5`). Without a key the box says it is switched off.
+
+A recipe is code from a model, so it is run fenced in (`enclosure/sandbox.py`): it is read first and refused if it imports anything but
+build123d and math or reaches for files, it runs in a separate process with none of the server's environment, as an unprivileged user when
+the server is root, with a time limit. That is a fence and not a vault: keep the page behind its password. A new shape has not been tested
+the way the listed parts are, so measure it in the slicer before printing.
+
 ## A box around a board
 
 ```
