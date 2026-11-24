@@ -1259,22 +1259,49 @@ def gridfinity_bin(units_x=1, units_y=1, height=3, wall=1.2, div_x=0, div_y=0, l
             "info": {"outside": [W, L, H], "units": [nx, ny, hu]}, "buy": None}
 
 
-def gridfinity_baseplate(units_x=3, units_y=2, magnets=False):
+def gridfinity_baseplate(units_x=3, units_y=2, magnets=False, extra_x=0.0, extra_y=0.0, drawer_x=0.0, drawer_y=0.0, extra_split=False):
     """A Gridfinity baseplate for bins (and boxes with Gridfinity feet) to drop into: open-bottom, or with a
-    floor and magnet holes."""
+    floor and magnet holes. It can carry on past the whole units with part cells that fill the gap to the side of a
+    drawer where another full unit won't fit, so the plate can't slide: give the extra, or the drawer's inside size."""
     from . import gridfinity as gf
     nx, ny = int(units_x), int(units_y)
     if not (1 <= nx <= 10 and 1 <= ny <= 10):
         raise ValueError("Gridfinity baseplate: 1 to 10 units each way")
-    shape = gf.baseplate(nx, ny, magnets)
-    W, L = nx * gf.GRID, ny * gf.GRID
+    extra, notes, checks = [], [], []
+    for axis, n, ex, drawer in (("across", nx, extra_x, drawer_x), ("deep", ny, extra_y, drawer_y)):
+        ex, drawer = float(ex or 0), float(drawer or 0)
+        if drawer > 0:
+            # A drawer size takes over: the plate fills it, less a little so it drops in.
+            fits = int((drawer - 0.5) // gf.GRID)
+            if fits < 1:
+                raise ValueError(f"Gridfinity baseplate: the drawer is {drawer:g} mm {axis}, too small for one 42 mm unit")
+            if n > fits:
+                raise ValueError(f"Gridfinity baseplate: {n} units {axis} is {n * gf.GRID:g} mm, more than the {drawer:g} mm drawer: {fits} fit")
+            ex = drawer - 0.5 - n * gf.GRID
+            if ex >= gf.GRID:
+                checks.append(f"{axis}: {fits} whole units fit the {drawer:g} mm drawer and this plate has {n}. If this is one of several plates side by side, "
+                              "put the drawer size only on the last one; otherwise add units")
+                ex = 0.0
+        if not 0 <= ex < gf.GRID:
+            raise ValueError(f"Gridfinity baseplate: the extra {axis} is 0 to just under 42 mm (a whole unit more is another unit)")
+        extra.append(round(ex, 3))
+    ex_x, ex_y = extra
+    shape = gf.baseplate(nx, ny, magnets, ex_x, ex_y, bool(extra_split))
+    if not shape.is_valid or len(shape.solids()) != 1:
+        raise ValueError("Gridfinity baseplate: that extra didn't make a clean plate: change it by a millimetre")
+    W, L = nx * gf.GRID + ex_x, ny * gf.GRID + ex_y
     bb = shape.bounding_box()
-    notes = [f"Gridfinity baseplate {nx} x {ny}: {W:g} x {L:g} x {bb.size.Z:.2f} mm"
-             + (", with a floor and 6 x 2 mm magnet holes" if magnets else ", open bottom (the lightest kind)")]
-    checks = []
+    notes.append(f"Gridfinity baseplate {nx} x {ny}: {W:g} x {L:g} x {bb.size.Z:.2f} mm"
+                 + (", with a floor and 6 x 2 mm magnet holes" if magnets else ", open bottom (the lightest kind)"))
+    if ex_x or ex_y:
+        where = "split between both sides" if extra_split else "on the right and at the back as it prints"
+        notes.append("part cells fill the gap: " + " and ".join(f"{e:g} mm {a}" for e, a in ((ex_x, "across"), (ex_y, "deep")) if e) + f", {where}. "
+                     "No bin sits on them" + (f"; under {gf.PART_MIN:g} mm they are left solid" if 0 < min(e for e in extra if e) < gf.PART_MIN else ""))
+        if drawer_x or drawer_y:
+            notes.append("sized 0.5 mm under the drawer so it drops in. Measure the drawer at the bottom, where it is often narrower")
     if W > 256 or L > 256:
-        checks.append("bigger than most beds: print it in pieces (a few units each) and lay them side by side")
-    return {"shape": shape, "notes": notes, "checks": checks, "info": {"outside": [W, L, round(bb.size.Z, 2)]}, "buy": None}
+        checks.append("bigger than most beds: print it in pieces (a few units each) and lay them side by side, with the extra only on the pieces at the drawer's sides")
+    return {"shape": shape, "notes": notes, "checks": checks, "info": {"outside": [round(W, 2), round(L, 2), round(bb.size.Z, 2)]}, "buy": None}
 
 # ---------- Registry ----------
 
@@ -1313,7 +1340,7 @@ KINDS = {
                                                                               "seat": 2.0, "pocket_fit": 0.1}),
     "gridfinity_bin": (gridfinity_bin, "Gridfinity bin", {"units_x": 1, "units_y": 1, "height": 3, "wall": 1.2, "div_x": 0,
                                                           "div_y": 0, "lip": True, "magnets": False, "screws": False, "label": False}),
-    "gridfinity_baseplate": (gridfinity_baseplate, "Gridfinity baseplate", {"units_x": 3, "units_y": 2, "magnets": False}),
+    "gridfinity_baseplate": (gridfinity_baseplate, "Gridfinity baseplate", {"units_x": 3, "units_y": 2, "magnets": False, "extra_x": 0.0, "extra_y": 0.0, "extra_split": False, "drawer_x": 0.0, "drawer_y": 0.0}),
     "test_print": (test_print, "Thread and snap test print", {"size": "M8", "clearances": "0.1,0.15,0.2,0.25,0.3", "hooks": "0.6,1.0,1.4"}),
 }
 # How each part sits on the print bed: a turn (x, y, z degrees) from how it is modelled.
@@ -1363,7 +1390,7 @@ WORDS = {
     "din_clip": "din rail mount ts35", "cable_clip": "wire clip cord", "tie_mount": "zip tie cable tie anchor",
     "cable_comb": "wire organiser organizer", "raceway": "cable channel trunking duct cover", "desk_grommet": "cable hole cover pass through",
     "grommet": "rubber bushing strain", "bit_holder": "drill bit screwdriver bit stand pen holder", "tool_rack": "screwdriver holder wall tool holder",
-    "sanding_block": "sandpaper", "drill_guide": "drill jig bushing", "gridfinity_bin": "bin organiser organizer", "gridfinity_baseplate": "grid base",
+    "sanding_block": "sandpaper", "drill_guide": "drill jig bushing", "gridfinity_bin": "bin organiser organizer", "gridfinity_baseplate": "grid base drawer filler partial gap",
     "drawer_organizer": "tray divider organiser bin", "battery_caddy": "battery holder aa aaa 18650 storage", "knob": "dial handle",
     "foot": "feet leg pad bumper riser", "end_cap": "tube plug cap chair leg extrusion", "shim": "spacer wedge packer", "hole_plug": "blanking plug cover",
     "button_cap": "switch cap", "hinge": "leaf hinge", "latch": "catch", "snap_hook": "snap fit cantilever", "board_clip": "pcb clip",
@@ -1696,6 +1723,11 @@ KIND_LABELS = {("knob", "height"): ("Height", "len"), ("knob", "grip"): ("Grip r
                ("gridfinity_baseplate", "units_x"): ("Grid units across (42 mm)", "num"),
                ("gridfinity_baseplate", "units_y"): ("Grid units deep (42 mm)", "num"),
                ("gridfinity_baseplate", "magnets"): ("Floor with magnet holes", "bool"),
+               ("gridfinity_baseplate", "extra_x"): ("Extra across, as part cells (fills a gap)", "len"),
+               ("gridfinity_baseplate", "extra_y"): ("Extra deep, as part cells", "len"),
+               ("gridfinity_baseplate", "extra_split"): ("Split the extra between both sides", "bool"),
+               ("gridfinity_baseplate", "drawer_x"): ("Or the drawer's inside width (0: not used)", "len"),
+               ("gridfinity_baseplate", "drawer_y"): ("Or the drawer's inside depth (0: not used)", "len"),
                ("wheel", "bore_d"): ("Axle diameter", "len"), ("wheel", "hub"): ("Hub length (0 for none)", "len"),
                ("wheel", "o_ring"): ("O-ring cord", "len"), ("wheel", "holes"): ("Lightening holes (0 for none)", "num"),
                ("wheel", "bore"): ("Bore", "select"), ("wheel", "bearing"): ("Bearing", "select"), ("wheel", "tread"): ("Tread", "select"),

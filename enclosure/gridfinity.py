@@ -80,32 +80,55 @@ def feet(nx: int, ny: int, magnets: bool = False, screws: bool = False):
     return out
 
 
-def baseplate(nx: int = 3, ny: int = 2, magnets: bool = False):
+EDGE_RIM = 2.4          # the wall left along the outside of a part cell
+PART_MIN = 7.0          # a part cell narrower than this is left solid
+
+
+def baseplate(nx: int = 3, ny: int = 2, magnets: bool = False, extra_x: float = 0.0, extra_y: float = 0.0, split: bool = False):
     """A plain (open-bottom) baseplate nx x ny units, its bottom at z = 0. With `magnets` it gets a
-    floor under the pockets with magnet holes (6.4 mm thick in all)."""
+    floor under the pockets with magnet holes (6.4 mm thick in all).
+
+    `extra_x` and `extra_y` (each under one unit) widen the plate past the whole units with part
+    cells, to fill a drawer where another full unit won't fit: the grid carries on and is cut off
+    at the edge, with a rim along it. No bin sits there; it keeps the plate from sliding. The extra
+    goes on the +X and +Y sides, or half on each side with `split`. The whole units stay centred
+    on the origin."""
     W, L = nx * GRID, ny * GRID
     floor = 1.75 + MAGNET[1] if magnets else 0.0  # under the pocket, room for the magnet and a skin
     H = POCKET[-1][0] + floor
-    plate = Box(W, L, H, align=(Align.CENTER, Align.CENTER, Align.MIN))
+    x0, x1 = (-W / 2 - extra_x / 2, W / 2 + extra_x / 2) if split else (-W / 2, W / 2 + extra_x)
+    y0, y1 = (-L / 2 - extra_y / 2, L / 2 + extra_y / 2) if split else (-L / 2, L / 2 + extra_y)
+    plate = Pos((x0 + x1) / 2, (y0 + y1) / 2, 0) * Box(x1 - x0, y1 - y0, H, align=(Align.CENTER, Align.CENTER, Align.MIN))
     try:
         from build123d import fillet, Axis
         plate = fillet(plate.edges().filter_by(Axis.Z), PLATE_R)
     except Exception:
         pass
-    pocket = _stack(GRID, GRID, PLATE_R, POCKET, z0=floor)
+    plain = _stack(GRID, GRID, PLATE_R, POCKET, z0=floor)
+    s = GRID - 2 * POCKET[0][1]
     if not magnets:
         # Through: the pocket's bottom opens down through the plate.
-        s = GRID - 2 * POCKET[0][1]
-        pocket = pocket.fuse(Pos(0, 0, -1) * Box(s, s, 1.02 + 0.01, align=(Align.CENTER, Align.CENTER, Align.MIN)))
-    else:
+        plain = plain.fuse(Pos(0, 0, -1) * Box(s, s, 1.02 + 0.01, align=(Align.CENTER, Align.CENTER, Align.MIN)))
+    pocket = plain
+    if magnets:
         for dx in (-HOLE_AT, HOLE_AT):
             for dy in (-HOLE_AT, HOLE_AT):
                 pocket = pocket.fuse(Pos(dx, dy, floor - MAGNET[1]) * Cylinder(MAGNET[0] / 2, MAGNET[1] + 0.02,
                                                                                 align=(Align.CENTER, Align.CENTER, Align.MIN)))
+    # A part cell is cut only inside the rim, and only where it is wide enough to be worth opening.
+    inside = Pos((x0 + x1) / 2, (y0 + y1) / 2, -2) * Box(x1 - x0 - 2 * EDGE_RIM, y1 - y0 - 2 * EDGE_RIM, H + 4, align=(Align.CENTER, Align.CENTER, Align.MIN))
+    cols = [i for i in range(-1, nx + 1) if 0 <= i < nx or (i < 0 and -W / 2 - x0 >= PART_MIN) or (i >= nx and x1 - W / 2 >= PART_MIN)]
+    rows = [j for j in range(-1, ny + 1) if 0 <= j < ny or (j < 0 and -L / 2 - y0 >= PART_MIN) or (j >= ny and y1 - L / 2 >= PART_MIN)]
     # The pocket's top is the full 42 mm: lift it a hair so neighbouring cells cut clean.
-    for i in range(nx):
-        for j in range(ny):
-            plate = plate - Pos((i - (nx - 1) / 2) * GRID, (j - (ny - 1) / 2) * GRID, 0.001) * pocket
+    for i in cols:
+        for j in rows:
+            at = Pos((i - (nx - 1) / 2) * GRID, (j - (ny - 1) / 2) * GRID, 0.001)
+            if 0 <= i < nx and 0 <= j < ny:
+                plate = plate - at * pocket
+                continue
+            part = (at * plain) & inside
+            if part is not None and part.solids():
+                plate = plate - part
     return plate
 
 
