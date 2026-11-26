@@ -41,3 +41,17 @@ def test_the_hinged_lid_closes_on_the_tray_without_clashing():
     both = b0 & shut
     assert both is None or both.volume < 0.5
     assert lb.size.Y == pytest.approx(OY + reach + 2.4, abs=0.05)
+
+
+@pytest.mark.parametrize("params", [{}, {"lid": HINGED}, {"lid": HINGED, "cartridge": ".308 Win / 7.62 NATO", "rows": 4, "cols": 5}])
+def test_it_goes_on_a_print_plate(params, tmp_path):
+    from enclosure import plate
+    shape = hw.make("ammo_box", **params)["shape"]
+    plate.export_3mf([("ammo_box", shape)], tmp_path / "p.3mf")          # a mesh that isn't watertight is refused here
+    assert (tmp_path / "p.3mf").stat().st_size > 10000
+
+
+def test_the_lids_knuckle_sits_between_the_trays():
+    lid = hw.make("ammo_box", lid=HINGED, piece="lid", label=False)["shape"]
+    back = lid & (Pos(57.6, -33.4 + 2, 0) * __import__("build123d").Box(200, 4.0, 60))     # a slice through the hinge side
+    assert back.bounding_box().size.X < 40                                # only the middle third: no stray gusset to one side

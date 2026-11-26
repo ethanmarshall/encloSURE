@@ -9,7 +9,7 @@ from __future__ import annotations
 import math
 
 from build123d import (Align, Axis, Box, Circle, Compound, Cone, Cylinder, Plane, Polygon, Pos, Rectangle, RectangleRounded, Rot,
-                       chamfer, extrude, fillet, loft, revolve)
+                       chamfer, extrude, fillet, loft, mirror, revolve)
 
 from . import sizes
 from .useful import MIN_, _csk, _out, _prism, _rng, _spaced
@@ -1435,8 +1435,8 @@ def ammo_box(cartridge="9mm Luger", rows=5, cols=10, lid=AMMO_LIDS[0], piece="bo
             k += Pos((x0 + x1) / 2, side * (OY / 2 - 0.1 + (ax + R - OY / 2 + 0.1) / 2), z - R / 2) * Box(x1 - x0, ax + R - OY / 2 + 0.1, R)
             # A 45 degree gusset under it, so it prints off the wall without support.
             reach = ax + R - OY / 2
-            gus = Rot(0, 0, 90) * Rot(90, 0, 0) * extrude(Polygon((0, 0), (side * reach, 0), (0, -reach), align=None), amount=x1 - x0)
-            k += Pos(x1, side * (OY / 2 - 0.05), z - R) * gus
+            gus = Pos(x1, OY / 2 - 0.05, z - R) * (Rot(0, 0, 90) * Rot(90, 0, 0) * extrude(Polygon((0, 0), (reach, 0), (0, -reach), align=None), amount=x1 - x0))
+            k += gus if side > 0 else mirror(gus, Plane.XZ)
             out = k if out is None else out + k
         return out
 
@@ -1473,9 +1473,9 @@ def ammo_box(cartridge="9mm Luger", rows=5, cols=10, lid=AMMO_LIDS[0], piece="bo
             body -= pin(rim, -1)
             # The catch: a springy tab down the front (the front is +Y here, the lid being upside down) with a bump that snaps under the tray's ridge.
             y0 = OY / 2
-            body += Pos(0, y0 + 1.15, rim - 5) * Box(tab_w, 2.5, 5, align=MIN_)
-            body += Pos(0, y0 + 1.7, rim - 0.01) * Box(tab_w, 1.4, 10.2, align=MIN_)
-            body += Pos(0, y0 + 0.65, rim + 8.8) * Box(tab_w, 0.72, 1.2, align=MIN_)
+            # One outline, seen from the side: the pad on the wall, the tab standing up from it, the bump at its tip (sloped so it prints).
+            prof = Polygon((-0.1, -5), (2.4, -5), (2.4, 10), (0.3, 10), (0.3, 9.5), (1.0, 8.8), (1.0, 0), (-0.1, 0), align=None)
+            body += Pos(tab_w / 2, y0, rim) * (Rot(0, 0, 90) * Rot(90, 0, 0) * extrude(prof, amount=tab_w))
         else:
             lx, ly = OX + 2 * g, OY + 2 * g
             body = _rbox(lx + 2 * w, ly + 2 * w, r + w + g, fl + hl + ov) - Pos(0, 0, fl) * _rbox(lx, ly, r + g, hl + ov + 1)
