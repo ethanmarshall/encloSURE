@@ -131,6 +131,12 @@ def export_3mf(plate: list, path) -> str:
             for n, child in zip(names, s.children):
                 m.add_shape(child, linear_deflection=0.02, angular_deflection=0.2, part_number=n)
             continue
+        solids = s.solids()
+        if len(solids) > 1:
+            # A part made of several pieces laid out together: each piece its own object, which every slicer places properly.
+            for n, piece in enumerate(solids, 1):
+                m.add_shape(piece, linear_deflection=0.02, angular_deflection=0.2, part_number=f"{name}_piece{n}")
+            continue
         m.add_shape(s, linear_deflection=0.02, angular_deflection=0.2, part_number=name)
     m.write(str(path))
     return str(path)
