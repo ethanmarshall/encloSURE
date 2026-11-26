@@ -1371,7 +1371,7 @@ GROUPS = {
     "Mounts and brackets": ["shelf_bracket", "corner_brace", "pipe_clamp", "pegboard_hook", "wall_pocket", "french_cleat"],
     "Cable management": ["cable_clip", "tie_mount", "cable_comb", "raceway", "desk_grommet", "grommet", "cable_clamp"],
     "Workshop": ["bit_holder", "tool_rack", "sanding_block", "drill_guide"],
-    "Storage": ["gridfinity_bin", "gridfinity_baseplate", "drawer_organizer"],
+    "Storage": ["ammo_box", "gridfinity_bin", "gridfinity_baseplate", "drawer_organizer"],
     "Electronics": ["board_clip", "din_clip", "button_cap"],
     "Repairs": ["appliance_knob", "knob", "foot", "end_cap", "shim", "hole_plug"],
     "Labels": ["label_plate"],

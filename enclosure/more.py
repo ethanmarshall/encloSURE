@@ -1374,6 +1374,146 @@ def cell_pack_holder(cell="18650", cell_d=0.0, series=1, parallel=3, layout="hon
 
 
 
+# ---------- Ammo boxes ----------
+
+# Cartridge: (widest diameter, usually the rim; longest overall length), mm, from the published maximums.
+CARTRIDGES = {
+    ".22 LR": (7.06, 25.4), ".22 WMR": (7.47, 34.3), ".17 HMR": (7.47, 34.3), "5.7x28mm": (7.80, 40.5),
+    ".380 ACP": (9.50, 25.0), "9mm Luger": (9.96, 29.7), ".38 Special": (11.18, 39.4), ".357 Magnum": (11.18, 40.4),
+    ".40 S&W": (10.77, 28.8), "10mm Auto": (10.80, 32.0), ".45 ACP": (12.19, 32.4), ".44 Magnum": (13.06, 40.9), ".45 Colt": (13.00, 40.6),
+    ".223 Rem / 5.56 NATO": (9.60, 57.4), ".300 Blackout": (9.60, 57.4), ".350 Legend": (9.60, 57.4), "6.5 Grendel": (11.20, 57.4),
+    "7.62x39mm": (11.35, 56.0), ".30-30 Win": (12.85, 64.8), ".243 Win": (12.01, 68.8), ".308 Win / 7.62 NATO": (12.01, 71.1),
+    "6.5 Creedmoor": (12.01, 71.8), ".270 Win": (12.01, 84.8), ".30-06": (12.01, 84.8), "7mm Rem Mag": (13.51, 83.6), ".300 Win Mag": (13.51, 84.8),
+    ".45-70 Govt": (15.44, 64.8), ".410 bore 2.5 in": (13.60, 55.0), "20 gauge 2.75 in": (19.40, 61.0), "12 gauge 2.75 in": (22.45, 62.0),
+    "custom (type the size)": (0.0, 0.0),
+}
+AMMO_LIDS = ("slip-on lid", "hinged lid (filament pin)")
+AMMO_PIECES = ("both", "base", "lid")
+
+
+def _rbox(x: float, y: float, r: float, h: float):
+    return extrude(RectangleRounded(x, y, max(0.3, min(r, x / 2 - 0.05, y / 2 - 0.05))), amount=h)
+
+
+def ammo_box(cartridge="9mm Luger", rows=5, cols=10, lid=AMMO_LIDS[0], piece="both", custom_d=0.0, custom_length=0.0,
+             fit=0.6, wall=1.2, divider=0.8, label=True):
+    """An ammo box: a thin-walled tray with a cell for each round and a lid that slips on or hinges. Pick the
+    cartridge and how many rows and columns, and the cells and the height are sized to it. Thin walls and
+    egg-crate dividers in place of a solid block keep the plastic down."""
+    if cartridge not in CARTRIDGES:
+        raise ValueError(f"cartridge: one of {', '.join(CARTRIDGES)}")
+    if lid not in AMMO_LIDS:
+        raise ValueError(f"lid: one of {', '.join(AMMO_LIDS)}")
+    if piece not in AMMO_PIECES:
+        raise ValueError(f"piece: one of {', '.join(AMMO_PIECES)}")
+    d, ln = CARTRIDGES[cartridge]
+    name = cartridge
+    if d == 0:
+        d, ln, name = float(custom_d), float(custom_length), "custom"
+        if d <= 0 or ln <= 0:
+            raise ValueError("custom cartridge: type its widest diameter (the rim) and its overall length")
+        _rng("custom diameter", d, 4, 30); _rng("custom length", ln, 12, 110)
+    ny, nx, f, w, t = int(rows), int(cols), float(fit), float(wall), float(divider)
+    _rng("rows", ny, 1, 12, ""); _rng("columns", nx, 1, 25, ""); _rng("fit", f, 0.2, 2); _rng("wall", w, 0.8, 3); _rng("divider", t, 0.6, 2)
+    hinged = lid == AMMO_LIDS[1]
+    c, fl, r = d + f, 1.0, 2.0
+    IX, IY = nx * c + (nx - 1) * t, ny * c + (ny - 1) * t
+    OX, OY = IX + 2 * w, IY + 2 * w
+    if max(OX, OY) > 300:
+        raise ValueError(f"that box is {OX:.0f} x {OY:.0f} mm: fewer rows or columns (300 mm at most)")
+    hb = max(14.0, round(0.6 * ln))          # how deep the tray is inside
+    hl = ln + 1.5 - hb                        # the rest of the round, under the lid
+    hd = max(8.0, round(0.45 * ln))           # the dividers stop short of the tray's rim: enough to hold a round upright
+    seam = fl + hb
+    g, ov = 0.3, min(10.0, round(0.4 * hb))   # slip-on lid: its gap round the tray, and how far it comes down over it
+    R, ax = 3.2, OY / 2 + 3.5                 # hinge knuckle radius, and where its axis is
+
+    def knuckles(spans, z: float, side: int):
+        out = None
+        for x0, x1 in spans:
+            k = Pos((x0 + x1) / 2, side * ax, z) * (Rot(0, 90, 0) * Cylinder(R, x1 - x0))
+            k += Pos((x0 + x1) / 2, side * (OY / 2 - 0.1 + (ax + R - OY / 2 + 0.1) / 2), z - R / 2) * Box(x1 - x0, ax + R - OY / 2 + 0.1, R)
+            # A 45 degree gusset under it, so it prints off the wall without support.
+            reach = ax + R - OY / 2
+            gus = Rot(0, 0, 90) * Rot(90, 0, 0) * extrude(Polygon((0, 0), (side * reach, 0), (0, -reach), align=None), amount=x1 - x0)
+            k += Pos(x1, side * (OY / 2 - 0.05), z - R) * gus
+            out = k if out is None else out + k
+        return out
+
+    hinge_l = OX - 2 * r - 2
+    third = hinge_l / 3
+    base_spans = [(-hinge_l / 2, -third / 2 - 0.25), (third / 2 + 0.25, hinge_l / 2)]
+    lid_spans = [(-third / 2 + 0.25, third / 2 - 0.25)]
+    pin = lambda z, side: Pos(0, side * ax, z) * (Rot(0, 90, 0) * Cylinder(1.05, OX + 4))
+    tab_w = min(16.0, OX * 0.4)
+
+    def make_base():
+        body = _rbox(OX, OY, r, seam)
+        if not hinged:
+            band = _rbox(OX + 2 * (w + g), OY + 2 * (w + g), r + w + g, 3.0)
+            band = chamfer(band.edges().group_by(Axis.Z)[0], w + g - 0.05)
+            body += Pos(0, 0, seam - ov - 3.0) * band
+        body -= Pos(0, 0, fl) * _rbox(IX, IY, max(0.3, r - w), hb + 1)
+        for i in range(1, nx):
+            body += Pos(-IX / 2 + i * c + (i - 1) * t + t / 2, 0, fl - 0.01) * Box(t, IY + 0.02, hd, align=MIN_)
+        for j in range(1, ny):
+            body += Pos(0, -IY / 2 + j * c + (j - 1) * t + t / 2, fl - 0.01) * Box(IX + 0.02, t, hd, align=MIN_)
+        if hinged:
+            body += knuckles(base_spans, seam, 1)
+            body -= pin(seam, 1)
+            body += Pos(0, -OY / 2 - 0.35, seam - 8.6) * Box(tab_w - 2, 0.9, 1.2, align=MIN_)      # the ridge the lid's catch snaps under
+        return body
+
+    def make_lid():
+        # Built the way it prints: its top on the bed, its rim up.
+        if hinged:
+            rim = fl + hl
+            body = _rbox(OX, OY, r, rim) - Pos(0, 0, fl) * _rbox(IX, IY, max(0.3, r - w), hl + 1)
+            body += knuckles(lid_spans, rim, -1)
+            body -= pin(rim, -1)
+            # The catch: a springy tab down the front (the front is +Y here, the lid being upside down) with a bump that snaps under the tray's ridge.
+            y0 = OY / 2
+            body += Pos(0, y0 + 1.15, rim - 5) * Box(tab_w, 2.5, 5, align=MIN_)
+            body += Pos(0, y0 + 1.7, rim - 0.01) * Box(tab_w, 1.4, 10.2, align=MIN_)
+            body += Pos(0, y0 + 0.65, rim + 8.8) * Box(tab_w, 0.72, 1.2, align=MIN_)
+        else:
+            lx, ly = OX + 2 * g, OY + 2 * g
+            body = _rbox(lx + 2 * w, ly + 2 * w, r + w + g, fl + hl + ov) - Pos(0, 0, fl) * _rbox(lx, ly, r + g, hl + ov + 1)
+        if label:
+            text = f"{name.split(' / ')[0]}  x{nx * ny}" if name != "custom" else f"x{nx * ny}"
+            size = min(9.0, OY * 0.3, (OX - 8) / max(4, 0.62 * len(text)))
+            if size >= 3.5:
+                try:
+                    cut = _engrave(body, text, size, 0, 0, 0.0, from_below=True, depth=0.4)
+                    if cut.is_valid and len(cut.solids()) == 1:
+                        body = cut
+                except Exception:
+                    pass
+        return body
+
+    parts, off = [], 0.0
+    for want, make in (("base", make_base), ("lid", make_lid)):
+        if piece in ("both", want):
+            b = make()
+            bb = b.bounding_box()
+            parts.append(Pos(off - bb.min.X, -(bb.min.Y + bb.max.Y) / 2, 0) * b)
+            off += bb.size.X + 8
+    body = parts[0] if len(parts) == 1 else Compound(children=parts)
+    grams = sum(p.volume for p in parts) / 1000 * 1.25
+    total_h = fl + hb + hl + fl
+    notes = [f"Ammo box for {nx * ny} rounds of {name} ({ny} x {nx}): {OX:.1f} x {OY:.1f} x {total_h:.1f} mm closed" + (f", {OX + 2 * (w + g):.1f} x {OY + 2 * (w + g):.1f} mm over the lid" if not hinged else ""),
+             f"cells {c:.2f} mm square for a Ø{d:g} mm round, {f:g} mm of room; rounds stand nose down or up, {ln:g} mm long with 1.5 mm to spare under the lid",
+             f"about {grams:.0f} g of plastic as drawn ({w:g} mm walls, {t:g} mm dividers {hd:g} mm tall, 1 mm floor)",
+             ("the lid hinges on a piece of 1.75 mm filament pushed through the knuckles: cut it a little long and melt or bend each end. A tab at the front snaps under a ridge to hold it shut"
+              if hinged else f"the lid slips {ov:g} mm down over the tray and stops on the band round it"),
+             "print both open side up as shown, no supports; 2 walls is plenty"]
+    checks = ["cartridge sizes are the published maximums: print one row first (set rows to 1) and try your rounds before printing a full box",
+              "a printed box is for storage and carrying, not for locking ammunition away: follow your local rules for that"]
+    if t < 0.8 or w < 1.2:
+        checks.append("walls under 1.2 mm and dividers under 0.8 mm need a 0.4 mm nozzle and a slicer set to print thin walls")
+    return _out(body, notes, checks, {"rounds": nx * ny, "cell": round(c, 2), "outside": [round(OX, 1), round(OY, 1), round(total_h, 1)], "grams": round(grams)})
+
+
 KINDS = {
     "bushing": (bushing, "Bushing or sleeve", {"od": 12.0, "bore": 6.0, "length": 10.0, "flange_d": 0.0, "flange_t": 2.0}),
     "flat_plate": (flat_plate, "Plate with holes", {"length": 80.0, "width": 50.0, "thickness": 3.0, "corner": 3.0, "holes": "corners", "hole_d": 4.5,
@@ -1391,6 +1531,8 @@ KINDS = {
     "vise_jaws": (vise_jaws, "Soft vise jaws", {"jaw_width": 100.0, "jaw_height": 20.0, "jaw_thickness": 12.0, "face": 5.0, "magnet_d": 10.0, "magnet_t": 3.0,
                                                 "grooves": "horizontal V"}),
     "cable_clamp": (cable_clamp, "Strain relief cable clamp", {"cable_d": 6.0, "width": 12.0, "screw_d": 3.4, "squeeze": 0.5, "wall": 2.5}),
+    "ammo_box": (ammo_box, "Ammo box", {"cartridge": "9mm Luger", "rows": 5, "cols": 10, "lid": AMMO_LIDS[0], "piece": "both", "custom_d": 0.0, "custom_length": 0.0,
+                                         "fit": 0.6, "wall": 1.2, "divider": 0.8, "label": True}),
     "french_cleat": (french_cleat, "French cleat", {"length": 150.0, "height": 35.0, "thickness": 12.0, "piece": "both", "screw_d": 4.5, "screws": 0, "fit": 0.3}),
     "hose_barb": (hose_barb, "Hose barb connector", {"tube_a": 8.0, "tube_b": 8.0, "barbs": 3, "length": 0.0, "wall": 1.6}),
     "belt_clamp": (belt_clamp, "Timing belt clamp", {"belt_width": 6.0, "teeth": 6, "pitch": 2.0, "screw_d": 3.4, "thickness": 4.0}),
@@ -1426,6 +1568,10 @@ _SCREW = ("Screw hole (4.5 suits a #8 or 4 mm screw)", "len")
 _PROFILE = ("Extrusion", "select")
 KIND_LABELS = {
     ("cable_clamp", "cable_d"): ("Cable diameter", "len"), ("cable_clamp", "screw_d"): ("Screw holes", "len"), ("cable_clamp", "squeeze"): ("Squeeze on the cable", "len"),
+    ("ammo_box", "cartridge"): ("Cartridge", "select"), ("ammo_box", "rows"): ("Rows", "num"), ("ammo_box", "cols"): ("Columns", "num"),
+    ("ammo_box", "lid"): ("Lid", "select"), ("ammo_box", "piece"): ("Make", "select"), ("ammo_box", "custom_d"): ("Custom: widest diameter", "len"),
+    ("ammo_box", "custom_length"): ("Custom: overall length", "len"), ("ammo_box", "fit"): ("Room round each round", "len"), ("ammo_box", "wall"): ("Outside wall", "len"),
+    ("ammo_box", "divider"): ("Divider thickness", "len"), ("ammo_box", "label"): ("Cartridge and count on the lid", "bool"),
     ("french_cleat", "piece"): ("Make", "select"), ("french_cleat", "screw_d"): ("Screw holes", "len"), ("french_cleat", "screws"): ("Screws in each (0: to suit)", "num"),
     ("french_cleat", "fit"): ("Hanger shorter by", "len"), ("french_cleat", "height"): ("Height of each strip", "len"),
     ("hose_barb", "tube_a"): ("First tube, inside diameter: 8, 1/4, 3/8", "size"), ("hose_barb", "tube_b"): ("Second tube, inside diameter", "size"),
@@ -1512,6 +1658,7 @@ KIND_LABELS = {
 _WAYS = ["inside the hose", "over the port"]
 CHOICES = {
     ("french_cleat", "piece"): list(CLEAT_PIECES),
+    ("ammo_box", "cartridge"): list(CARTRIDGES), ("ammo_box", "lid"): list(AMMO_LIDS), ("ammo_box", "piece"): list(AMMO_PIECES),
     ("shaft_collar", "style"): list(COLLAR_STYLES), ("shaft_collar", "screw"): list(PINCH), ("shaft_coupler", "screw"): list(PINCH),
     ("bearing_block", "bearing"): ["623", "625", "688", "608", "6000", "6001", "6200"], ("extrusion_foot", "profile"): list(PROFILES),
     ("vise_jaws", "grooves"): list(VISE_GROOVES),
@@ -1535,6 +1682,7 @@ GROUPS = {
     "Panels and trainers": ["test_point_plate", "panel_bezel", "terminal_cover"],
 }
 WORDS = {
+    "ammo_box": "ammo ammunition cartridge shell rounds bullet case box 9mm 223 556 308 45 22 12 gauge shotgun rifle pistol reloading",
     "cable_clamp": "strain relief cord grip cable gland clamp saddle", "french_cleat": "cleat wall hanger tool board shelf mount hang",
     "hose_barb": "tube connector barb fitting coupler reducer aquarium air water line", "belt_clamp": "gt2 timing belt anchor clamp tensioner 3d printer carriage",
     "shaft_collar": "stop collar clamp ring shaft lock", "shaft_coupler": "coupling motor lead screw stepper join shafts", "bearing_block": "pillow block bearing housing mount kp08 shaft support",
