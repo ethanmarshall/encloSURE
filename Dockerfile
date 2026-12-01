@@ -14,7 +14,7 @@ RUN git clone --filter=blob:none "$DRAFTWRIGHT_REPO" /src \
 #    repository at a fixed commit. Its parts are sliced by this server's PrusaSlicer via /api/slice.
 FROM node:22-bookworm-slim AS printquote
 ARG PRINTQUOTE_REPO=https://github.com/ethanmarshall/printquote
-ARG PRINTQUOTE_REF=9ef4d8056fb768fe8a2dfe7dd337c2d57bd566c2
+ARG PRINTQUOTE_REF=aff7b5309fb88c5d552419f42ce41dd11f869603
 RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates && rm -rf /var/lib/apt/lists/*
 # Google Drive import and "Save to Drive": set these as environment variables on the Render service
 # (Render passes them to the build as build args); left empty, PrintQuote simply has no Drive button.
@@ -27,7 +27,7 @@ ARG VITE_GOOGLE_AUTH_MODE="gis"
 RUN git clone --filter=blob:none "$PRINTQUOTE_REPO" /src \
     && cd /src && git checkout "$PRINTQUOTE_REF" \
     && npm ci --no-audit --no-fund \
-    && VITE_SLICE_API=/api/slice npm run build
+    && VITE_SLICE_API=/api/slice VITE_HOME_URL=/ VITE_HOME_LABEL=EncloSURE npm run build
 
 # 3. The web page.
 FROM python:3.12-slim
