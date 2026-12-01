@@ -560,6 +560,13 @@ its own estimate at once and swaps in the slicer's numbers when they come back. 
   `{"hours", "time", "grams", "filament_m", "settings"}`. One slice runs at a time; parts are
   limited to 80 MB.
 
+Google Drive import and "Save to Drive" turn on when the Render service has
+`VITE_GOOGLE_CLIENT_ID`, `VITE_GOOGLE_API_KEY` and `VITE_GOOGLE_APP_ID` set (Render passes them to
+the Docker build). Make them once in Google Cloud for the site's address, following PrintQuote's
+README ("Google Drive setup", using the `gis` sign-in mode and `https://enclosure-jdxs.onrender.com`
+as the JavaScript origin), and publish the OAuth app so any Google account can connect. After that,
+each person signs in with their own Google account and only sees their own files.
+
 The Docker image builds PrintQuote from its repository at a fixed commit (`PRINTQUOTE_REF` in the
 Dockerfile; bump it to take a newer PrintQuote) and sets `PRINTQUOTE_DIST`. Running `enclosure web`
 without it, `/quote/` explains how to add it: build PrintQuote with

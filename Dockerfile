@@ -16,6 +16,14 @@ FROM node:22-bookworm-slim AS printquote
 ARG PRINTQUOTE_REPO=https://github.com/ethanmarshall/printquote
 ARG PRINTQUOTE_REF=e8b7d92988d48d21f6032c0b5876cfbbcf30414c
 RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates && rm -rf /var/lib/apt/lists/*
+# Google Drive import and "Save to Drive": set these as environment variables on the Render service
+# (Render passes them to the build as build args); left empty, PrintQuote simply has no Drive button.
+# They end up in the public page, which is how Google intends browser apps to use them: see
+# PrintQuote's README, "Google Drive setup". GIS sign-in needs no client secret.
+ARG VITE_GOOGLE_CLIENT_ID=""
+ARG VITE_GOOGLE_API_KEY=""
+ARG VITE_GOOGLE_APP_ID=""
+ARG VITE_GOOGLE_AUTH_MODE="gis"
 RUN git clone --filter=blob:none "$PRINTQUOTE_REPO" /src \
     && cd /src && git checkout "$PRINTQUOTE_REF" \
     && npm ci --no-audit --no-fund \
