@@ -134,7 +134,7 @@
     /* One row of tabs that scrolls sideways instead of wrapping onto two or three. */
     .tabs { margin-left: 0; flex-wrap: nowrap; overflow-x: auto; width: 100%; order: 3; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
     .tabs::-webkit-scrollbar { display: none; }
-    .tabs button { flex: none; padding: 8px 12px; }
+    .tabs button, .tabs a.tablink { flex: none; padding: 8px 12px; white-space: nowrap; }
     .report { max-height: 38vh; overflow-y: auto; }
     #guide { padding: 14px 16px 40px; }
     #guide table.gt td:first-child { white-space: normal; min-width: 92px; }
@@ -207,8 +207,8 @@
     <button role="tab" aria-selected="true" id="boxestab">Boxes</button>
     <button role="tab" aria-selected="false" data-tab="parts">Parts</button>
     <button role="tab" aria-selected="false" data-tab="print">Print <span id="platecount"></span></button>
-    <button role="tab" aria-selected="false" data-tab="guide">Design guide</button>
     <a class="tablink" href="quote/" title="PrintQuote: price and quote 3D prints, sliced with PrusaSlicer">Print quote</a>
+    <button role="tab" aria-selected="false" data-tab="guide">Design guide</button>
   </div>
 </header>
 <nav class="subtabs" id="subtabs" aria-label="Kinds of box">
@@ -963,6 +963,7 @@
 <article id="make" hidden>
   <h2>What do you want to make?</h2>
   <p class="lead">Describe it, search for it, or open a group below.</p>
+  <a class="card" id="quotecard" href="quote/" style="text-decoration:none;margin:0 0 12px;max-width:520px"><b>Price a 3D print</b><span>PrintQuote: drop in STL, 3MF, OBJ or STEP files and get print time, cost and a PDF quote, sliced with PrusaSlicer.</span></a>
   <div id="ask">
     <b>Describe a custom part</b>
     <textarea id="askq" rows="2" maxlength="2000" placeholder="A bracket to hold a 32 mm pipe 40 mm off a wall with two M4 screws. Or: a hinged case for my 150 x 60 x 25 mm multimeter, 8 screwdriver bits and 6 small compartments." aria-label="Describe the part you want"></textarea>
