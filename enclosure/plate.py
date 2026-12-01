@@ -163,19 +163,25 @@ def _speed_args(printer: str | None, material: str) -> list[str]:
             "--machine-max-feedrate-x", str(sp["machine_speed"]), "--machine-max-feedrate-y", str(sp["machine_speed"])]
 
 
-def slice_numbers(path_3mf, material: str = "PETG", layer: float = 0.2, infill: int = 15, timeout: int = 240,
-                  bed=(250.0, 210.0), printer: str | None = None) -> dict | None:
-    """PrusaSlicer's print time and filament for a 3MF (its default printer settings, no supports),
-    or None when PrusaSlicer isn't installed or fails."""
+def slice_numbers(path_3mf, material: str = "PETG", layer: float = 0.2, infill: float = 15, timeout: int = 240,
+                  bed=(250.0, 210.0), printer: str | None = None, supports: bool = False, perimeters: int = 2,
+                  height: float | None = None) -> dict | None:
+    """PrusaSlicer's print time and filament for a 3MF or STL (its default printer settings, no supports
+    unless asked), or None when PrusaSlicer isn't installed or fails."""
     exe = slicer()
     if not exe:
         return None
     with tempfile.TemporaryDirectory() as d:
         out = Path(d) / "plate.gcode"
-        cmd = [exe, "--export-gcode", str(path_3mf), "--layer-height", str(layer), "--fill-density", f"{infill}%",
-               "--perimeters", "2", "--filament-diameter", "1.75", "--nozzle-diameter", "0.4",
+        cmd = [exe, "--export-gcode", str(path_3mf), "--layer-height", str(layer), "--fill-density", f"{infill:g}%",
+               "--perimeters", str(int(perimeters)), "--filament-diameter", "1.75", "--nozzle-diameter", "0.4",
                "--filament-density", str(DENSITY.get(material, 1.25)), "--dont-arrange",
-               "--bed-shape", f"0x0,{bed[0]:g}x0,{bed[0]:g}x{bed[1]:g},0x{bed[1]:g}", "-o", str(out)]
+               "--bed-shape", f"0x0,{bed[0]:g}x0,{bed[0]:g}x{bed[1]:g},0x{bed[1]:g}"]
+        if supports:
+            cmd += ["--support-material", "--support-material-auto"]
+        if height:
+            cmd += ["--max-print-height", f"{height:g}"]
+        cmd += ["-o", str(out)]
         global LAST_ERROR
         tuned = _speed_args(printer, material)
         try:
@@ -207,7 +213,7 @@ def slice_numbers(path_3mf, material: str = "PETG", layer: float = 0.2, infill: 
     return {"time": t.group(1).strip(), "hours": round(secs / 3600, 2), "grams": float(g.group(1)) if g else None,
             "filament_m": round(float(mm.group(1)) / 1000, 2) if mm else None,
             "settings": (f"PrusaSlicer with the speeds of the {SPEEDS[printer]['name']}" if tuned else "PrusaSlicer defaults")
-            + f", {layer:g} mm layers, {infill}% infill, 2 perimeters, no supports, {material}"}
+            + f", {layer:g} mm layers, {infill:g}% infill, {int(perimeters)} perimeters, {'supports' if supports else 'no supports'}, {material}"}
 
 
 def write(items, folder, bed=(250.0, 210.0), material: str = "PETG", slice_it: bool = True, printer: str | None = None) -> dict:

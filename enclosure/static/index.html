@@ -34,6 +34,8 @@
   .tabs { display: flex; gap: 4px; margin-left: auto; flex-wrap: wrap; }
   .tabs button { border: 1px solid var(--line); background: none; color: var(--ink); padding: 6px 12px; border-radius: 6px; cursor: pointer; font: inherit; }
   .tabs button[aria-selected="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+  .tabs a.tablink { border: 1px solid var(--line); color: var(--ink); padding: 6px 12px; border-radius: 6px; text-decoration: none; font: inherit; }
+  .tabs a.tablink:hover { border-color: var(--ink); }
   body { display: flex; flex-direction: column; height: 100vh; }
   main { display: grid; grid-template-columns: 420px 1fr; grid-template-rows: minmax(0, 1fr); flex: 1; min-height: 0; }
   .subtabs { display: flex; align-items: center; gap: 4px; padding: 6px 20px; border-bottom: 1px solid var(--line); background: var(--soft); font-size: 13px; }
@@ -206,6 +208,7 @@
     <button role="tab" aria-selected="false" data-tab="parts">Parts</button>
     <button role="tab" aria-selected="false" data-tab="print">Print <span id="platecount"></span></button>
     <button role="tab" aria-selected="false" data-tab="guide">Design guide</button>
+    <a class="tablink" href="quote/" title="PrintQuote: price and quote 3D prints, sliced with PrusaSlicer">Print quote</a>
   </div>
 </header>
 <nav class="subtabs" id="subtabs" aria-label="Kinds of box">

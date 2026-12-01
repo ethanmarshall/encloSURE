@@ -10,15 +10,19 @@ from __future__ import annotations
 import base64
 import io
 import json
+import os
 import re
 import tempfile
+import threading
 import zipfile
 from dataclasses import asdict, fields
 from pathlib import Path
 
 from build123d import Pos, Rot, export_stl
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.responses import HTMLResponse, JSONResponse, Response
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
+from fastapi.staticfiles import StaticFiles
+from starlette.concurrency import run_in_threadpool
 
 from . import box as boxmod
 from .presets import GLANDS, PRESETS, resolve
@@ -200,10 +204,48 @@ _APP_FILES = {"manifest.webmanifest": "application/manifest+json", "sw.js": "tex
 
 @app.get("/{name}", include_in_schema=False)
 def app_file(name: str):
+    if name == "quote":
+        return RedirectResponse("/quote/")
     if name not in _APP_FILES:
         raise HTTPException(status_code=404, detail="not found")
     return Response((STATIC / name).read_bytes(), media_type=_APP_FILES[name],
                     headers={"Cache-Control": "no-cache"} if name == "sw.js" else {})
+
+
+# ---- PrintQuote (3D print pricing and quoting) at /quote/ ----
+# The Docker image builds PrintQuote (a static web app) and points PRINTQUOTE_DIST at it.
+_PRINTQUOTE = Path(os.environ.get("PRINTQUOTE_DIST", "/app/printquote"))
+_SLICE_LOCK = threading.Lock()  # one slicer run at a time: they are heavy on a small server
+
+
+@app.get("/api/slice/info")
+def slice_info():
+    """For PrintQuote's settings: is PrusaSlicer here, which printer profiles and materials it can use."""
+    from . import quoteslice
+    return quoteslice.info()
+
+
+@app.post("/api/slice")
+async def slice_part(request: Request, printer: str = "", bed: str = "", height: float | None = None, material: str = "PLA",
+                     layer: float = 0.2, infill: float = 15, supports: int = 0, perimeters: int = 2):
+    """One part, sent as a binary STL in the body, sliced with PrusaSlicer: print time and filament."""
+    from . import quoteslice
+    data = await request.body()
+    try:
+        bed_xy = None
+        if bed:
+            w, _, d = bed.lower().partition("x")
+            bed_xy = (float(w), float(d))
+
+        def run():
+            with _SLICE_LOCK:
+                return quoteslice.slice_stl(data, printer=printer, bed=bed_xy, height=height, material=material,
+                                            layer=layer, infill=infill, supports=bool(supports), perimeters=perimeters)
+        return await run_in_threadpool(run)
+    except ValueError as e:
+        _bad(e)
+    except RuntimeError as e:
+        raise HTTPException(status_code=503, detail=str(e)) from None
 
 
 @app.get("/api/presets")
@@ -1328,3 +1370,13 @@ def _errors(request, exc: HTTPException):
 def serve(host: str = "127.0.0.1", port: int = 8000):
     import uvicorn
     uvicorn.run(app, host=host, port=port)
+
+
+if _PRINTQUOTE.is_dir():
+    app.mount("/quote", StaticFiles(directory=_PRINTQUOTE, html=True), name="printquote")
+else:
+    @app.get("/quote/", include_in_schema=False, response_class=HTMLResponse)
+    def printquote_missing():
+        return ("<!doctype html><title>PrintQuote</title><p style='font-family:sans-serif;padding:2em'>PrintQuote is not "
+                "bundled in this copy of EncloSURE. The Docker image builds it; to run it here, build "
+                "<a href='https://github.com/ethanmarshall/printquote'>PrintQuote</a> and set PRINTQUOTE_DIST to its dist folder.</p>")

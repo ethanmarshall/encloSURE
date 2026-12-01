@@ -541,6 +541,30 @@ enclosure web            # then open http://localhost:8000
 It runs anywhere Docker does (`docker build -t enclosure .`), including a host such as Render;
 a box takes a second or two to build.
 
+### Print quotes (PrintQuote at /quote/)
+
+The "Print quote" link opens [PrintQuote](https://github.com/ethanmarshall/printquote), a 3D print
+pricing and quoting app, at `/quote/` (live at https://enclosure-jdxs.onrender.com/quote/). Drop in
+STL, 3MF, OBJ or STEP files and it prices them: material, machine time, electricity, labor,
+markup, quantity breaks, and a branded PDF quote. The Bambu Lab H3C is its default printer. It runs
+in the browser and keeps quotes in that browser; the server only slices.
+
+Every FDM part is sliced here with PrusaSlicer for real print time and filament: PrintQuote shows
+its own estimate at once and swaps in the slicer's numbers when they come back. The endpoints:
+
+- `GET /api/slice/info`: whether PrusaSlicer is installed, the printer profiles (the same beds and
+  speeds as the print plate, `plate.BEDS` and `plate.SPEEDS`) and the materials.
+- `POST /api/slice?printer=bambu-h3c&material=PLA&layer=0.2&infill=15&supports=0&perimeters=3&height=325`
+  with a binary STL as the body (or `bed=330x320` instead of `printer`): the part is centred on the
+  bed, sliced in a temporary folder that is then deleted, and the answer is
+  `{"hours", "time", "grams", "filament_m", "settings"}`. One slice runs at a time; parts are
+  limited to 80 MB.
+
+The Docker image builds PrintQuote from its repository at a fixed commit (`PRINTQUOTE_REF` in the
+Dockerfile; bump it to take a newer PrintQuote) and sets `PRINTQUOTE_DIST`. Running `enclosure web`
+without it, `/quote/` explains how to add it: build PrintQuote with
+`VITE_SLICE_API=/api/slice npm run build` and point `PRINTQUOTE_DIST` at its `dist` folder.
+
 More on the page:
 
 - **mm or inches**: every length field, and the report's notes, in either.

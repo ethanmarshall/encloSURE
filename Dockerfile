@@ -10,13 +10,25 @@ RUN git clone --filter=blob:none "$DRAFTWRIGHT_REPO" /src \
     && cargo build --release --bin draftwright \
     && cp target/release/draftwright /draftwright && rm -rf /src/target
 
-# 2. The web page.
+# 2. PrintQuote (3D print pricing and quoting), a static web app served at /quote/, built from its
+#    repository at a fixed commit. Its parts are sliced by this server's PrusaSlicer via /api/slice.
+FROM node:22-bookworm-slim AS printquote
+ARG PRINTQUOTE_REPO=https://github.com/ethanmarshall/printquote
+ARG PRINTQUOTE_REF=e8b7d92988d48d21f6032c0b5876cfbbcf30414c
+RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates && rm -rf /var/lib/apt/lists/*
+RUN git clone --filter=blob:none "$PRINTQUOTE_REPO" /src \
+    && cd /src && git checkout "$PRINTQUOTE_REF" \
+    && npm ci --no-audit --no-fund \
+    && VITE_SLICE_API=/api/slice npm run build
+
+# 3. The web page.
 FROM python:3.12-slim
 # PrusaSlicer slices the print plate for real print times and grams (its command line runs headless).
 RUN apt-get update && apt-get install -y --no-install-recommends libgl1 libglib2.0-0 libxrender1 fonts-dejavu-core prusa-slicer \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=draftwright /draftwright /usr/local/bin/draftwright
-ENV DRAFTWRIGHT=/usr/local/bin/draftwright PYTHONUTF8=1 LANG=C.UTF-8
+COPY --from=printquote /src/dist /app/printquote
+ENV DRAFTWRIGHT=/usr/local/bin/draftwright PRINTQUOTE_DIST=/app/printquote PYTHONUTF8=1 LANG=C.UTF-8
 WORKDIR /app
 COPY pyproject.toml README.md ./
 COPY enclosure ./enclosure
