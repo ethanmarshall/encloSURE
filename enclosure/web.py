@@ -308,18 +308,23 @@ def part_preview(body: dict):
 
 
 @app.post("/api/part/onshape")
-def part_to_onshape(body: dict):
+def part_to_onshape(body: dict, request: Request, response: Response):
     """The part's STEP, imported into a new Onshape document."""
     from . import hardware, onshape_push
+    conn = _os_conn(request)
     try:
         kind, params = _part_params(body)
         with tempfile.TemporaryDirectory() as d:
             r = hardware.write(kind, Path(d) / "part", stl=False, **params)
             data = Path(r["files"]["step"]).read_bytes()
         label = r["label"] + (f" {params['size']}" if params.get("size") else "") + (f" x {params['length']:g}" if params.get("length") else "")
-        return onshape_push.push_step(data, f"{kind}.step", f"EncloSURE {label}")
+        return onshape_push.push_step(data, f"{kind}.step", f"EncloSURE {label}", conn=conn)
+    except onshape_push.NeedLogin as e:
+        _need_login(e, request, response)
     except (ValueError, RuntimeError, TypeError) as e:
         _bad(e)
+    finally:
+        _os_keep(conn, request, response)
 
 
 @app.post("/api/part/download")
@@ -983,13 +988,13 @@ async def _save(upload: UploadFile | None, path: Path) -> Path | None:
 
 
 async def _enclosure_from(d: Path, base: UploadFile | None, lid: UploadFile | None, box: str | None,
-                          sample: bool = False, onshape_url: str | None = None):
+                          sample: bool = False, onshape_url: str | None = None, conn=None):
     """The enclosure: uploaded STEPs, a quick box from the page's settings, an Onshape Part Studio,
     or the sample."""
     from . import geom, samples, shell
     if onshape_url:
         from . import onshape_push, stock
-        step = onshape_push.export_step(onshape_url, d / "onshape.step")
+        step = onshape_push.export_step(onshape_url, d / "onshape.step", conn=conn)
         b, l = stock.split(step)
         enc, _ = shell.read(b, l)
         return b, l, enc, "onshape"
@@ -1014,13 +1019,13 @@ async def _enclosure_from(d: Path, base: UploadFile | None, lid: UploadFile | No
 @app.post("/api/enclosure")
 async def enclosure_read(base: UploadFile | None = File(None), lid: UploadFile | None = File(None),
                          box: str | None = Form(None), sample: bool = Form(False), onshape_url: str | None = Form(None),
-                         clearance: float = Form(0.5), thickness: float = Form(1.6)):
+                         clearance: float = Form(0.5), thickness: float = Form(1.6), request: Request = None, response: Response = None):
     """What EncloSURE reads from the enclosure, and a KiCad board to start the design in."""
     from . import kicad
     try:
         with tempfile.TemporaryDirectory() as d:
             d = Path(d)
-            b, l, enc, name = await _enclosure_from(d, base, lid, box, sample, onshape_url)
+            b, l, enc, name = await _enclosure_from(d, base, lid, box, sample, onshape_url, conn=_os_conn(request) if onshape_url else None)
             out = {"name": name, "enclosure": enc.to_json(),
                    "base": base64.b64encode(_stl(b)).decode(),
                    "lid": base64.b64encode(_stl(l)).decode() if l is not None else None}
@@ -1043,13 +1048,13 @@ async def fit_check(board: UploadFile | None = File(None), base: UploadFile | No
                     board2: UploadFile | None = File(None), pcb2: UploadFile | None = File(None),
                     stack_gap: float = Form(11.0), stack_dx: float = Form(0.0), stack_dy: float = Form(0.0),
                     sample: bool = Form(False), onshape_url: str | None = Form(None), clearance: float = Form(0.5),
-                    opening_margin: float = Form(0.25), max_setback: float = Form(2.0), material: str = Form("PETG")):
+                    opening_margin: float = Form(0.25), max_setback: float = Form(2.0), material: str = Form("PETG"), request: Request = None, response: Response = None):
     """Check a finished board (KiCad's STEP export) in its enclosure."""
     from . import fit as fitmod, geom, parts as partsmod, report
     try:
         with tempfile.TemporaryDirectory() as d:
             d = Path(d)
-            b, l, enc, name = await _enclosure_from(d, base, lid, box, sample, onshape_url)
+            b, l, enc, name = await _enclosure_from(d, base, lid, box, sample, onshape_url, conn=_os_conn(request) if onshape_url else None)
             if sample:
                 board_path = d / "sample" / "sample_board.step"
             else:
@@ -1168,35 +1173,171 @@ def library_delete(item: str):
 
 
 @app.post("/api/onshape")
-def to_onshape(body: dict):
-    """Send the quick box's Onshape feature to a new Onshape document."""
+def to_onshape(body: dict, request: Request, response: Response):
+    """Send the quick box's Onshape feature to a new Onshape document (the visitor's own account
+    when Onshape sign-in is set up)."""
     from . import onshape, onshape_push
+    conn = _os_conn(request)
     try:
         spec = spec_from(body)
         text, skipped = onshape.feature_studio(spec)
         L, W, H = spec.inner
-        out = onshape_push.push(text, f"EncloSURE box {L:g}x{W:g}x{H:g}")
+        out = onshape_push.push(text, f"EncloSURE box {L:g}x{W:g}x{H:g}", conn=conn)
         out["skipped"] = skipped
         return out
+    except onshape_push.NeedLogin as e:
+        _need_login(e, request, response)
     except (ValueError, RuntimeError) as e:
         _bad(e)
+    finally:
+        _os_keep(conn, request, response)
 
 
 @app.post("/api/onshape/update")
-def onshape_update(body: dict):
+def onshape_update(body: dict, request: Request, response: Response):
     """Change the box in the Onshape document Send made, keeping the user's later features."""
     from . import onshape, onshape_push
+    conn = _os_conn(request)
     ids = body.pop("onshape_ids", None)
     if not isinstance(ids, dict):
         _bad(ValueError("no Onshape document to update: send the box first"))
     try:
         spec = spec_from(body)
         text, skipped = onshape.feature_studio(spec)
-        out = onshape_push.update(ids, text)
+        out = onshape_push.update(ids, text, conn=conn)
         out["skipped"] = skipped
         return out
+    except onshape_push.NeedLogin as e:
+        _need_login(e, request, response)
     except (ValueError, RuntimeError, KeyError) as e:
         _bad(e)
+    finally:
+        _os_keep(conn, request, response)
+
+
+# ---- Onshape sign-in: each visitor connects their own account (when ONSHAPE_CLIENT_ID is set) ----
+_OS_COOKIE = "enclosure_onshape"
+_OS_STATE = "enclosure_onshape_state"
+
+
+def _fernet():
+    """Encrypts the visitor's Onshape tokens into their cookie. The key comes from ENCLOSURE_SECRET,
+    or else from the OAuth client secret, which never leaves the server."""
+    import hashlib
+    from cryptography.fernet import Fernet
+    secret = os.environ.get("ENCLOSURE_SECRET") or os.environ["ONSHAPE_CLIENT_SECRET"]
+    return Fernet(base64.urlsafe_b64encode(hashlib.sha256(b"enclosure-onshape-cookie:" + secret.encode()).digest()))
+
+
+def _https(request: Request) -> bool:
+    return (request.headers.get("x-forwarded-proto") or request.url.scheme).split(",")[0].strip() == "https"
+
+
+def _redirect_uri(request: Request) -> str:
+    if os.environ.get("ONSHAPE_REDIRECT_URI"):
+        return os.environ["ONSHAPE_REDIRECT_URI"]
+    host = request.headers.get("x-forwarded-host") or request.headers.get("host") or request.url.netloc
+    return f"{'https' if _https(request) else 'http'}://{host}/api/onshape/callback"
+
+
+def _os_conn(request: Request):
+    """Who to call Onshape as: the visitor's own account (OAuth), or the server's API keys when
+    sign-in is not set up. With sign-in set up, never the server's keys."""
+    from . import onshape_push
+    if not onshape_push.oauth_configured():
+        return onshape_push.Conn() if onshape_push.keys_configured() else None
+    raw = (request.cookies.get(_OS_COOKIE) or "").strip('"') if request is not None else ""
+    try:
+        token = json.loads(_fernet().decrypt((raw + "=" * (-len(raw) % 4)).encode())) if raw else None
+    except Exception:  # an old or tampered cookie: connect again
+        token = None
+    if not token or not token.get("access_token"):
+        raise HTTPException(status_code=401, detail="connect your Onshape account first (Connect your Onshape account, next to Send to Onshape)")
+    return onshape_push.Conn(token)
+
+
+def _set_os_cookie(response: Response, request: Request, token: dict) -> None:
+    # Without the base64 padding: '=' would make the cookie value quoted, which some parsers keep.
+    response.set_cookie(_OS_COOKIE, _fernet().encrypt(json.dumps(token).encode()).decode().rstrip("="), max_age=60 * 60 * 24 * 30,
+                        httponly=True, secure=_https(request), samesite="lax", path="/")
+
+
+def _os_keep(conn, request: Request, response: Response) -> None:
+    """Store a refreshed token back in the visitor's cookie."""
+    if conn is not None and conn.oauth and conn.changed and conn.token:
+        _set_os_cookie(response, request, conn.token)
+
+
+def _need_login(e: Exception, request: Request, response: Response):
+    response.delete_cookie(_OS_COOKIE, path="/")
+    raise HTTPException(status_code=401, detail=str(e) or "connect your Onshape account first") from None
+
+
+@app.get("/api/onshape/login", include_in_schema=False)
+def onshape_login(request: Request, next: str = "/"):
+    """Start connecting the visitor's Onshape account; Onshape sends them back to /api/onshape/callback."""
+    import secrets
+    from . import onshape_push
+    if not onshape_push.oauth_configured():
+        raise HTTPException(status_code=404, detail="Onshape sign-in is not set up on this server")
+    if not next.startswith("/") or next.startswith("//"):
+        next = "/"
+    state = secrets.token_urlsafe(24)
+    r = RedirectResponse(onshape_push.authorize_url(_redirect_uri(request), state))
+    r.set_cookie(_OS_STATE, f"{state}|{next}", max_age=600, httponly=True, secure=_https(request), samesite="lax", path="/")
+    return r
+
+
+@app.get("/api/onshape/callback", include_in_schema=False)
+def onshape_callback(request: Request, code: str = "", state: str = "", error: str = ""):
+    from . import onshape_push
+    saved, _, next = (request.cookies.get(_OS_STATE) or "").partition("|")
+    page = next if next.startswith("/") and not next.startswith("//") else "/"
+    if error:
+        return RedirectResponse(page)
+    if not state or not saved or not secrets_equal(state, saved) or not code:
+        raise HTTPException(status_code=400, detail="Onshape sign-in expired or was started elsewhere: try Connect again")
+    try:
+        token = onshape_push.exchange(code, _redirect_uri(request))
+    except RuntimeError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from None
+    r = RedirectResponse(page)
+    r.delete_cookie(_OS_STATE, path="/")
+    _set_os_cookie(r, request, token)
+    return r
+
+
+def secrets_equal(a: str, b: str) -> bool:
+    import secrets
+    return secrets.compare_digest(a.encode(), b.encode())
+
+
+@app.get("/api/onshape/me")
+def onshape_me(request: Request, response: Response):
+    """Whether this visitor has connected Onshape, and as whom."""
+    from . import onshape_push
+    mode = onshape_push.mode()
+    if mode != "oauth":
+        return {"mode": mode, "connected": mode == "keys", "name": ""}
+    try:
+        conn = _os_conn(request)
+    except HTTPException:
+        return {"mode": mode, "connected": False, "name": ""}
+    try:
+        name = onshape_push.whoami(conn)
+    except onshape_push.NeedLogin:
+        response.delete_cookie(_OS_COOKIE, path="/")
+        return {"mode": mode, "connected": False, "name": ""}
+    _os_keep(conn, request, response)
+    return {"mode": mode, "connected": True, "name": name}
+
+
+@app.post("/api/onshape/logout")
+def onshape_logout(response: Response):
+    """Forget this visitor's Onshape connection (their cookie). To revoke EncloSURE's access entirely,
+    use Onshape: My account > Applications."""
+    response.delete_cookie(_OS_COOKIE, path="/")
+    return {"ok": True}
 
 
 @app.get("/api/health")
@@ -1209,7 +1350,7 @@ def health():
         dw = False
     from . import onshape_push
     from . import plate
-    return {"ok": True, "draftwright": dw, "library": _library() is not None, "onshape": onshape_push.enabled(),
+    return {"ok": True, "draftwright": dw, "library": _library() is not None, "onshape": onshape_push.enabled(), "onshape_mode": onshape_push.mode(),
             "slicer": bool(plate.slicer()), "slicer_error": plate.LAST_ERROR or None}
 
 

@@ -14,7 +14,7 @@ RUN git clone --filter=blob:none "$DRAFTWRIGHT_REPO" /src \
 #    repository at a fixed commit. Its parts are sliced by this server's PrusaSlicer via /api/slice.
 FROM node:22-bookworm-slim AS printquote
 ARG PRINTQUOTE_REPO=https://github.com/ethanmarshall/printquote
-ARG PRINTQUOTE_REF=e8b7d92988d48d21f6032c0b5876cfbbcf30414c
+ARG PRINTQUOTE_REF=9ef4d8056fb768fe8a2dfe7dd337c2d57bd566c2
 RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates && rm -rf /var/lib/apt/lists/*
 # Google Drive import and "Save to Drive": set these as environment variables on the Render service
 # (Render passes them to the build as build args); left empty, PrintQuote simply has no Drive button.

@@ -1,14 +1,14 @@
 [project]
 name = "enclosure-sure"
-version = "2.14.0"
+version = "2.15.0"
 description = "Make a PCB and its enclosure fit: read the enclosure, write KiCad board limits, check the finished board's fit."
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = ["build123d>=0.10", "bd_warehouse>=0.4,<0.5", "matplotlib", "ezdxf", "fonttools", "pyclipper"]
 
 [project.optional-dependencies]
-test = ["pytest", "httpx", "fastapi", "python-multipart", "matplotlib"]
-web = ["fastapi", "uvicorn", "python-multipart", "matplotlib"]
+test = ["pytest", "httpx", "fastapi", "python-multipart", "matplotlib", "cryptography"]
+web = ["fastapi", "uvicorn", "python-multipart", "matplotlib", "cryptography"]
 
 [project.scripts]
 enclosure = "enclosure.cli:main"

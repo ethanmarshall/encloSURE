@@ -622,6 +622,7 @@
       <button class="plain" type="button" id="tofit">Fit a board in it</button>
       <button class="plain" type="button" id="toonshape" hidden>Send to Onshape</button>
       <button class="plain" type="button" id="updonshape" hidden>Update in Onshape</button>
+      <span class="hint" data-osacct hidden style="margin:0;align-self:center"></span>
       <button class="plain" type="button" id="sharebtn">Copy share link</button>
       <button class="plain" type="button" id="openbtn">Open box.json</button>
       <button class="plain" type="button" id="savebtn">Save version</button>
@@ -769,7 +770,7 @@
       <label class="f" id="pmat-wrap">Plastic<select name="pmaterial"></select></label>
     </div>
   </fieldset>
-  <div class="actions"><button class="go" type="submit">Download STEP + STL</button><button class="plain" type="button" id="padd">Add to print plate</button><button class="plain" type="button" id="pos" hidden>Send to Onshape</button><span class="hint" id="pstate"></span></div>
+  <div class="actions"><button class="go" type="submit">Download STEP + STL</button><button class="plain" type="button" id="padd">Add to print plate</button><button class="plain" type="button" id="pos" hidden>Send to Onshape</button><span class="hint" data-osacct hidden></span><span class="hint" id="pstate"></span></div>
   <details id="mypresets">
     <summary>My presets: sizes you use again</summary>
     <div class="links" style="align-items:end;margin-top:6px"><label class="f" style="flex:1">Name<input id="preset_name" maxlength="60" placeholder="Garage shelf bracket"></label>
@@ -1972,7 +1973,24 @@ fetch("api/health").then(r => r.json()).then(hh => {
   if (!hh.draftwright) for (const el of $$("[data-drawing]")) el.hidden = true;
   if (hh.library) { $("#library").hidden = false; loadLibrary(); }
   if (hh.onshape) { $("#pos").hidden = false; $("#toonshape").hidden = false; $("#updonshape").hidden = !osDoc(); $("#src-os-wrap").hidden = false; }
+  if (hh.onshape_mode === "oauth") { OS_OAUTH = true; osAccount(); }
 }).catch(() => {});
+// Onshape sign-in: with it set up on the server, each visitor sends to their own Onshape account.
+let OS_OAUTH = false;
+const osLogin = () => "api/onshape/login?next=" + encodeURIComponent(location.pathname + location.search);
+async function osAccount() {
+  let me = { connected: false, name: "" };
+  try { me = await (await fetch("api/onshape/me")).json(); } catch {}
+  for (const el of $$("[data-osacct]")) {
+    el.hidden = false;
+    el.replaceChildren(...(me.connected
+      ? [`Onshape: ${me.name || "connected"} · `, h("a", { href: "#", onclick: async ev => {
+          ev.preventDefault(); await fetch("api/onshape/logout", { method: "POST" }); osAccount(); } }, "disconnect")]
+      : [h("a", { href: osLogin() }, "Connect your Onshape account"), " to send to it"]));
+  }
+}
+// Not connected (or the connection lapsed): go connect, then come back to this page.
+function osNeedsLogin(res) { if (OS_OAUTH && res.status === 401) { location.href = osLogin(); return true; } return false; }
 // The Onshape document the last Send made, so Update changes the same one.
 const OS_KEY = "enclosure.onshape.v1";
 const osDoc = () => { try { return JSON.parse(localStorage.getItem(OS_KEY) || "null"); } catch { return null; } };
@@ -1984,6 +2002,7 @@ function showOnshape(d, verb) {
 $("#toonshape").onclick = async () => {
   await busy($("#toonshape"), "Sending...", async () => {
     const res = await fetch("api/onshape", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(boxBody()) });
+    if (osNeedsLogin(res)) return;
     if (!res.ok) { boxReport(null, await errorOf(res)); return; }
     const d = await res.json();
     try { localStorage.setItem(OS_KEY, JSON.stringify({ ids: d.ids, document: d.document })); } catch {}
@@ -1996,6 +2015,7 @@ $("#updonshape").onclick = async () => {
   await busy($("#updonshape"), "Updating...", async () => {
     const res = await fetch("api/onshape/update", { method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ ...boxBody(), onshape_ids: doc.ids }) });
+    if (osNeedsLogin(res)) return;
     if (!res.ok) { boxReport(null, await errorOf(res)); return; }
     showOnshape(await res.json(), "Updated");
   });
@@ -2972,6 +2992,7 @@ $("#plateclear").onclick = () => keepPlate([]);
 $("#pos").onclick = async () => {
   await busy($("#pos"), "Sending...", async () => {
     const res = await fetch("api/part/onshape", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(partBody()) });
+    if (osNeedsLogin(res)) return;
     if (!res.ok) { partData = { error: await errorOf(res) }; partReport(); return; }
     const d = await res.json();
     report.prepend(msg("ok", h("span", {}, "In Onshape: ", h("a", { href: d.document, target: "_blank", rel: "noopener" }, "open the document"),

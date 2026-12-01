@@ -577,8 +577,22 @@ More on the page:
 - **mm or inches**: every length field, and the report's notes, in either.
 - **Onshape**: "Send to Onshape" makes a document with the box built in it; "Update in Onshape"
   changes that same document when you change the box (your own features after it stay). The Fit tab
-  can read an enclosure straight from a Part Studio link. Needs `ONSHAPE_ACCESS_KEY` and
-  `ONSHAPE_SECRET_KEY` on the server.
+  can read an enclosure straight from a Part Studio link. Two ways to set it up:
+  - **Each visitor's own account** (for a shared site): register an OAuth application in Onshape
+    (My account > Developer > OAuth applications, or https://dev-portal.onshape.com), with the
+    redirect URL `https://<your site>/api/onshape/callback` (here
+    `https://enclosure-jdxs.onrender.com/api/onshape/callback`) and read and write permissions
+    (OAuth2Read, OAuth2Write; add OAuth2ReadPII to show each person's name). Put its id and secret
+    in `ONSHAPE_CLIENT_ID` and `ONSHAPE_CLIENT_SECRET` on the server. Each visitor then clicks
+    "Connect your Onshape account" once, and what they send goes to their own documents. The
+    server keeps no accounts: each person's tokens are encrypted (with `ENCLOSURE_SECRET` if set,
+    else derived from the client secret) into a cookie in their own browser, and "disconnect"
+    forgets them. With this set up, the server's API keys are never used by the page, so nothing a
+    visitor sends lands in your account. Onshape counts API calls made through an app that is not
+    in its App Store against the app owner's allowance; if someone else cannot authorize it, create
+    a private store entry for the app in the Developer Portal and invite them.
+  - **The server's account**: `ONSHAPE_ACCESS_KEY` and `ONSHAPE_SECRET_KEY` (Onshape API keys).
+    Everything goes to that one account; fine for a private server, and what the command line uses.
 - **Cost and summary**: the parts list with DigiKey parts and prices (with `DIGIKEY_CLIENT_ID` and
   `DIGIKEY_CLIENT_SECRET` on the server) plus the plastic at your price per kg, and a one-page PDF
   of the box.
