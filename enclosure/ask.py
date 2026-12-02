@@ -29,11 +29,12 @@ def configured() -> bool:
     return bool(os.environ.get("ANTHROPIC_API_KEY", "").strip())
 
 
-def ask(system: str, user: str, max_tokens: int = 3000) -> str:
-    """One question to the model, one answer back as text."""
+def ask(system: str, user: str | list, max_tokens: int = 3000) -> str:
+    """One question to the model, one answer back as text. *user* is the text, or a list of content
+    blocks (text and pictures) for a question that comes with a picture (optimize.py)."""
     key = os.environ.get("ANTHROPIC_API_KEY", "").strip()
     if not key:
-        raise RuntimeError("describing a part needs an Anthropic API key on the server (ANTHROPIC_API_KEY)")
+        raise RuntimeError("this needs an Anthropic API key on the server (ANTHROPIC_API_KEY)")
     body = json.dumps({"model": os.environ.get("ENCLOSURE_AI_MODEL", "claude-sonnet-5-5"), "max_tokens": max_tokens, "system": system,
                        "messages": [{"role": "user", "content": user}]}).encode()
     req = urllib.request.Request(API_URL, data=body, method="POST", headers={

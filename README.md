@@ -541,6 +541,59 @@ enclosure web            # then open http://localhost:8000
 It runs anywhere Docker does (`docker build -t enclosure .`), including a host such as Render;
 a box takes a second or two to build.
 
+### Optimize a part for printing
+
+The Optimize tab takes an STL, OBJ, 3MF or STEP file and reviews it for FDM printing. An AI model
+(the same `ANTHROPIC_API_KEY` connection as "Describe a custom part") recommends changes, each with
+the reason, the tradeoff and how much it matters. Accept, decline or change each one, add changes of
+your own, then apply them and get the new part back with its numbers before and after.
+
+1. **Measure** (`optimize.analyze`). The part is measured as a slicer sees it: size, the overhang
+   area past 45° that needs support (and a rough support volume), the area touching the bed, the
+   height for its footprint, whether it fits the printer, and walls thinner than two 0.4 mm lines
+   (from points scattered over the surface, each matched with the nearest face looking the other
+   way). Up to six ways to lay it on the bed are scored for the goal (as uploaded, each side down,
+   and its biggest flat faces down). For a STEP file it also finds the round holes (grouped across
+   split faces) and whether each one stands upright or lies sideways in each pose.
+2. **Recommend** (`optimize.recommend`). The numbers, the poses and two pictures (drawn with a small
+   depth-buffered renderer: overhangs red, bed contact dark, the bed as a 10 mm grid) go to the model
+   with the list of operations this file can use. Its answer is checked like a person's input:
+   unknown operations are dropped, each is used once, and every value is clamped to its range.
+   Without a key, or if the model fails, built-in rules make the same kind of list, and the page
+   says so. The AI shares the 60-an-hour cap with "Describe a custom part".
+3. **Apply** (`optimize.apply`), in a fixed order: turn it to the chosen pose, then the edits, then
+   flatten and split.
+
+| Operation | Files | What it does |
+|---|---|---|
+| Turn it on the bed | all | One of the scored poses. |
+| Repair the mesh | mesh | Merges duplicates, fixes winding and normals, fills small holes. |
+| Teardrop the sideways holes | STEP | A 45° point on top of each sideways round hole up to a size. |
+| Open up the upright holes | STEP | Adds to the diameter of upright holes up to a size (printed holes come out small). |
+| Round the upright corners | STEP | Fillets vertical edges (edges too short for the radius are skipped and listed). |
+| Chamfer the bottom edges | STEP | Hides elephant's foot. |
+| Flatten the base | all | Cuts a slice off the bottom for a flat patch to stand on. |
+| Split into two pieces | all | Cuts across X, Y or Z and lays the pieces side by side. |
+| Layer height, walls, infill, supports, brim | settings | Print settings: used for the "after" slice and listed in the write-up. |
+| Change in your CAD | advice | Something this tool can't do (thicken a wall, add a rib). |
+
+When PrusaSlicer is installed, the part is sliced before (as uploaded, default settings, supports
+where needed) and after (the result with the accepted settings) for real print times and grams. The
+result downloads as STL, as STEP for a STEP file, and as a Markdown write-up of every recommendation,
+your decision, the settings and the numbers. Nothing is kept on the server: the page sends the file
+again when it applies the changes.
+
+- `GET /api/optimize`: `{"ai", "goals", "slicer"}`.
+- `POST /api/optimize/analyze`, multipart: `file`, `printer`, `goal` (balanced, strength, speed,
+  looks, support), `material`, `purpose`. Returns the measurements (`info`), the operations
+  (`ops`), `recommendations`, `summary`, `source` (ai or rules) and a `preview` STL.
+- `POST /api/optimize/apply`, multipart: `file`, `ops` (JSON list of `{"op", "params"}`; `orient`
+  also carries the pose's `rot`), `printer`, `material`, `slice` (1 or 0). Returns `stl`, `step`,
+  `before`, `after`, `done`, `skipped`, `settings` and `slice`.
+
+STEP files are limited to 30 MB and mesh files to 60 MB. Sizes are millimetres; a part under
+0.5 mm or over 3 m across is refused as probably saved in the wrong units.
+
 ### Print quotes (PrintQuote at /quote/)
 
 The "Print quote" link opens [PrintQuote](https://github.com/ethanmarshall/printquote), a 3D print

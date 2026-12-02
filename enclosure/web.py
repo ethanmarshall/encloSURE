@@ -808,16 +808,82 @@ def describe_part(body: dict):
     if not describe.configured():
         raise HTTPException(status_code=503, detail="Describing a part isn't switched on yet: the server needs an Anthropic API key "
                             "(ANTHROPIC_API_KEY in the host's environment variables).")
-    now = time.time()
-    while _asked and now - _asked[0] > 3600:
-        _asked.pop(0)
-    if len(_asked) >= 60:
-        raise HTTPException(status_code=429, detail="That's 60 descriptions in the last hour, which is the limit. Try again in a while.")
-    _asked.append(now)
+    _ai_budget()
     prev = body.get("previous") if isinstance(body.get("previous"), dict) else None
     try:
         return _described(describe.describe(body.get("text", ""), previous=prev))
     except (ValueError, RuntimeError) as e:
+        _bad(e)
+
+
+def _ai_budget():
+    """The AI is asked at most 60 times an hour (descriptions and optimizations together), to cap what the key can be made to spend."""
+    now = time.time()
+    while _asked and now - _asked[0] > 3600:
+        _asked.pop(0)
+    if len(_asked) >= 60:
+        raise HTTPException(status_code=429, detail="That's 60 AI requests in the last hour, which is the limit. Try again in a while.")
+    _asked.append(now)
+
+
+@app.get("/api/optimize")
+def optimize_ready():
+    """What the Optimize page needs to know first: is the AI on, the goals, and is PrusaSlicer here."""
+    from . import ask as ai
+    from . import optimize, plate
+    return {"ai": ai.configured(), "goals": optimize.GOALS, "slicer": bool(plate.slicer())}
+
+
+async def _opt_part(file: UploadFile):
+    from . import optimize
+    data = await file.read()
+    try:
+        return await run_in_threadpool(optimize.load, data, file.filename or "")
+    except ValueError as e:
+        _bad(e)
+
+
+@app.post("/api/optimize/analyze")
+async def optimize_analyze(file: UploadFile = File(...), printer: str = Form("bambu-h3c"), goal: str = Form("balanced"),
+                           material: str = Form("PETG"), purpose: str = Form("")):
+    """A part in, its measurements and recommendations (each with the reason) out, plus a mesh for the 3D view."""
+    from . import ask as ai
+    from . import optimize, plate
+    if printer not in plate.BEDS:
+        raise HTTPException(status_code=400, detail=f"printer: one of {', '.join(plate.BEDS)}")
+    if goal not in optimize.GOALS:
+        raise HTTPException(status_code=400, detail=f"goal: one of {', '.join(optimize.GOALS)}")
+    part = await _opt_part(file)
+    if ai.configured():
+        _ai_budget()
+
+    def run():
+        info = optimize.analyze(part, printer, goal)
+        rec = optimize.recommend(part, info, material=material, purpose=purpose[:1000])
+        return {"info": info, "ops": optimize.ops_for(part), **rec,
+                "preview": base64.b64encode(optimize.preview_stl(part.mesh)).decode()}
+    try:
+        return await run_in_threadpool(run)
+    except ValueError as e:
+        _bad(e)
+
+
+@app.post("/api/optimize/apply")
+async def optimize_apply(file: UploadFile = File(...), ops: str = Form("[]"), printer: str = Form("bambu-h3c"),
+                         material: str = Form("PETG"), slice: int = Form(1)):
+    """The accepted changes carried out: the new part as STL (and STEP for a STEP file) and its numbers before and after."""
+    from . import optimize, plate
+    if printer not in plate.BEDS:
+        raise HTTPException(status_code=400, detail=f"printer: one of {', '.join(plate.BEDS)}")
+    try:
+        chosen = json.loads(ops)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="ops: a JSON list of the accepted changes") from None
+    part = await _opt_part(file)
+    optimize.SLICE_LOCK = _SLICE_LOCK
+    try:
+        return await run_in_threadpool(lambda: optimize.apply(part, chosen, printer=printer, material=material, slice_=bool(slice)))
+    except ValueError as e:
         _bad(e)
 
 
