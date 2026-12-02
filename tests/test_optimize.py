@@ -250,3 +250,80 @@ def test_web_bad_input():
     assert r.status_code == 400
     r = client.post("/api/optimize/apply", files={"file": ("a.stl", stl(mushroom()), "model/stl")}, data={"ops": "not json"})
     assert r.status_code == 400
+
+
+# ---------------------------------------------------------------- bridges, material, sample, sending on
+
+def tunnel(width):
+    """A 40 x 30 x 20 block with a tunnel *width* wide and 10 mm tall through it along Y."""
+    block = trimesh.creation.box((40, 30, 20))
+    block.apply_translation((0, 0, 10))
+    hole = trimesh.creation.box((width, 40, 10))
+    hole.apply_translation((0, 0, 5))
+    return trimesh.boolean.difference([block, hole], engine="manifold")
+
+
+def test_narrow_ceilings_bridge_wide_ones_need_support():
+    narrow = O.measure(tunnel(6))
+    assert narrow["bridge_area_mm2"] == pytest.approx(6 * 30, abs=1) and narrow["support_footprint_mm2"] < 1
+    wide = O.measure(tunnel(24))
+    assert wide["bridge_area_mm2"] == 0 and wide["support_footprint_mm2"] == pytest.approx(24 * 30, abs=1)
+
+
+def test_feature_filament_reads_gcode(tmp_path):
+    from enclosure import plate
+    g = tmp_path / "t.gcode"
+    g.write_text("M82\nG92 E0\n;TYPE:External perimeter\nG1 X1 Y1 E1.0\nG1 X2 E2.5\nG1 E1.7 ; retract\nG1 E2.5 ; unretract\n"
+                 ";TYPE:Internal infill\nG1 X5 Y5 E4.5\nG92 E0\nG1 X6 E0.5\n;TYPE:Support material\nM83\nG1 X7 E0.25\n")
+    got = plate.feature_filament(g)
+    assert got == pytest.approx({"walls": 2.5, "infill": 2.5, "supports": 0.25})
+
+
+def test_used_settings_are_checked():
+    assert O.check_used({"walls": 40, "infill": -3, "pattern": "spaghetti"}) == {"walls": 12, "infill": 0.0, "pattern": "grid"}
+    assert O.check_used(None) == O.USED
+
+
+def test_sample_adapter_loads(tmp_path):
+    p = O.load(O.sample_adapter(), O.SAMPLE_NAME)
+    assert p.kind == "step" and len(p.shape.solids()) == 1
+    info = O.analyze(p, "bambu-h3c", "balanced")
+    assert info["best_pose"] == next(q["id"] for q in info["poses"] if q["label"] == "as uploaded")
+    assert info["as_uploaded"]["bridge_area_mm2"] > 200          # the rail grooves' ceilings
+    assert info["mean_thickness_mm"] > 6
+    assert sorted(h["way"] for h in info["holes"]) == ["sideways"] + ["upright"] * 4
+
+
+@pytest.mark.skipif(not __import__("enclosure.plate", fromlist=["slicer"]).slicer(), reason="PrusaSlicer isn't installed")
+def test_material_study_and_rules(monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    p = O.load(O.sample_adapter(), O.SAMPLE_NAME)
+    info = O.analyze(p, "bambu-h3c", "material", "PETG", {"walls": 3, "infill": 25, "pattern": "grid"})
+    ways = info["material"]["ways"]
+    assert len(ways) == 4 and all(w["grams"] > 0 and w["breakdown"] for w in ways)
+    base = ways[0]
+    assert sum(base["breakdown"].values()) == pytest.approx(base["grams"], rel=0.02)
+    assert max(base["breakdown"], key=base["breakdown"].get) == "infill"
+    assert all(w["saving_pct"] > 0 for w in ways[1:])
+    got = O.recommend(p, info)
+    ops = [r["op"] for r in got["recommendations"]]
+    assert ops[0] == "infill" and "shells" in ops
+    assert f"{base['grams']:g} g" in got["recommendations"][0]["why"]
+    res = O.apply(p, [{"op": "infill", "params": {"value": 8, "pattern": "gyroid"}}, {"op": "shells", "params": {"top": 4, "bottom": 3}}],
+                  used={"walls": 3, "infill": 25, "pattern": "grid"})
+    assert res["settings"]["infill"] == 8 and res["settings"]["walls"] == 3
+    assert res["slice"]["after"]["grams"] < res["slice"]["before"]["grams"] * 0.85
+    assert res["slice"]["after"]["breakdown"]["infill"] < res["slice"]["before"]["breakdown"]["infill"]
+
+
+def test_web_sample_and_body():
+    r = client.get("/api/optimize/sample")
+    assert r.status_code == 200 and b"ISO-10303" in r.content[:200]
+    r = client.post("/api/body", json={"api": "box", "request": {}, "target": "lid", "format": "step"})
+    assert r.status_code == 200 and 'filename="box-lid.step"' in r.headers["content-disposition"]
+    r = client.post("/api/body", json={"api": "part", "request": {"kind": "knob", "params": {}}, "format": "stl"})
+    assert r.status_code == 200 and 'filename="knob.stl"' in r.headers["content-disposition"]
+    m = trimesh.load(io.BytesIO(r.content), file_type="stl")
+    assert m.bounds[0][2] == pytest.approx(0, abs=1e-3)                   # set down on the bed
+    assert client.post("/api/body", json={"api": "nope"}).status_code == 400
+    assert client.post("/api/body", json={"api": "box", "request": {}, "format": "dwg"}).status_code == 400

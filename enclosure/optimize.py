@@ -39,8 +39,9 @@ OVERHANG_DEG = 45.0          # faces tipped further than this past vertical need
 COS_OVER = math.cos(math.radians(OVERHANG_DEG)) + 0.01   # a 45° chamfer prints fine: only past it
 NOZZLE = 0.4
 THIN = 2 * NOZZLE            # walls under two lines print badly or not at all
+BRIDGE = 10.0                # a flat ceiling up to this wide prints as a bridge, no support
 GOALS = {"balanced": "Balanced", "strength": "Strongest part", "speed": "Fastest print, least plastic",
-         "looks": "Best looking surfaces", "support": "Least support"}
+         "looks": "Best looking surfaces", "support": "Least support", "material": "Least plastic, still strong enough"}
 SLICE_LOCK = None             # the web server's lock around PrusaSlicer, set by web.py
 BED_HEIGHT = {"prusa-mk4": 220, "prusa-mini": 180, "bambu-x1": 256, "bambu-h3c": 325, "ender-3": 250, "prusa-xl": 360, "voron-350": 340}
 
@@ -65,12 +66,15 @@ OPS: dict[str, dict] = {
               "params": {"axis": {"type": "choice", "label": "Cut across", "options": ["x", "y", "z"], "default": "z"},
                          "at": {"type": "number", "label": "At", "min": 0, "max": 2000, "step": 1, "unit": "mm from the low end", "default": 0}}},
     "layer": {"label": "Layer height", "setting": True,
-              "params": {"value": {"type": "number", "label": "Layer height", "min": 0.08, "max": 0.32, "step": 0.04, "unit": "mm", "default": 0.2}}},
+              "params": {"value": {"type": "number", "label": "Layer height", "min": 0.08, "max": 0.32, "step": 0.02, "unit": "mm", "default": 0.2}}},
     "walls": {"label": "Wall count", "setting": True,
               "params": {"value": {"type": "number", "label": "Walls", "min": 1, "max": 8, "step": 1, "unit": "lines", "default": 2}}},
     "infill": {"label": "Infill", "setting": True,
-               "params": {"value": {"type": "number", "label": "Infill", "min": 0, "max": 100, "step": 5, "unit": "%", "default": 15},
-                          "pattern": {"type": "choice", "label": "Pattern", "options": ["grid", "gyroid", "cubic", "rectilinear", "honeycomb"], "default": "grid"}}},
+               "params": {"value": {"type": "number", "label": "Infill", "min": 0, "max": 100, "step": 1, "unit": "%", "default": 15},
+                          "pattern": {"type": "choice", "label": "Pattern", "options": ["grid", "gyroid", "cubic", "rectilinear", "honeycomb", "adaptivecubic", "lightning"], "default": "grid"}}},
+    "shells": {"label": "Top and bottom layers", "setting": True,
+               "params": {"top": {"type": "number", "label": "Top layers", "min": 0, "max": 12, "step": 1, "unit": "layers", "default": 4},
+                          "bottom": {"type": "number", "label": "Bottom layers", "min": 0, "max": 12, "step": 1, "unit": "layers", "default": 3}}},
     "supports": {"label": "Supports", "setting": True,
                  "params": {"on": {"type": "bool", "label": "Use supports", "default": True}}},
     "brim": {"label": "Brim", "setting": True,
@@ -78,7 +82,8 @@ OPS: dict[str, dict] = {
     "note": {"label": "Change in your CAD", "advice": True, "params": {}},
 }
 ORDER = ["orient", "repair", "teardrop", "hole_comp", "fillet_vertical", "chamfer_bottom", "flatten", "split"]
-DEFAULTS = {"layer": 0.2, "walls": 2, "infill": 15, "pattern": "grid", "supports": None, "brim": 0}
+DEFAULTS = {"layer": 0.2, "walls": 2, "infill": 15, "pattern": "grid", "supports": None, "brim": 0, "top": None, "bottom": None}
+USED = {"walls": 2, "infill": 15, "pattern": "grid"}   # how the person printed it, when they don't say
 
 
 # ---------------------------------------------------------------- loading
@@ -213,6 +218,8 @@ def measure(mesh, printer: str = "") -> dict:
     n, area, c = m.face_normals, m.area_faces, m.triangles_center
     nz = n[:, 2]
     over = (nz < -COS_OVER) & (c[:, 2] > 0.25)
+    bridged = bridges(m) & over
+    over &= ~bridged
     proj = area[over] * -nz[over]
     contact = float(area[(nz < -0.999) & (c[:, 2] < 0.05)].sum())
     size = m.extents
@@ -227,9 +234,43 @@ def measure(mesh, printer: str = "") -> dict:
         "support_footprint_mm2": round(float(proj.sum()), 1),
         "support_volume_cm3": round(float((proj * c[over, 2]).sum()) / 1000, 2),   # upper bound: supports reaching down to the bed
         "bed_contact_mm2": round(contact, 1),
+        "bridge_area_mm2": round(float(area[bridged].sum()), 1),
         "tip_ratio": round(float(size[2] / math.sqrt(contact)), 2) if contact > 1 else None,
         "fits_bed": bool(fits),
     }
+
+
+def bridges(m) -> np.ndarray:
+    """Faces of flat, downward ceilings narrow enough (BRIDGE) to print as bridges: per face, True/False."""
+    import trimesh
+    out = np.zeros(len(m.faces), bool)
+    try:
+        facets, normals = m.facets, m.facets_normal
+    except Exception:
+        return out
+    for fs, nv in zip(facets, normals):
+        if nv[2] > -0.999:
+            continue
+        pts = m.vertices[np.unique(m.faces[fs])][:, :2]
+        if len(pts) < 3 or m.triangles_center[fs[0], 2] < 0.25:
+            continue
+        try:
+            _, ext = trimesh.bounds.oriented_bounds_2D(pts)
+        except Exception:
+            continue
+        if min(ext) <= BRIDGE:
+            out[fs] = True
+    # Single flat triangles aren't in any facet: treat a lone flat down-facing triangle by its own size.
+    lone = np.ones(len(m.faces), bool)
+    for fs in facets:
+        lone[fs] = False
+    flat = lone & (m.face_normals[:, 2] < -0.999) & (m.triangles_center[:, 2] > 0.25)
+    for i in np.nonzero(flat)[0]:
+        tri = m.triangles[i][:, :2]
+        edges = np.linalg.norm(tri - np.roll(tri, 1, axis=0), axis=1)
+        if 2 * m.area_faces[i] / max(edges.max(), 1e-9) <= BRIDGE:   # the triangle's height across its longest side
+            out[i] = True
+    return out
 
 
 def thickness(mesh, samples: int = 2500, seed: int = 1) -> dict:
@@ -313,7 +354,7 @@ def _score(m: dict, goal: str) -> float:
     h = m["height_mm"] / 25
     tip = max(0.0, (m["tip_ratio"] or 12) - 3) * 0.4
     w = {"balanced": (1.0, 0.5, 1.0), "support": (2.0, 0.15, 0.6), "speed": (1.4, 0.8, 0.6),
-         "looks": (1.6, 0.3, 0.6), "strength": (0.8, 1.2, 1.0)}.get(goal, (1.0, 0.5, 1.0))
+         "looks": (1.6, 0.3, 0.6), "strength": (0.8, 1.2, 1.0), "material": (1.6, 0.4, 0.8)}.get(goal, (1.0, 0.5, 1.0))
     return w[0] * sup + w[1] * h + w[2] * tip + (0 if m["fits_bed"] else 1000)
 
 
@@ -405,8 +446,10 @@ def render(mesh, panel: int = 520) -> bytes:
     pts, fid = trimesh.sample.sample_surface(m, count, seed=3)
     n, c = m.face_normals[fid], m.triangles_center[fid]
     over = (n[:, 2] < -COS_OVER) & (c[:, 2] > 0.25)
+    bridged = bridges(m)[fid]
     onbed = (n[:, 2] < -0.999) & (c[:, 2] < 0.05)
     base = np.where(over[:, None], [0.94, 0.27, 0.27], [0.08, 0.72, 0.65])
+    base[bridged] = [0.96, 0.62, 0.04]
     base[onbed] = [0.22, 0.26, 0.34]
     # The bed: a light grid under the part, 10 mm squares.
     ext = max(hi[0] - lo[0], hi[1] - lo[1]) * 0.75 + 10
@@ -457,7 +500,7 @@ def render(mesh, panel: int = 520) -> bytes:
     out = Image.new("RGB", (panel * 2 + 10, panel + 26), (255, 255, 255))
     out.paste(panels[0], (0, 0))
     out.paste(panels[1], (panel + 10, 0))
-    ImageDraw.Draw(out).text((10, panel + 7), "Red: overhangs past 45 degrees that need support. Dark: resting on the bed. "
+    ImageDraw.Draw(out).text((10, panel + 7), "Red: overhangs past 45 degrees that need support. Amber: flat ceilings narrow enough to bridge. Dark: on the bed. "
                              "Z is up, as it would print; the grid is the bed (10 mm squares).", fill=(51, 65, 85))
     buf = io.BytesIO()
     out.save(buf, format="PNG", optimize=True)
@@ -466,10 +509,62 @@ def render(mesh, panel: int = 520) -> bytes:
 
 # ---------------------------------------------------------------- step 1: analyze
 
-def analyze(part: Part, printer: str = "bambu-h3c", goal: str = "balanced") -> dict:
+def check_used(used: dict | None) -> dict:
+    """How the person printed it (walls, infill %, pattern), checked."""
+    u = dict(USED)
+    for k, v in (used or {}).items():
+        if k == "walls":
+            u[k] = int(min(max(float(v), 1), 12))
+        elif k == "infill":
+            u[k] = float(min(max(float(v), 0), 100))
+        elif k == "pattern" and v in OPS["infill"]["params"]["pattern"]["options"]:
+            u[k] = v
+    return u
+
+
+def material_study(mesh, printer: str, material: str, used: dict, supports: bool) -> dict:
+    """The part sliced the way it was printed and three lighter ways, with the grams in each feature
+    (walls, infill, top and bottom skins, supports), so the recommendations rest on real numbers."""
+    from contextlib import nullcontext
+
+    from . import plate, quoteslice
+    if not plate.slicer():
+        return {"error": "PrusaSlicer isn't installed on this server, so the filament couldn't be measured."}
+    w, i = int(used["walls"]), float(used["infill"])
+    ways = [("How you printed it", {"walls": w, "infill": i, "pattern": used["pattern"], "top": None, "bottom": None}),
+            ("Same walls, lighter gyroid infill", {"walls": w, "infill": max(5.0, round(i * 0.6)), "pattern": "gyroid", "top": 4, "bottom": 3}),
+            ("Walls carry it, almost no infill", {"walls": max(3, w), "infill": 5.0, "pattern": "gyroid", "top": 4, "bottom": 3}),
+            ("Lightest: 2 walls, lightning infill", {"walls": 2, "infill": 10.0, "pattern": "lightning", "top": 4, "bottom": 3})]
+    stl = stl_bytes(on_bed(mesh))
+    out, seen = [], set()
+    for name, st in ways:
+        key = tuple(sorted(st.items()))
+        if key in seen:
+            continue
+        seen.add(key)
+        try:
+            with SLICE_LOCK or nullcontext():
+                r = quoteslice.slice_stl(stl, printer=printer, material=material, layer=0.2, infill=st["infill"], perimeters=st["walls"],
+                                         pattern=st["pattern"], top=st["top"], bottom=st["bottom"], supports=supports, breakdown=True)
+        except (ValueError, RuntimeError) as e:
+            out.append({"name": name, **st, "error": str(e)[:200]})
+            continue
+        out.append({"name": name, **st, "grams": r["grams"], "time": r["time"], "hours": r["hours"], "breakdown": r.get("breakdown", {})})
+    base = out[0].get("grams")
+    for v in out:
+        if base and v.get("grams"):
+            v["saving_pct"] = round(100 * (1 - v["grams"] / base), 1)
+    solid = round(abs(mesh.volume) / 1000 * plate.DENSITY.get(material, 1.25), 1) if mesh.is_watertight else None
+    return {"ways": out, "supports": supports, "solid_grams": solid}
+
+
+def analyze(part: Part, printer: str = "bambu-h3c", goal: str = "balanced", material: str = "PETG", used: dict | None = None,
+            study: bool | None = None) -> dict:
+    """Measure the part. *study* (default: when the goal is least plastic) also slices it four ways for the filament use."""
     mesh = part.mesh
     pose_list = poses(mesh, printer, goal)
     best = pose_list[0]
+    used = check_used(used)
     info = {
         "name": part.name, "kind": part.kind, "cad": part.shape is not None,
         "triangles": int(len(mesh.faces)), "watertight": bool(mesh.is_watertight),
@@ -479,8 +574,13 @@ def analyze(part: Part, printer: str = "bambu-h3c", goal: str = "balanced") -> d
         "poses": pose_list,
         "best_pose": best["id"],
         "walls": thickness(mesh),
-        "printer": printer, "goal": goal,
+        "printer": printer, "goal": goal, "used": used,
+        "surface_cm2": round(float(mesh.area) / 100, 1),
+        "mean_thickness_mm": round(2 * float(abs(mesh.volume)) / float(mesh.area), 2) if mesh.is_watertight and mesh.area > 0 else None,
     }
+    if study if study is not None else goal == "material":
+        bm = rotated(mesh, np.asarray(best["rot"]))
+        info["material"] = material_study(bm, printer, material, used, best["metrics"]["support_footprint_mm2"] > 30)
     if part.shape is not None:
         r = np.asarray(best["rot"])
         hs = holes(part.shape, r)
@@ -524,7 +624,13 @@ Rules:
   is clearly better as two pieces; give axis and position.
 - Settings ops (layer, walls, infill, supports, brim) are print settings, not geometry. Recommend them when the goal,
   the purpose or the shape calls for something other than the defaults (0.2 mm layers, 2 walls, 15 % grid infill).
-- "note" is for changes this tool can't make (thicken a wall, add a rib, change a fit); put the advice in "why".
+- "note" is for changes this tool can't make (thicken a wall, add a rib, change a fit, thin out a block that's thicker
+  than it needs to be, add lightening pockets); put the specific advice in "why" (which feature, from what to what).
+- "used" is how the person printed it. When "material" is present, the part was really sliced those ways: use its grams,
+  times and per-feature breakdown (walls, infill, skins = top and bottom solid layers, supports) in your reasons.
+  For the least-plastic goal, cut the biggest share first, keep enough walls for the purpose (walls carry most of a
+  printed part's strength; infill mostly holds up the top skin), and only suggest lightning infill for parts not loaded
+  through their middle. mean_thickness_mm is twice volume over area: a big number means a chunky, mostly solid shape.
 - Don't recommend something whose effect is negligible. If the part is already fine, say so and recommend little.
 - Plain, direct wording. Never use em dashes. Answer with the JSON only."""
 
@@ -558,7 +664,8 @@ def recommend(part: Part, info: dict, *, material: str = "PETG", purpose: str = 
     if ask_ is None and not ai.configured():
         return {"source": "rules", "note": "The AI isn't switched on for this site (no ANTHROPIC_API_KEY), so these come from built-in rules.",
                 **rules(info, material=material, purpose=purpose)}
-    user = (f"Printer: {info['printer']}. Plastic: {material}. Goal: {GOALS.get(info['goal'], info['goal'])}.\n"
+    user = (f"Printer: {info['printer']}. Plastic: {material}. Goal: {GOALS.get(info['goal'], info['goal'])}. "
+            f"Printed so far with: {info['used']['walls']} walls, {info['used']['infill']:g} % {info['used']['pattern']} infill.\n"
             f"What it's for: {purpose.strip()[:600] or 'not given'}\n\n" + _brief(info, ops))
     img = image if image is not None else render(rotated(part.mesh, np.asarray(next(p for p in info["poses"] if p["id"] == info["best_pose"])["rot"])))
     try:
@@ -703,7 +810,18 @@ def rules(info: dict, *, material: str = "PETG", purpose: str = "") -> dict:
         add("split", {"axis": "xyz"[ax], "at": round(m["size_mm"][ax] / 2, 1)}, "Split it in two to fit the printer",
             f"It's {max(m['size_mm']):.0f} mm long, more than the printer takes in any pose. Two halves can be glued or pinned.",
             "A joint is weaker than solid plastic; put it where the load is low.", "high")
-    if m["support_footprint_mm2"] > 30:
+    hole_top = 0.0                                # the overhanging tops of sideways holes, which teardrops fix
+    if info.get("cad"):
+        r_ = np.asarray(use["rot"])
+        for h_ in info.get("holes") or []:
+            if abs(float((r_ @ np.asarray(h_["axis"]))[2])) < 0.05 and h_["d"] <= 12:
+                hole_top += 0.71 * h_["d"] * h_["length"]
+    if m["support_footprint_mm2"] > 30 and m["support_footprint_mm2"] - hole_top <= 30:
+        add("supports", {"on": False}, "No supports once the holes are teardropped",
+            f"The {m['support_footprint_mm2']:.0f} mm² of overhang here is almost all the tops of sideways holes. With the teardrops "
+            "they print without support, so supports would only add time, plastic and marks inside the holes.",
+            "Without the teardrops, the hole tops will sag a little.", "medium")
+    elif m["support_footprint_mm2"] > 30:
         add("supports", {"on": True}, "Print with supports",
             f"About {m['support_footprint_mm2']:.0f} mm² of overhang past 45° remains in this pose; it would sag or fail without support.",
             "Supports add time and plastic and leave marks where they touch.", "high")
@@ -716,6 +834,8 @@ def rules(info: dict, *, material: str = "PETG", purpose: str = "") -> dict:
             "It's tall for its footprint" + (f" (height over footprint ratio {m['tip_ratio']})" if m["tip_ratio"] else "")
             + (f" and {material} shrinks and lifts at the corners" if material in ("ABS", "ASA") else "") + "; a brim holds it down.",
             "The brim has to be peeled or trimmed off.", "medium")
+    if goal == "material":
+        _material_rules(info, add, recs)
     if goal == "strength":
         add("walls", {"value": 4}, "Four walls instead of two", "Most of a printed part's strength is in its walls, not its infill; "
             "four 0.4 mm walls roughly double the bending strength of the outer skin.", "More time and plastic.", "medium")
@@ -736,8 +856,66 @@ def rules(info: dict, *, material: str = "PETG", purpose: str = "") -> dict:
                      "tradeoff": "Thicker walls use a little more plastic.", "impact": "medium"})
     if not recs:
         return {"summary": "This part already prints well as it is: little overhang, a good footprint and it fits the printer.", "recommendations": []}
+    rank = {"high": 0, "medium": 1, "low": 2}
+    if goal == "material":                       # the filament savings first
+        mat = {"infill", "walls", "shells"}
+        recs.sort(key=lambda r: (r["op"] not in mat and not (r["op"] == "note"), rank[r["impact"]]))
+    else:
+        recs.sort(key=lambda r: (r["op"] != "orient", rank[r["impact"]]))
     summary = f"{info['name']}: {m['size_mm'][0]:.0f} × {m['size_mm'][1]:.0f} × {m['size_mm'][2]:.0f} mm in the pose used below."
     return {"summary": summary, "recommendations": clean(recs, info, ops_for(info))}
+
+
+FEATURE_NAMES = {"walls": "walls", "infill": "infill", "skins": "top and bottom skins", "supports": "supports",
+                 "brim": "brim and skirt", "other": "other"}
+
+
+def _material_rules(info: dict, add, recs: list) -> None:
+    """Least plastic: settings from the sliced study, and CAD advice for a chunky shape."""
+    used = info.get("used") or USED
+    study = info.get("material") or {}
+    ways = [w for w in study.get("ways", []) if w.get("grams")]
+    if len(ways) >= 2:
+        base = ways[0]
+        bd = base.get("breakdown") or {}
+        big = max(bd.items(), key=lambda kv: kv[1]) if bd else None
+        cand = [w for w in ways[1:] if w["pattern"] != "lightning"]
+        pick = min(cand, key=lambda w: w["grams"]) if cand else None
+        if pick and pick.get("saving_pct", 0) > 3:
+            lead = f"Sliced the way you printed it, it takes {base['grams']:g} g"
+            if big:
+                lead += f", and {big[1]:.0f} g of that ({100 * big[1] / base['grams']:.0f} %) is {FEATURE_NAMES.get(big[0], big[0])}"
+            add("infill", {"value": pick["infill"], "pattern": pick["pattern"]}, f"{pick['infill']:g} % {pick['pattern']} infill",
+                lead + f". With {pick['walls']} walls and {pick['infill']:g} % {pick['pattern']} infill it takes {pick['grams']:g} g, "
+                f"{pick['saving_pct']:.0f} % less, in {pick['time']} instead of {base['time']}. Gyroid is about as strong in every direction, "
+                "so less of it still backs the walls up evenly.",
+                "Less infill means less to hold up the top skin and less crush strength through the middle of the part.", "high")
+            if pick["walls"] != used["walls"]:
+                add("walls", {"value": pick["walls"]}, f"{pick['walls']} walls",
+                    f"With almost no infill, the walls carry the load: {pick['walls']} walls keep the outside strong while the inside goes light. "
+                    "Walls are where a printed part's bending and twisting strength comes from.",
+                    "More walls is more plastic on the outside, but it's the plastic doing the work.", "medium")
+            add("shells", {"top": 4, "bottom": 3}, "4 top and 3 bottom layers",
+                "With light infill, 4 top layers are enough to close over it cleanly; 3 bottom layers sit on the bed and need no infill under them. "
+                f"Top and bottom skins were {bd.get('skins', 0):.0f} g of the print as you printed it.",
+                "Fewer top layers over very sparse infill can show pillowing on large flat tops.", "low")
+        light = next((w for w in ways if w["pattern"] == "lightning"), None)
+        if light and light.get("saving_pct", 0) > 3:
+            recs.append({"op": "note", "params": {}, "title": "Lightning infill if it isn't loaded inside",
+                         "why": f"Lightning infill only builds up under the top surfaces. Sliced with 2 walls and lightning it takes {light['grams']:g} g, "
+                                f"{light['saving_pct']:.0f} % less than now, in {light['time']}. Set Infill to lightning above if this part only takes load through its outer walls.",
+                         "tradeoff": "Almost nothing supports the inside, so it crushes and flexes more easily.", "impact": "low"})
+    elif study.get("error"):
+        add("infill", {"value": 10, "pattern": "gyroid"}, "10 % gyroid infill",
+            "Infill is usually the biggest share of a chunky part's filament, and 10 % gyroid is enough to back up the walls of most parts "
+            f"(you printed it at {used['infill']:g} %). " + study["error"], "Weaker through the middle.", "medium")
+    t = info.get("mean_thickness_mm")
+    if t and t > 6:
+        recs.append({"op": "note", "params": {}, "title": "Thin out the chunky parts in CAD",
+                     "why": f"On average the part is {t:.0f} mm thick (twice its volume over its surface), so most of it is inside, where only infill goes. "
+                            "Settings can only make that inside lighter; making the solid blocks thinner, or cutting pockets where no load passes, "
+                            "removes walls and skins too. Keep 3 to 4 mm around holes, rails and anything that takes a screw.",
+                     "tradeoff": "It's a CAD change, so you'll need to edit and re-export the model.", "impact": "medium"})
 
 
 def holes_counts(info: dict, pose: dict) -> dict:
@@ -824,7 +1002,8 @@ def _edges_op(shape, edges, fn, size):
     return shape, done, failed
 
 
-def apply(part: Part, ops: list[dict], *, printer: str = "bambu-h3c", material: str = "PETG", slice_: bool = True) -> dict:
+def apply(part: Part, ops: list[dict], *, printer: str = "bambu-h3c", material: str = "PETG", slice_: bool = True,
+          used: dict | None = None) -> dict:
     """Carry out the accepted operations. Returns the new part (STL, and STEP for CAD files), what was
     done to it, and its numbers before and after."""
     if material not in ("PETG", "PLA", "ABS", "ASA", "nylon"):
@@ -854,8 +1033,14 @@ def apply(part: Part, ops: list[dict], *, printer: str = "bambu-h3c", material: 
     for k in ("layer", "walls", "supports", "brim"):
         if k in chosen:
             settings[k] = chosen[k]["width" if k == "brim" else "on" if k == "supports" else "value"]
+    used = check_used(used)
+    settings["walls"], settings["infill"], settings["pattern"] = used["walls"], used["infill"], used["pattern"]
+    if "walls" in chosen:
+        settings["walls"] = chosen["walls"]["value"]
     if "infill" in chosen:
         settings["infill"], settings["pattern"] = chosen["infill"]["value"], chosen["infill"]["pattern"]
+    if "shells" in chosen:
+        settings["top"], settings["bottom"] = chosen["shells"]["top"], chosen["shells"]["bottom"]
 
     pieces = 1
     step_out = None
@@ -920,7 +1105,7 @@ def apply(part: Part, ops: list[dict], *, printer: str = "bambu-h3c", material: 
                 done.append({"op": "split", "ok": False, "say": str(e)})
         out_mesh = on_bed(mesh)
 
-    for k in ("layer", "walls", "infill", "supports", "brim"):
+    for k in ("layer", "walls", "infill", "shells", "supports", "brim"):
         if k in chosen:
             done.append({"op": k, "ok": True, "say": "Print setting: " + _setting_text(k, settings)})
 
@@ -933,12 +1118,13 @@ def apply(part: Part, ops: list[dict], *, printer: str = "bambu-h3c", material: 
            "before": before, "after": after, "done": done, "skipped": notes, "settings": settings, "pieces": pieces,
            "triangles": int(len(out_mesh.faces)), "volume_cm3": round(float(abs(out_mesh.volume)) / 1000, 2) if out_mesh.is_watertight else None}
     if slice_:
-        res["slice"] = slice_both(part.mesh, out_mesh, settings, printer, material, before, after)
+        res["slice"] = slice_both(part.mesh, out_mesh, settings, printer, material, before, after, used)
     return res
 
 
 def _setting_text(k: str, s: dict) -> str:
-    return {"layer": f"{s['layer']} mm layers", "walls": f"{s['walls']} walls", "infill": f"{s['infill']} % {s['pattern']} infill",
+    return {"layer": f"{s['layer']} mm layers", "walls": f"{s['walls']} walls", "infill": f"{s['infill']:g} % {s['pattern']} infill",
+            "shells": f"{s['top']} top and {s['bottom']} bottom layers",
             "supports": "supports on" if s["supports"] else "supports off", "brim": f"{s['brim']} mm brim" if s["brim"] else "no brim"}[k]
 
 
@@ -1018,22 +1204,65 @@ def _repair(mesh):
     return m
 
 
-def slice_both(mesh_before, mesh_after, settings: dict, printer: str, material: str, before: dict, after: dict) -> dict:
-    """PrusaSlicer's time and grams for the file as uploaded (default settings, supports where needed)
-    and for the result with the accepted settings."""
+def slice_both(mesh_before, mesh_after, settings: dict, printer: str, material: str, before: dict, after: dict,
+               used: dict | None = None) -> dict:
+    """PrusaSlicer's time and grams, with the grams per feature, for the file as uploaded (the way it was
+    printed, supports where needed) and for the result with the accepted settings."""
     from . import plate, quoteslice
     if not plate.slicer():
         return {"error": "PrusaSlicer isn't installed on this server, so there are no sliced times."}
     out = {}
-    jobs = [("before", mesh_before, {"layer": 0.2, "infill": 15, "perimeters": 2, "supports": before["support_footprint_mm2"] > 30}),
+    u = check_used(used)
+    jobs = [("before", mesh_before, {"layer": 0.2, "infill": u["infill"], "perimeters": u["walls"], "pattern": u["pattern"],
+                                     "supports": before["support_footprint_mm2"] > 30}),
             ("after", mesh_after, {"layer": settings["layer"], "infill": settings["infill"], "perimeters": int(settings["walls"]),
+                                   "pattern": settings["pattern"], "top": settings["top"], "bottom": settings["bottom"],
                                    "supports": after["support_footprint_mm2"] > 30 if settings["supports"] is None else bool(settings["supports"])})]
     from contextlib import nullcontext
     for name, m, s in jobs:
         try:
             with SLICE_LOCK or nullcontext():
-                got = quoteslice.slice_stl(stl_bytes(on_bed(m)), printer=printer, material=material, **s)
+                got = quoteslice.slice_stl(stl_bytes(on_bed(m)), printer=printer, material=material, breakdown=True, **s)
             out[name] = {**got, "supports": s["supports"]}
         except (ValueError, RuntimeError) as e:
             out[name] = {"error": str(e)}
     return out
+
+
+# ---------------------------------------------------------------- the sample for the tour
+
+SAMPLE_NAME = "battery-adapter-sample.step"
+_sample_cache: dict = {}
+
+
+def sample_adapter() -> bytes:
+    """A generic cordless-tool battery adapter, drawn chunky on purpose: a solid block with a rail
+    channel the battery slides into (with undercut grooves for its rails), two terminal slots, a
+    latch pocket, a sideways wire exit and a screw-down flange. Printed as drawn it's far stronger
+    than it needs to be, which is what the Optimize tour shows."""
+    if "step" in _sample_cache:
+        return _sample_cache["step"]
+    from build123d import Align, Axis, Box, Cylinder, Pos, Rot, fillet
+    lo = (Align.CENTER, Align.CENTER, Align.MIN)
+    body = Box(80, 60, 34, align=lo)
+    body = fillet(body.edges().filter_by(Axis.Z), 5)
+    flange = Box(110, 60, 6, align=lo)
+    flange = fillet(flange.edges().filter_by(Axis.Z), 5)
+    part = body + flange
+    # The rail channel, open at the front (-Y), closed by a 10 mm end stop at the back.
+    part -= Pos(0, -5, 34 - 9) * Box(48, 50.02, 9.02, align=lo)
+    # Undercut grooves the battery's rails slide into: 3 mm out from each side, 3 mm tall, 2 mm below the top.
+    for sx in (-1, 1):
+        part -= Pos(sx * (24 + 1.5), -5, 34 - 5) * Box(3.02, 50.02, 3, align=lo)
+    # Terminal slots near the end stop, and the latch pocket at the front.
+    for x in (-10, 10):
+        part -= Pos(x, 12, 34 - 9 - 12) * Box(2.5, 9, 12.02, align=lo)
+    part -= Pos(0, -22, 34 - 9 - 4) * Box(18, 8, 4.02, align=lo)
+    # Wire exit: a sideways 7 mm hole from the back face into the terminal area.
+    part -= Pos(0, 30, 17) * Rot(90, 0, 0) * Cylinder(3.5, 26, align=(Align.CENTER, Align.CENTER, Align.MIN))
+    # Four M4 clearance holes through the flange.
+    for x in (-48, 48):
+        for y in (-20, 20):
+            part -= Pos(x, y, 0) * Cylinder(2.25, 6.02, align=lo)
+    _sample_cache["step"] = _step_bytes(part)
+    return _sample_cache["step"]

@@ -136,6 +136,19 @@
   .impact { font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; padding: 2px 7px; border-radius: 999px; background: var(--pill); color: var(--muted); }
   .impact.high { background: var(--warn-bg); color: var(--warn); }
   .impact.medium { background: var(--ok-bg); color: var(--ok); }
+  .sendbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 8px 12px 0; }
+  .sendbar button { padding: 5px 11px; font-size: 12.5px; }
+  .fbar { display: flex; height: 14px; border-radius: 4px; overflow: hidden; background: var(--pill); min-width: 4px; }
+  .fbar span { display: block; height: 100%; }
+  .fkey { display: flex; gap: 10px; flex-wrap: wrap; font-size: 11.5px; color: var(--muted); margin: 4px 0; }
+  .fkey i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+  table.study td.bar { width: 42%; min-width: 120px; }
+  #tour { position: fixed; right: 20px; bottom: 20px; width: 380px; max-width: calc(100vw - 24px); z-index: 50; background: var(--panel); color: var(--ink);
+          border: 1px solid var(--accent); border-radius: 14px; box-shadow: 0 12px 32px rgba(15, 23, 42, .25); padding: 14px 16px; font-size: 13.5px; line-height: 1.45; }
+  #tour b.step { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--accent-text); margin-bottom: 4px; }
+  #tour p { margin: 0 0 10px; }
+  .tourhi { outline: 3px solid #14b8a6 !important; outline-offset: 3px; border-radius: 8px; transition: outline-color .2s; }
+  @media (max-width: 760px) { #tour { left: 12px; right: 12px; bottom: 12px; width: auto; } }
   table.ba { border-collapse: collapse; font-size: 12.5px; margin: 6px 0; font-variant-numeric: tabular-nums; }
   table.ba th, table.ba td { text-align: left; padding: 4px 12px 4px 0; border-bottom: 1px solid var(--line); }
   table.ba th { color: var(--muted); font-weight: 500; }
@@ -947,18 +960,27 @@
 </form>
 
 <form id="optform" autocomplete="off" novalidate hidden>
-  <p class="intro">Drop in a part and an AI print engineer reviews it for 3D printing: which way to lay it, supports, holes, edges, walls and print settings. Every recommendation says why. Accept it, decline it, or change its numbers, then apply the ones you want.</p>
+  <p class="intro">Drop in a part and an AI print engineer reviews it for 3D printing: which way to lay it, supports, holes, edges, walls, print settings and how much plastic it really needs. Every recommendation says why. Accept it, decline it, or change its numbers, then apply the ones you want.</p>
+  <div class="links" id="op_tourbox"><button class="plain" type="button" id="op_tour">Take the tour with a sample part</button><button class="plain" type="button" id="op_sample">Just load the sample</button></div>
   <fieldset class="first">
     <legend>Your part</legend>
     <label class="f">STL, OBJ, 3MF or STEP file<input type="file" id="op_file" accept=".stl,.obj,.3mf,.step,.stp"></label>
     <p class="hint">A STEP file gets real CAD edits (teardrop holes, chamfers, rounded corners, holes opened up) and comes back as STEP too. A mesh file can be turned, repaired, flattened and split. Sizes are in millimetres.</p>
     <label class="f">What is it for? (optional, it helps the AI judge strength and fit)<textarea id="op_purpose" rows="2" maxlength="1000" placeholder="A wall bracket holding a 2 kg shelf; M4 screws go through the holes."></textarea></label>
     <div class="grid g2">
-      <label class="f">Goal<select id="op_goal"><option value="balanced">Balanced</option><option value="strength">Strongest part</option><option value="speed">Fastest print, least plastic</option><option value="looks">Best looking surfaces</option><option value="support">Least support</option></select></label>
+      <label class="f">Goal<select id="op_goal"><option value="balanced">Balanced</option><option value="strength">Strongest part</option><option value="speed">Fastest print, least plastic</option><option value="looks">Best looking surfaces</option><option value="support">Least support</option><option value="material">Least plastic, still strong enough</option></select></label>
       <label class="f">Printer<select id="op_printer">
         <option value="bambu-h3c" selected>Bambu H3C (330 x 320)</option><option value="bambu-x1">Bambu X1 / P1 (256 x 256)</option><option value="prusa-mk4">Prusa MK4 / MK3 (250 x 210)</option><option value="prusa-mini">Prusa Mini (180 x 180)</option>
         <option value="ender-3">Ender 3 (220 x 220)</option><option value="prusa-xl">Prusa XL (360 x 360)</option><option value="voron-350">Voron 350</option></select></label>
       <label class="f">Plastic<select id="op_mat"><option>PETG</option><option>PLA</option><option>ABS</option><option>ASA</option></select></label>
+    </div>
+    <div id="op_used">
+      <p class="hint" style="margin:8px 0 2px">How you printed it so far (the "before" numbers use this):</p>
+      <div class="grid g2">
+        <label class="f">Walls<input id="op_uw" type="number" min="1" max="12" step="1" value="2"></label>
+        <label class="f">Infill (%)<input id="op_ui" type="number" min="0" max="100" step="5" value="15"></label>
+        <label class="f">Infill pattern<select id="op_up"><option>grid</option><option>gyroid</option><option>cubic</option><option>rectilinear</option><option>honeycomb</option><option>adaptivecubic</option><option>lightning</option></select></label>
+      </div>
     </div>
     <div class="links" style="align-items:center"><button class="go" type="button" id="op_go">Review it</button><span class="hint" id="op_say"></span></div>
   </fieldset>
@@ -976,10 +998,13 @@
     <legend>Result</legend>
     <div class="seg" role="radiogroup" aria-label="Show"><input type="radio" name="op_show" id="op_show_b" value="before"><label for="op_show_b">Before</label><input type="radio" name="op_show" id="op_show_a" value="after" checked><label for="op_show_a">After</label></div>
     <div id="op_out"></div>
-    <div class="links"><button class="go" type="button" id="op_dl_stl">Download STL</button><button class="plain" type="button" id="op_dl_step">Download STEP</button><button class="plain" type="button" id="op_dl_md">Download the write-up</button></div>
+    <div class="links"><button class="go" type="button" id="op_quote">Price it in Print quote</button><button class="plain" type="button" id="op_dl_stl">Download STL</button><button class="plain" type="button" id="op_dl_step">Download STEP</button><button class="plain" type="button" id="op_dl_md">Download the write-up</button></div>
     <p class="hint">Then drop the STL into <a href="quote/">Print quote</a> to price it, or open it in your slicer. Settings like walls and infill are listed in the write-up; set them in the slicer.</p>
   </fieldset>
 </form>
+
+<div id="tour" role="dialog" aria-live="polite" aria-label="Optimize tour" hidden><b class="step" id="tour_n"></b><p id="tour_text"></p>
+  <div class="links" style="margin:0"><button class="go" type="button" id="tour_next">Next</button><button class="plain" type="button" id="tour_back">Back</button><button class="plain" type="button" id="tour_end">End tour</button></div></div>
 
 <form id="customform" autocomplete="off" novalidate hidden>
   <p class="intro">A shape drawn from your description. It was written by an AI model and hasn't been tested the way the listed parts are: check the sizes here and in your slicer before you print it.</p>
@@ -1028,6 +1053,7 @@
       <div class="links" style="margin-top:6px"><button class="go" type="button" id="cutgo">Export this piece (STL + STEP)</button><button class="plain" type="button" id="cutall">Whole footprint</button><button class="plain" type="button" id="cutclose">Close</button><span class="hint" id="cutsay"></span></div>
     </div>
   </div>
+  <div class="sendbar" id="sendbar" hidden><span class="hint" style="margin:0">Send it on:</span><span id="sendbtns" class="links" style="margin:0"></span><span class="hint" id="sendsay" style="margin:0"></span></div>
   <div id="asknote" hidden style="margin:8px 12px 0;padding:8px 10px;border:1px solid var(--line);border-radius:6px;font-size:13px;background:var(--panel)"></div>
   <div class="report" id="report"></div>
 </section>
@@ -1716,6 +1742,7 @@ function cutMode(on) {
 }
 function cutRefresh() {                              // a new model on screen: the tool is offered if it can be cut, and starts closed
   $("#cutbar").hidden = !current?.cut;
+  sendRefresh();
   if (cutter.box) { cutter.box.parent?.remove(cutter.box); cutter.box = null; }
   cutMode(false);
 }
@@ -2229,7 +2256,7 @@ function showCustom(d, text) {
   $("#cu_text").textContent = custom.text; $("#cu_say").textContent = custom.say; $("#cu_code").value = custom.code;
   $("#cu_unsure").replaceChildren(...custom.unsure.map(u => h("li", {}, "Check: " + u)));
   $("#cu_state").textContent = ""; $("#cu_change").value = "";
-  views.custom = makeView({ base: d.base }); selectTab("custom");
+  views.custom = makeView({ base: d.base }); views.custom.stl = d.base; selectTab("custom");
 }
 async function askFor(text, previous) {
   const res = await postJSON("api/ask", previous ? { text, previous } : { text });
@@ -3222,7 +3249,7 @@ function addonToggle(name, on) {
 const opt = { file: null, data: null, recs: [], decide: {}, result: null, show: "after", before: null, after: null };
 const OVER_COS = Math.cos(Math.PI / 4) + 0.01;
 const optRGB = hex => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; };   // three's working (linear) colours
-const OPT_OK = optRGB(0x14b8a6), OPT_RED = optRGB(0xef4444), OPT_BED = optRGB(0x334155);
+const OPT_OK = optRGB(0x14b8a6), OPT_RED = optRGB(0xef4444), OPT_BED = optRGB(0x334155), OPT_FLAT = optRGB(0xf59e0b);
 // A part's mesh coloured the way the server measures it: red overhangs, dark where it touches the bed.
 function optMesh(b64, rot) {
   const bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
@@ -3246,7 +3273,7 @@ function optPose(v, rot) {
   for (let i = 0; i < n; i += 3) {
     a.fromBufferAttribute(pos, i); b.fromBufferAttribute(pos, i + 1); c.fromBufferAttribute(pos, i + 2);
     const nz = e1.subVectors(b, a).cross(e2.subVectors(c, a)).normalize().z, cz = (a.z + b.z + c.z) / 3;
-    const rgb = nz < -0.999 && cz < 0.05 ? OPT_BED : nz < -OVER_COS && cz > 0.25 ? OPT_RED : OPT_OK;
+    const rgb = nz < -0.999 && cz < 0.05 ? OPT_BED : nz < -0.999 && cz > 0.25 ? OPT_FLAT : nz < -OVER_COS && cz > 0.25 ? OPT_RED : OPT_OK;
     for (let k = 0; k < 3; k++) col.set(rgb, (i + k) * 3);
   }
   geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
@@ -3271,8 +3298,9 @@ function optReport() {
   const parts = [h("div", { class: "dims" }, `${i.name}: `, h("b", {}, m.size_mm.map(x => +x.toFixed(1)).join(" × ")), " mm as uploaded",
     i.volume_cm3 != null ? `, ${i.volume_cm3} cm³` : "", `, ${i.triangles.toLocaleString()} triangles`, i.cad ? ", CAD solid (STEP)" : "")];
   if (!i.watertight && !i.cad) parts.push(msg("warn", "The mesh isn't closed (it has holes or flipped triangles).", "Accept \"Repair the mesh\" if it's offered."));
-  parts.push(h("p", { class: "hint" }, opt.result ? "Showing the " + opt.show + " part. Red needs support, dark sits on the bed." : "Red needs support, dark sits on the bed. Changing the pose in \"Turn it on the bed\" turns the view."));
+  parts.push(h("p", { class: "hint" }, opt.result ? "Showing the " + opt.show + " part. Red needs support, dark sits on the bed." : "Red needs support. Amber is a flat ceiling: it bridges if it's under 10 mm wide, else it needs support too. Dark sits on the bed. Changing the pose in \"Turn it on the bed\" turns the view."));
   if (opt.result) parts.push(optTable());
+  else if (i.material) parts.push(optStudy(i.material));
   report.replaceChildren(...parts);
 }
 function optInput(op, key, p, val, onchange) {
@@ -3299,7 +3327,7 @@ function optCard(r) {
     const d = opt.decide[r.id];
     card.classList.toggle("yes", d === "yes"); card.classList.toggle("no", d === "no");
     yes.setAttribute("aria-pressed", d === "yes"); no.setAttribute("aria-pressed", d === "no");
-    state.textContent = d === "yes" ? (r.changed ? "Accepted, with your changes" : "Accepted") : d === "no" ? "Declined" : "Not decided";
+    state.textContent = d === "yes" ? (advice ? "Noted" : r.changed ? "Accepted, with your changes" : "Accepted") : d === "no" ? (advice ? "Dismissed" : "Declined") : "Not decided";
     optCount();
   };
   yes.onclick = () => { opt.decide[r.id] = "yes"; sync(); if (r.op === "orient") optRepose(); };
@@ -3341,14 +3369,18 @@ $("#op_more").onchange = () => {
 $("#op_all").onclick = () => { for (const r of opt.recs) opt.decide[r.id] = "yes"; optList(); optRepose(); };
 $("#op_none").onclick = () => { for (const r of opt.recs) opt.decide[r.id] = "no"; optList(); optRepose(); };
 $("#op_file").onchange = () => { opt.file = $("#op_file").files[0] || null; $("#op_say").textContent = opt.file ? `${opt.file.name}, ${(opt.file.size / 1048576).toFixed(1)} MB` : ""; };
-$("#op_go").onclick = async () => {
+function optUsed(fd) { fd.append("used_walls", $("#op_uw").value || "2"); fd.append("used_infill", $("#op_ui").value || "15"); fd.append("used_pattern", $("#op_up").value); }
+$("#op_go").onclick = () => optReview();
+async function optReview() {
   const say = $("#op_say");
   if (!opt.file) { say.textContent = "Choose a file first."; return; }
   const fd = new FormData();
   fd.append("file", opt.file); fd.append("printer", $("#op_printer").value); fd.append("goal", $("#op_goal").value);
   fd.append("material", $("#op_mat").value); fd.append("purpose", $("#op_purpose").value);
+  optUsed(fd);
   await busy($("#op_go"), "Reviewing...", async () => {
-    say.textContent = "Measuring it and asking the AI. This takes 20 to 60 seconds.";
+    say.textContent = $("#op_goal").value === "material" ? "Measuring it, slicing it four ways and asking the AI. Allow a minute or two."
+      : "Measuring it and asking the AI. This takes 20 to 60 seconds.";
     const res = await fetch("api/optimize/analyze", { method: "POST", body: fd });
     if (!res.ok) { say.textContent = await errorOf(res); return; }
     const d = await res.json();
@@ -3359,10 +3391,11 @@ $("#op_go").onclick = async () => {
     $("#op_recs").hidden = false; $("#op_result").hidden = true;
     say.textContent = d.source === "ai" ? `${d.recommendations.length} recommendations from the AI.` : `${d.recommendations.length} recommendations from the built-in rules.`;
     optList(); optRepose(); optShow();
-    if (!matchMedia("(min-width: 761px)").matches) $("#op_recs").scrollIntoView({ behavior: "smooth" });
+    if (!matchMedia("(min-width: 761px)").matches && !tourOn()) $("#op_recs").scrollIntoView({ behavior: "smooth" });
   });
-};
-$("#op_apply").onclick = async () => {
+}
+$("#op_apply").onclick = () => optApplyNow();
+async function optApplyNow() {
   if (!opt.data || !opt.file) return;
   const ops = opt.recs.filter(r => opt.decide[r.id] === "yes" && r.op !== "note").map(r => {
     const params = { ...r.params };
@@ -3371,7 +3404,7 @@ $("#op_apply").onclick = async () => {
   });
   const fd = new FormData();
   fd.append("file", opt.file); fd.append("ops", JSON.stringify(ops)); fd.append("printer", $("#op_printer").value);
-  fd.append("material", $("#op_mat").value); fd.append("slice", $("#op_slice").checked ? "1" : "0");
+  fd.append("material", $("#op_mat").value); fd.append("slice", $("#op_slice").checked ? "1" : "0"); optUsed(fd);
   await busy($("#op_apply"), "Applying...", async () => {
     $("#op_count").textContent = $("#op_slice").checked ? "Changing the part and slicing it before and after..." : "Changing the part...";
     const res = await fetch("api/optimize/apply", { method: "POST", body: fd });
@@ -3383,9 +3416,9 @@ $("#op_apply").onclick = async () => {
     $("#op_result").hidden = false;
     $("#op_dl_step").hidden = !opt.result.step;
     optOut(); optCount(); optShow();
-    $("#op_result").scrollIntoView({ behavior: "smooth", block: "nearest" });
+    if (!tourOn()) $("#op_result").scrollIntoView({ behavior: "smooth", block: "nearest" });
   });
-};
+}
 for (const el of $$("[name=op_show]")) el.onchange = () => { opt.show = el.value; optShow(); };
 function optTable() {
   const r = opt.result, b = r.before, a = r.after, sl = r.slice || {};
@@ -3404,12 +3437,16 @@ function optTable() {
   if (sl.before?.hours != null && sl.after?.hours != null) {
     rows.push(row("Print time (PrusaSlicer)", sl.before.hours, sl.after.hours, true, v => v === sl.before.hours ? sl.before.time : sl.after.time));
     rows.push(row("Filament (g)", sl.before.grams, sl.after.grams));
+    if (sl.before.breakdown && sl.after.breakdown) {
+      const max = Math.max(sl.before.grams, sl.after.grams);
+      rows.push(h("tr", {}, h("th", {}, "Where it goes"), h("td", {}, fbar(sl.before.breakdown, max)), h("td", {}, fbar(sl.after.breakdown, max))));
+    }
   }
   const notes = [];
   if (sl.error) notes.push(h("p", { class: "hint" }, sl.error));
   for (const k of ["before", "after"]) if (sl[k]?.error) notes.push(h("p", { class: "hint" }, `Slicing ${k}: ${sl[k].error}`));
-  if (sl.before?.hours != null) notes.push(h("p", { class: "hint" }, `Before: your file as uploaded with 0.2 mm layers, 2 walls, 15 % infill${sl.before.supports ? ", supports on" : ""}. After: the result with the accepted settings${sl.after?.supports ? ", supports on" : ""}.`));
-  return h("div", {}, h("table", { class: "ba" }, ...rows), ...notes);
+  if (sl.before?.hours != null) notes.push(h("p", { class: "hint" }, `Before: your file as uploaded, the way you printed it (${$("#op_uw").value} walls, ${$("#op_ui").value} % ${$("#op_up").value} infill${sl.before.supports ? ", supports on" : ""}). After: the result with the accepted settings${sl.after?.supports ? ", supports on" : ""}.`));
+  return h("div", { id: "op_table" }, h("table", { class: "ba" }, ...rows), sl.before?.breakdown ? fkey() : null, ...notes);
 }
 function optOut() {
   const r = opt.result;
@@ -3444,11 +3481,152 @@ $("#op_dl_md").onclick = () => {
   if (sl.before?.time && sl.after?.time) lines.push(`| Print time | ${sl.before.time} | ${sl.after.time} |`, `| Filament (g) | ${sl.before.grams} | ${sl.after.grams} |`);
   saveBlob(new Blob([lines.filter((l, i, arr) => !(l === "" && arr[i - 1] === "")).join("\n") + "\n"], { type: "text/markdown" }), optName("md"));
 };
+
+// Where the filament goes: one bar per way of printing, split by feature.
+const FCOL = { walls: ["#0f766e", "Walls"], infill: ["#2dd4bf", "Infill"], skins: ["#94a3b8", "Top and bottom skins"], supports: ["#ef4444", "Supports"], brim: ["#f59e0b", "Brim"], other: ["#cbd5e1", "Other"] };
+function fbar(bd, max) {
+  const total = Object.values(bd).reduce((a, b) => a + b, 0) || 1;
+  const bar = h("div", { class: "fbar", style: `width:${Math.max(4, 100 * total / (max || total))}%`, title: Object.entries(bd).map(([k, v]) => `${FCOL[k]?.[1] || k}: ${v} g`).join(", ") });
+  for (const k of Object.keys(FCOL)) if (bd[k]) bar.append(h("span", { style: `width:${100 * bd[k] / total}%;background:${FCOL[k][0]}` }));
+  return bar;
+}
+function fkey() { return h("div", { class: "fkey" }, ...Object.values(FCOL).slice(0, 5).map(([c, n]) => h("span", {}, h("i", { style: "background:" + c }), n))); }
+function optStudy(st) {
+  if (st.error) return h("p", { class: "hint", id: "op_study" }, st.error);
+  const ok = st.ways.filter(w => w.grams), max = Math.max(...ok.map(w => w.grams), 1);
+  const big = ok[0]?.breakdown ? Object.entries(ok[0].breakdown).sort((a, b) => b[1] - a[1])[0] : null;
+  return h("div", { id: "op_study" },
+    h("p", { style: "font-size:13px;margin:8px 0 4px" }, h("b", {}, "Where the filament goes. "),
+      big ? `As you printed it, ${big[1].toFixed(0)} g of ${ok[0].grams} g is ${(FCOL[big[0]]?.[1] || big[0]).toLowerCase()}.` : "",
+      st.solid_grams ? ` Solid, it would be ${st.solid_grams} g.` : ""),
+    h("table", { class: "ba study" }, h("tr", {}, h("th", {}, "Sliced"), h("th", {}, "Grams"), h("th", {}, "Time"), h("th", {}, "")),
+      ...st.ways.map(w => h("tr", {}, h("td", {}, h("b", {}, w.name), h("br"), h("span", { class: "hint" }, `${w.walls} walls, ${w.infill} % ${w.pattern}${w.top != null ? `, ${w.top} top / ${w.bottom} bottom layers` : ""}`)),
+        h("td", { class: w.saving_pct > 0 ? "better" : "" }, w.grams != null ? `${w.grams} g` + (w.saving_pct ? ` (−${w.saving_pct.toFixed(0)} %)` : "") : "-"),
+        h("td", {}, w.time || w.error || "-"), h("td", { class: "bar" }, w.breakdown ? fbar(w.breakdown, max) : "")))),
+    fkey(), h("p", { class: "hint" }, "Sliced with PrusaSlicer in the pose the review starts from" + (st.supports ? ", with supports." : ".")));
+}
+async function optLoadSample() {
+  const res = await fetch("api/optimize/sample");
+  if (!res.ok) { $("#op_say").textContent = await errorOf(res); return false; }
+  const blob = await res.blob();
+  opt.file = new File([blob], "battery-adapter-sample.step", { type: "model/step" });
+  try { const dt = new DataTransfer(); dt.items.add(opt.file); $("#op_file").files = dt.files; } catch {}
+  $("#op_say").textContent = "Loaded the sample: battery-adapter-sample.step";
+  $("#op_goal").value = "material"; $("#op_uw").value = 3; $("#op_ui").value = 25; $("#op_up").value = "grid";
+  $("#op_purpose").value = "Holds an 18 V cordless tool battery on a bench so it can power a small project. The battery slides into the rail channel; the only load is the battery's weight and sliding it in and out.";
+  return true;
+}
+$("#op_sample").onclick = () => busy($("#op_sample"), "Loading...", optLoadSample);
+
+// ---------- The tour: a sample part, step by step ----------
+const TOUR = [
+  { el: "#op_tourbox", text: "This tour uses a sample part: an adapter that holds a cordless power tool battery. It was drawn as a solid block, so printed as it is it's heavy and far stronger than it needs to be. Next loads it and fills in the form.",
+    go: optLoadSample },
+  { el: "#op_goal", text: "The goal is \"Least plastic, still strong enough\". With this goal the server slices the part four ways to see exactly where the filament goes." },
+  { el: "#op_used", text: "This is how it was printed before: 3 walls and 25 % grid infill. The \"before\" numbers use it, so the savings are against your real print. Change it to match yours." },
+  { el: "#op_purpose", text: "Saying what it's for lets the AI judge how strong it has to be. A battery holder on a bench takes very little load." },
+  { el: "#op_go", text: "Review it measures the part, slices it and asks the AI for recommendations. It takes a minute or two. Next presses it for you.", next: "Review it", go: async () => { await optReview(); return !!opt.data; } },
+  { el: "#op_study", text: "Where the filament goes. Each row is the part sliced a different way; the bar splits the grams into walls, infill, top and bottom skins and supports. As printed, infill is the biggest share, so that's where the savings are." },
+  { el: "#op_list", text: "Each recommendation says why, with the numbers, and what it costs you. The impact tag says how much it matters. Notes are advice for your CAD model." },
+  { el: () => $$("#op_list .rec").find(c => /infill/i.test(c.querySelector(".top b")?.textContent || "")) || $("#op_list .rec"),
+    text: "Try a tweak: change a number in this card (say infill to 8 %). Changing a value accepts it, and the card shows \"Accepted, with your changes\". Or use Accept and Decline." },
+  { el: "#op_all", text: "Accept everything you want and decline the rest. For the tour, Next accepts all of them; you could then decline any one.", next: "Accept all", go: async () => { $("#op_all").click(); return true; } },
+  { el: "#op_apply", text: "Apply makes the changes to the part (here: teardrop the wire hole, open up the screw holes, chamfer the bottom) and slices it before and after. Next presses it.",
+    next: "Apply", go: async () => { await optApplyNow(); return !!opt.result; } },
+  { el: "#op_table", text: "Before and after, from PrusaSlicer: grams, print time and where the filament went. The Before and After buttons switch the 3D view." },
+  { el: "#op_dl_stl", text: "Download the part as STL or STEP, and the write-up lists every recommendation, your decision and the slicer settings to use. That's the tour." },
+];
+let tourAt = -1, tourHi = null;
+const tourOn = () => tourAt >= 0;
+function tourEl(st) { return typeof st.el === "function" ? st.el() : $(st.el); }
+function tourShow(i) {
+  tourHi?.classList.remove("tourhi");
+  tourAt = i;
+  if (i < 0 || i >= TOUR.length) { tourAt = -1; $("#tour").hidden = true; return; }
+  const st = TOUR[i], el = tourEl(st);
+  $("#tour").hidden = false;
+  $("#tour_n").textContent = `Step ${i + 1} of ${TOUR.length}`;
+  $("#tour_text").textContent = st.text;
+  $("#tour_next").textContent = st.next || (i === TOUR.length - 1 ? "Finish" : "Next");
+  $("#tour_back").hidden = i === 0;
+  if (el) { tourHi = el; el.classList.add("tourhi"); el.scrollIntoView({ behavior: "smooth", block: "center" }); }
+  // Keep the bubble off what it points at: on a wide screen, the other side from it.
+  const right = el && matchMedia("(min-width: 761px)").matches && el.getBoundingClientRect().left > innerWidth * 0.3;
+  $("#tour").style.left = right ? "20px" : ""; $("#tour").style.right = right ? "auto" : "";
+}
+$("#tour_next").onclick = async () => {
+  const st = TOUR[tourAt];
+  if (st?.go) {
+    const ok = await busy($("#tour_next"), "Working...", st.go);
+    if (ok === false) { $("#tour_text").textContent = "That didn't work: " + ($("#op_say").textContent || $("#op_count").textContent || "try again."); return; }
+  }
+  tourShow(tourAt + 1);
+};
+$("#tour_back").onclick = () => tourShow(Math.max(0, tourAt - 1));
+$("#tour_end").onclick = () => tourShow(-1);
+$("#op_tour").onclick = () => { if (tab !== "optimize") selectTab("optimize"); tourShow(0); };
+
+// ---------- Send what's on screen to Optimize or Print quote ----------
+// Print quote is a separate app on this site: files go to it through this browser's IndexedDB under a
+// one-time id, and quote/#handoff=<id> picks them up (PrintQuote's src/lib/handoff.ts).
+async function toQuote(files) {
+  const db = await new Promise((ok, bad) => {
+    const r = indexedDB.open("printquote-handoff", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("files");
+    r.onsuccess = () => ok(r.result); r.onerror = () => bad(r.error);
+  });
+  const recs = await Promise.all(files.map(async f => ({ name: f.name, data: await f.arrayBuffer() })));
+  const id = (crypto.randomUUID?.() || String(Date.now()) + Math.random().toString(36).slice(2)).replace(/[^\w-]/g, "");
+  await new Promise((ok, bad) => { const tx = db.transaction("files", "readwrite"); tx.objectStore("files").put({ files: recs, at: Date.now() }, id); tx.oncomplete = ok; tx.onerror = () => bad(tx.error); });
+  db.close();
+  location.href = "quote/#handoff=" + id;
+}
+function toOptimize(file, from) {
+  Object.assign(opt, { file, data: null, recs: [], decide: {}, result: null, before: null, after: null });
+  try { const dt = new DataTransfer(); dt.items.add(file); $("#op_file").files = dt.files; } catch {}
+  $("#op_recs").hidden = true; $("#op_result").hidden = true;
+  selectTab("optimize");
+  $("#op_say").textContent = `Loaded ${file.name} from ${from}. Pick a goal and press Review it.`;
+  $("#op_go").scrollIntoView({ behavior: "smooth", block: "center" });
+}
+async function bodyFile(cut, target, fmt) {
+  const res = await fetch("api/body", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ api: cut.api, request: cut.request, target, format: fmt }) });
+  if (!res.ok) throw new Error(await errorOf(res));
+  const name = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") || "")?.[1] || `part.${fmt}`;
+  return new File([await res.blob()], name);
+}
+const TAB_NAMES = { box: "Boxes", shapes: "Boxes", parts: "Parts", custom: "your described part" };
+function sendRefresh() {
+  const v = current, cut = v?.cut, stl = v?.stl;
+  const ok = (cut || stl) && ["box", "shapes", "parts", "custom"].includes(tab);
+  $("#sendbar").hidden = !ok; $("#sendsay").textContent = "";
+  if (!ok) return;
+  const from = TAB_NAMES[tab] || "this page", hasLid = !!v.lid && cut?.api !== "part";
+  const say = t => { $("#sendsay").textContent = t; };
+  const run = (btn, work) => busy(btn, "Getting it ready...", async () => { try { say(""); await work(); } catch (e) { say(String(e.message || e)); } });
+  const btns = [];
+  if (stl) {
+    const file = () => new File([b64blob(stl, "model/stl")], "described-part.stl");
+    btns.push(h("button", { class: "plain", type: "button", onclick: ev => run(ev.target, async () => toOptimize(file(), from)) }, "Optimize it"));
+    btns.push(h("button", { class: "plain", type: "button", onclick: ev => run(ev.target, async () => toQuote([file()])) }, "Price it in Print quote"));
+  } else {
+    btns.push(h("button", { class: "plain", type: "button", onclick: ev => run(ev.target, async () => toOptimize(await bodyFile(cut, "base", "step"), from)) }, hasLid ? "Optimize the base" : "Optimize it"));
+    if (hasLid) btns.push(h("button", { class: "plain", type: "button", onclick: ev => run(ev.target, async () => toOptimize(await bodyFile(cut, "lid", "step"), from)) }, "Optimize the lid"));
+    btns.push(h("button", { class: "plain", type: "button", onclick: ev => run(ev.target, async () => {
+      const files = [await bodyFile(cut, "base", "stl")];
+      if (hasLid) files.push(await bodyFile(cut, "lid", "stl"));
+      await toQuote(files);
+    }) }, hasLid ? "Price base and lid in Print quote" : "Price it in Print quote"));
+  }
+  $("#sendbtns").replaceChildren(...btns);
+}
+$("#op_quote").onclick = () => opt.result && busy($("#op_quote"), "Opening...", () => toQuote([new File([b64blob(opt.result.stl, "model/stl")], optName("stl"))]));
 function selectTab(name) {
   tab = name;
   for (const b of $$("[data-tab]")) b.setAttribute("aria-selected", b.dataset.tab === name && (!b.dataset.shape || b.dataset.shape === shapeKind));
   for (const fs of $$("#shapeform fieldset[data-shape]")) fs.hidden = fs.dataset.shape !== shapeKind;
   printform.hidden = name !== "print"; $("#optform").hidden = name !== "optimize";
+  if (name !== "optimize" && tourOn()) tourShow(-1);
   const isBox = BOX_TABS.includes(name);
   if (isBox) lastBox = name;
   $("#boxestab").setAttribute("aria-selected", isBox); $("#subtabs").hidden = !isBox;

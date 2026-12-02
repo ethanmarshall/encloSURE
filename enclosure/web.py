@@ -736,6 +736,58 @@ def cut_piece(shape, region, flip: bool = False):
     return Pos(-(bb.min.X + bb.max.X) / 2, -(bb.min.Y + bb.max.Y) / 2, -bb.min.Z) * piece
 
 
+def _body_shape(api, req: dict, target: str):
+    """One body of what is on screen, rebuilt from the request that drew it (call inside _PART_LOCK)."""
+    if api == "box":
+        shape = boxmod.build(spec_from(req)).get(target)
+    elif api == "case":
+        from . import case
+        fields_ = case.Case.__dataclass_fields__
+        shape = case.build(case.Case(**{k: v for k, v in (req.get("case") or {}).items() if k in fields_}))[target]
+    elif api == "round":
+        from . import roundbox
+        fields_ = roundbox.Round.__dataclass_fields__
+        shape = roundbox.build(roundbox.Round(**{k: v for k, v in (req.get("round") or {}).items() if k in fields_}))[target]
+    elif api == "part":
+        from . import hardware
+        kind, params = _part_params(req)
+        shape = hardware.make(kind, **params)["shape"]
+    else:
+        raise ValueError("that can be a box, a hinged case, a round box or a part")
+    if shape is None:
+        raise ValueError("this has no lid")
+    return shape
+
+
+@app.post("/api/body")
+def whole_body(body: dict):
+    """One whole body of what is on screen, set down the way it prints (a lid top down), as STEP or STL:
+    for sending it on to Optimize or Print quote. {api, request, target: base | lid, format: step | stl}"""
+    from build123d import Pos, Rot, export_step, export_stl
+    api, req, target, fmt = body.get("api"), body.get("request") or {}, body.get("target") or "base", body.get("format") or "step"
+    try:
+        if target not in ("base", "lid"):
+            raise ValueError("target: base or lid")
+        if fmt not in ("step", "stl"):
+            raise ValueError("format: step or stl")
+        with _PART_LOCK:
+            shape = _body_shape(api, req, target)
+            if target == "lid":
+                shape = Rot(180, 0, 0) * shape
+            bb = shape.bounding_box()
+            shape = Pos(-(bb.min.X + bb.max.X) / 2, -(bb.min.Y + bb.max.Y) / 2, -bb.min.Z) * shape
+            with tempfile.TemporaryDirectory() as d:
+                f = Path(d) / f"part.{fmt}"
+                (export_step(shape, str(f)) if fmt == "step" else export_stl(shape, str(f), tolerance=0.03, angular_tolerance=0.2))
+                data = f.read_bytes()
+    except (ValueError, TypeError, KeyError) as e:
+        _bad(e)
+    name = {"box": "box", "case": "hinged-case", "round": "round-box"}.get(api) or str((req or {}).get("kind") or "part")
+    name = re.sub(r"[^\w-]+", "-", name).strip("-") + ("" if api == "part" else f"-{target}") + f".{fmt}"
+    return Response(data, media_type="model/step" if fmt == "step" else "model/stl",
+                    headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+
 @app.post("/api/cut")
 def cut_test_piece(body: dict):
     """A test piece: any part of what is on screen, cut from the real model, as STL and STEP.
@@ -749,26 +801,10 @@ def cut_test_piece(body: dict):
     try:
         if target not in ("base", "lid"):
             raise ValueError("cut from the base or the lid")
+        if api not in ("box", "case", "round", "part"):
+            raise ValueError("a test piece can be cut from a box, a hinged case, a round box or a part")
         with _PART_LOCK:
-            if api == "box":
-                made = boxmod.build(spec_from(req))
-                shape = made.get(target)
-            elif api == "case":
-                from . import case
-                fields_ = case.Case.__dataclass_fields__
-                shape = case.build(case.Case(**{k: v for k, v in (req.get("case") or {}).items() if k in fields_}))[target]
-            elif api == "round":
-                from . import roundbox
-                fields_ = roundbox.Round.__dataclass_fields__
-                shape = roundbox.build(roundbox.Round(**{k: v for k, v in (req.get("round") or {}).items() if k in fields_}))[target]
-            elif api == "part":
-                from . import hardware
-                kind, params = _part_params(req)
-                shape = hardware.make(kind, **params)["shape"]
-            else:
-                raise ValueError("a test piece can be cut from a box, a hinged case, a round box or a part")
-            if shape is None:
-                raise ValueError("this has no lid to cut from")
+            shape = _body_shape(api, req, target)
             piece = cut_piece(shape, body.get("region"), flip=target == "lid")
             bb = piece.bounding_box()
             with tempfile.TemporaryDirectory() as d:
@@ -834,6 +870,14 @@ def optimize_ready():
     return {"ai": ai.configured(), "goals": optimize.GOALS, "slicer": bool(plate.slicer())}
 
 
+@app.get("/api/optimize/sample")
+def optimize_sample():
+    """The tour's sample part: a chunky battery adapter, as STEP."""
+    from . import optimize
+    return Response(optimize.sample_adapter(), media_type="model/step",
+                    headers={"Content-Disposition": f'attachment; filename="{optimize.SAMPLE_NAME}"'})
+
+
 async def _opt_part(file: UploadFile):
     from . import optimize
     data = await file.read()
@@ -845,7 +889,8 @@ async def _opt_part(file: UploadFile):
 
 @app.post("/api/optimize/analyze")
 async def optimize_analyze(file: UploadFile = File(...), printer: str = Form("bambu-h3c"), goal: str = Form("balanced"),
-                           material: str = Form("PETG"), purpose: str = Form("")):
+                           material: str = Form("PETG"), purpose: str = Form(""), used_walls: int = Form(2),
+                           used_infill: float = Form(15), used_pattern: str = Form("grid"), study: int | None = Form(None)):
     """A part in, its measurements and recommendations (each with the reason) out, plus a mesh for the 3D view."""
     from . import ask as ai
     from . import optimize, plate
@@ -853,12 +898,16 @@ async def optimize_analyze(file: UploadFile = File(...), printer: str = Form("ba
         raise HTTPException(status_code=400, detail=f"printer: one of {', '.join(plate.BEDS)}")
     if goal not in optimize.GOALS:
         raise HTTPException(status_code=400, detail=f"goal: one of {', '.join(optimize.GOALS)}")
+    if material not in plate.DENSITY:
+        raise HTTPException(status_code=400, detail=f"material: one of {', '.join(plate.DENSITY)}")
+    used = {"walls": used_walls, "infill": used_infill, "pattern": used_pattern}
     part = await _opt_part(file)
+    optimize.SLICE_LOCK = _SLICE_LOCK
     if ai.configured():
         _ai_budget()
 
     def run():
-        info = optimize.analyze(part, printer, goal)
+        info = optimize.analyze(part, printer, goal, material, used, None if study is None else bool(study))
         rec = optimize.recommend(part, info, material=material, purpose=purpose[:1000])
         return {"info": info, "ops": optimize.ops_for(part), **rec,
                 "preview": base64.b64encode(optimize.preview_stl(part.mesh)).decode()}
@@ -870,7 +919,8 @@ async def optimize_analyze(file: UploadFile = File(...), printer: str = Form("ba
 
 @app.post("/api/optimize/apply")
 async def optimize_apply(file: UploadFile = File(...), ops: str = Form("[]"), printer: str = Form("bambu-h3c"),
-                         material: str = Form("PETG"), slice: int = Form(1)):
+                         material: str = Form("PETG"), slice: int = Form(1), used_walls: int = Form(2),
+                         used_infill: float = Form(15), used_pattern: str = Form("grid")):
     """The accepted changes carried out: the new part as STL (and STEP for a STEP file) and its numbers before and after."""
     from . import optimize, plate
     if printer not in plate.BEDS:
@@ -882,7 +932,8 @@ async def optimize_apply(file: UploadFile = File(...), ops: str = Form("[]"), pr
     part = await _opt_part(file)
     optimize.SLICE_LOCK = _SLICE_LOCK
     try:
-        return await run_in_threadpool(lambda: optimize.apply(part, chosen, printer=printer, material=material, slice_=bool(slice)))
+        return await run_in_threadpool(lambda: optimize.apply(part, chosen, printer=printer, material=material, slice_=bool(slice),
+                                                                       used={"walls": used_walls, "infill": used_infill, "pattern": used_pattern}))
     except ValueError as e:
         _bad(e)
 

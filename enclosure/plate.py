@@ -8,6 +8,7 @@ print time and grams.
 
 from __future__ import annotations
 
+import math
 import re
 import shutil
 import subprocess
@@ -163,11 +164,58 @@ def _speed_args(printer: str | None, material: str) -> list[str]:
             "--machine-max-feedrate-x", str(sp["machine_speed"]), "--machine-max-feedrate-y", str(sp["machine_speed"])]
 
 
+# Where the filament goes: PrusaSlicer's G-code marks each stretch with ";TYPE:<feature>".
+FEATURES = {"walls": ("Perimeter", "External perimeter", "Overhang perimeter", "Gap fill"),
+            "infill": ("Internal infill",),
+            "skins": ("Solid infill", "Top solid infill", "Bridge infill", "Ironing"),
+            "supports": ("Support material", "Support material interface"),
+            "brim": ("Skirt/Brim", "Skirt", "Brim")}
+PATTERNS = ("grid", "gyroid", "cubic", "rectilinear", "honeycomb", "adaptivecubic", "lightning")
+
+
+def feature_filament(gcode_path) -> dict:
+    """Filament (mm) laid down per feature group, from the G-code's extrusion moves."""
+    group_of = {t: g for g, ts in FEATURES.items() for t in ts}
+    acc: dict[str, float] = {}
+    absolute, e, group = True, 0.0, "other"
+    with open(gcode_path, errors="replace") as f:
+        for line in f:
+            c = line[:3]
+            if c == ";TY" and line.startswith(";TYPE:"):
+                group = group_of.get(line[6:].strip(), "other")
+            elif c == "G1 " or c == "G0 ":
+                code = line.split(";", 1)[0].split()
+                ev, xy = None, False
+                for w in code[1:]:
+                    if w[0] == "E":
+                        ev = float(w[1:])
+                    elif w[0] in "XY":
+                        xy = True
+                if ev is None:
+                    continue
+                d = ev - e if absolute else ev
+                if absolute:
+                    e = ev
+                if xy and d > 0:                 # a moving extrusion (not a retract or its undo)
+                    acc[group] = acc.get(group, 0.0) + d
+            elif c == "G92":
+                for w in line.split(";", 1)[0].split()[1:]:
+                    if w[0] == "E":
+                        e = float(w[1:])
+            elif line.startswith("M82"):
+                absolute = True
+            elif line.startswith("M83"):
+                absolute = False
+    return acc
+
+
 def slice_numbers(path_3mf, material: str = "PETG", layer: float = 0.2, infill: float = 15, timeout: int = 240,
                   bed=(250.0, 210.0), printer: str | None = None, supports: bool = False, perimeters: int = 2,
-                  height: float | None = None) -> dict | None:
+                  height: float | None = None, pattern: str | None = None, top: int | None = None,
+                  bottom: int | None = None, breakdown: bool = False) -> dict | None:
     """PrusaSlicer's print time and filament for a 3MF or STL (its default printer settings, no supports
-    unless asked), or None when PrusaSlicer isn't installed or fails."""
+    unless asked), or None when PrusaSlicer isn't installed or fails. With *breakdown*, also the grams
+    per feature group (walls, infill, skins, supports, brim, other)."""
     exe = slicer()
     if not exe:
         return None
@@ -181,6 +229,12 @@ def slice_numbers(path_3mf, material: str = "PETG", layer: float = 0.2, infill: 
             cmd += ["--support-material", "--support-material-auto"]
         if height:
             cmd += ["--max-print-height", f"{height:g}"]
+        if pattern:
+            cmd += ["--fill-pattern", pattern]
+        if top is not None:
+            cmd += ["--top-solid-layers", str(int(top))]
+        if bottom is not None:
+            cmd += ["--bottom-solid-layers", str(int(bottom))]
         cmd += ["-o", str(out)]
         global LAST_ERROR
         tuned = _speed_args(printer, material)
@@ -199,6 +253,7 @@ def slice_numbers(path_3mf, material: str = "PETG", layer: float = 0.2, infill: 
             LAST_ERROR = str(e)[:400]
             return None
         text = out.read_text(errors="replace")[-40000:] if out.exists() else ""
+        parts = feature_filament(out) if breakdown and out.exists() else None
         if "estimated printing time" not in text:
             made = [p.name for p in Path(d).iterdir()]
             LAST_ERROR = (f"no time in the G-code (files: {made}); " + (run.stdout or "")[-300:] + (run.stderr or "")[-200:]).strip()
@@ -210,10 +265,17 @@ def slice_numbers(path_3mf, material: str = "PETG", layer: float = 0.2, infill: 
     secs = 0
     for n, unit in re.findall(r"(\d+)([dhms])", t.group(1)):
         secs += int(n) * {"d": 86400, "h": 3600, "m": 60, "s": 1}[unit]
-    return {"time": t.group(1).strip(), "hours": round(secs / 3600, 2), "grams": float(g.group(1)) if g else None,
+    grams = float(g.group(1)) if g else None
+    if not grams and mm:                         # no density in the profile: from the length
+        grams = round(float(mm.group(1)) * math.pi * 0.875 ** 2 / 1000 * DENSITY.get(material, 1.25), 2)
+    out_ = {"time": t.group(1).strip(), "hours": round(secs / 3600, 2), "grams": grams,
             "filament_m": round(float(mm.group(1)) / 1000, 2) if mm else None,
             "settings": (f"PrusaSlicer with the speeds of the {SPEEDS[printer]['name']}" if tuned else "PrusaSlicer defaults")
-            + f", {layer:g} mm layers, {infill:g}% infill, {int(perimeters)} perimeters, {'supports' if supports else 'no supports'}, {material}"}
+            + f", {layer:g} mm layers, {infill:g}% {pattern or ''} infill, {int(perimeters)} perimeters, {'supports' if supports else 'no supports'}, {material}".replace("  ", " ")}
+    if parts is not None and grams:
+        total = sum(parts.values()) or 1.0
+        out_["breakdown"] = {k: round(grams * v / total, 2) for k, v in sorted(parts.items(), key=lambda kv: -kv[1])}
+    return out_
 
 
 def write(items, folder, bed=(250.0, 210.0), material: str = "PETG", slice_it: bool = True, printer: str | None = None) -> dict:

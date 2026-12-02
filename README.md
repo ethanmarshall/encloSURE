@@ -574,21 +574,45 @@ your own, then apply them and get the new part back with its numbers before and 
 | Chamfer the bottom edges | STEP | Hides elephant's foot. |
 | Flatten the base | all | Cuts a slice off the bottom for a flat patch to stand on. |
 | Split into two pieces | all | Cuts across X, Y or Z and lays the pieces side by side. |
-| Layer height, walls, infill, supports, brim | settings | Print settings: used for the "after" slice and listed in the write-up. |
+| Layer height, walls, infill (and pattern), top and bottom layers, supports, brim | settings | Print settings: used for the "after" slice and listed in the write-up. |
 | Change in your CAD | advice | Something this tool can't do (thicken a wall, add a rib). |
 
-When PrusaSlicer is installed, the part is sliced before (as uploaded, default settings, supports
-where needed) and after (the result with the accepted settings) for real print times and grams. The
+When PrusaSlicer is installed, the part is sliced before (as uploaded, the way you printed it,
+supports where needed) and after (the result with the accepted settings) for real print times and
+grams, with the grams split by feature: walls, infill, top and bottom skins, supports and brim
+(`plate.feature_filament` reads PrusaSlicer's `;TYPE:` marks in the G-code). Flat ceilings up to
+10 mm wide count as bridges, not as overhang needing support.
+
+**Least plastic.** The goal "Least plastic, still strong enough" also slices the part four ways
+before the review: the way you printed it (walls, infill and pattern from the form), the same walls
+with 40 % less gyroid infill, walls carrying it with 5 % gyroid, and 2 walls with lightning infill.
+The table shows the grams, time and where the filament goes for each, and the recommendations
+(infill, walls, top and bottom layers, plus CAD notes such as thinning a chunky block) cite those
+grams. The mean thickness (twice the volume over the surface) flags shapes that are mostly solid
+inside, where settings alone can't remove much.
+
+**Tour.** "Take the tour with a sample part" walks through the tab with a generic cordless tool
+battery adapter drawn as a chunky solid block (`optimize.sample_adapter`, also at
+`GET /api/optimize/sample`): least-plastic review, a tweak, apply, and the before and after.
+
+**Sending parts on.** Under the 3D view of a box, case, round box, part or described part, "Send it
+on" opens it in the Optimize tab (as STEP, or STL for a described part) or prices it in Print quote
+(base and lid as STL). `POST /api/body` `{api, request, target: base | lid, format: step | stl}`
+returns one whole body set down the way it prints. Files reach Print quote through this browser's
+IndexedDB and `quote/#handoff=<id>` (see PrintQuote's `src/lib/handoff.ts`); the Optimize result
+has "Price it in Print quote" too. The
 result downloads as STL, as STEP for a STEP file, and as a Markdown write-up of every recommendation,
 your decision, the settings and the numbers. Nothing is kept on the server: the page sends the file
 again when it applies the changes.
 
 - `GET /api/optimize`: `{"ai", "goals", "slicer"}`.
 - `POST /api/optimize/analyze`, multipart: `file`, `printer`, `goal` (balanced, strength, speed,
-  looks, support), `material`, `purpose`. Returns the measurements (`info`), the operations
+  looks, support, material), `material`, `purpose`, and how it was printed: `used_walls`,
+  `used_infill`, `used_pattern` (`study=1` or `0` forces the four-way slicing on or off). Returns the measurements (`info`), the operations
   (`ops`), `recommendations`, `summary`, `source` (ai or rules) and a `preview` STL.
 - `POST /api/optimize/apply`, multipart: `file`, `ops` (JSON list of `{"op", "params"}`; `orient`
-  also carries the pose's `rot`), `printer`, `material`, `slice` (1 or 0). Returns `stl`, `step`,
+  also carries the pose's `rot`), `printer`, `material`, `slice` (1 or 0), `used_walls`,
+  `used_infill`, `used_pattern`. Returns `stl`, `step`,
   `before`, `after`, `done`, `skipped`, `settings` and `slice`.
 
 STEP files are limited to 30 MB and mesh files to 60 MB. Sizes are millimetres; a part under

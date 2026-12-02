@@ -67,7 +67,8 @@ def centered_stl(data: bytes, bed: tuple[float, float]) -> bytes:
 
 
 def slice_stl(data: bytes, *, printer: str = "", bed: tuple[float, float] | None = None, height: float | None = None,
-              material: str = "PLA", layer: float = 0.2, infill: float = 15, supports: bool = False, perimeters: int = 2) -> dict:
+              material: str = "PLA", layer: float = 0.2, infill: float = 15, supports: bool = False, perimeters: int = 2,
+              pattern: str | None = None, top: int | None = None, bottom: int | None = None, breakdown: bool = False) -> dict:
     """PrusaSlicer's numbers for one part, or ValueError / RuntimeError with the reason."""
     if len(data) > MAX_BYTES:
         raise ValueError(f"the part is over {MAX_BYTES // (1024 * 1024)} MB")
@@ -89,6 +90,11 @@ def slice_stl(data: bytes, *, printer: str = "", bed: tuple[float, float] | None
         raise ValueError("perimeters: 1 to 12")
     if height is not None and not 20 <= height <= 1000:
         raise ValueError("height: 20 to 1000 mm")
+    if pattern is not None and pattern not in plate.PATTERNS:
+        raise ValueError(f"pattern: one of {', '.join(plate.PATTERNS)}")
+    for name, v in (("top", top), ("bottom", bottom)):
+        if v is not None and not 0 <= v <= 30:
+            raise ValueError(f"{name}: 0 to 30 layers")
     if not plate.slicer():
         raise RuntimeError("PrusaSlicer is not installed on this server")
     stl = centered_stl(data, bed)
@@ -96,7 +102,11 @@ def slice_stl(data: bytes, *, printer: str = "", bed: tuple[float, float] | None
         path = Path(d) / "part.stl"
         path.write_bytes(stl)
         r = plate.slice_numbers(path, material, layer=layer, infill=infill, bed=bed, printer=printer or None,
-                                supports=supports, perimeters=perimeters, height=height)
+                                supports=supports, perimeters=perimeters, height=height, pattern=pattern, top=top,
+                                bottom=bottom, breakdown=breakdown)
     if not r:
         raise RuntimeError(f"PrusaSlicer did not slice it: {plate.LAST_ERROR[-300:] or 'no reason given'}")
-    return {"hours": r["hours"], "time": r["time"], "grams": r["grams"], "filament_m": r["filament_m"], "settings": r["settings"]}
+    out = {"hours": r["hours"], "time": r["time"], "grams": r["grams"], "filament_m": r["filament_m"], "settings": r["settings"]}
+    if "breakdown" in r:
+        out["breakdown"] = r["breakdown"]
+    return out
