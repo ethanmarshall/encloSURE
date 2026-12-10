@@ -628,13 +628,19 @@ def _trace(mat: np.ndarray, px: float):
     H = mat.shape[0]
     loops = []
     for p, o in zip(pts, offs):
-        for a, b in zip(o[:-1], o[1:]):
+        for j, (a, b) in enumerate(zip(o[:-1], o[1:])):
             q = p[a:b]
             if len(q) < 4:
                 continue
             xy = np.column_stack([(q[:, 0] - 1) * px, (H - (q[:, 1] - 1)) * px])
+            # Each polygon's first boundary is its outline, the rest are holes. Outlines run
+            # anticlockwise and holes clockwise, so the "positive" fill rule (the only one
+            # manifold3d 4 has) cuts the holes out.
+            area = 0.5 * float(np.dot(xy[:, 0], np.roll(xy[:, 1], -1)) - np.dot(xy[:, 1], np.roll(xy[:, 0], -1)))
+            if (area < 0) == (j == 0):
+                xy = xy[::-1]
             loops.append(xy)
-    cs = mf.CrossSection(loops, mf.FillRule.EvenOdd)
+    cs = mf.CrossSection(loops)
     return cs.simplify(px * 0.35)
 
 
