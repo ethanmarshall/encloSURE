@@ -20,7 +20,7 @@ from pathlib import Path
 
 from build123d import Pos, Rot, export_stl
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 
@@ -868,7 +868,30 @@ def stencil_ready():
     from dataclasses import asdict
 
     from . import stencil
-    return {"fonts": {k: v[0] for k, v in stencil.FONTS.items()}, "defaults": asdict(stencil.Stencil())}
+    return {"fonts": [{"key": k, "label": v["label"], "category": v["category"], "license": v["license"], "weight": v.get("weight")}
+                      for k, v in stencil.FONTS.items()],
+            "categories": stencil.CATEGORIES, "defaults": asdict(stencil.Stencil())}
+
+
+@app.get("/api/stencil/font/{key}")
+def stencil_font(key: str):
+    """A bundled font file, for the font previews."""
+    from . import stencil
+    meta = stencil.FONTS.get(key)
+    if not meta:
+        raise HTTPException(status_code=404, detail="no such font")
+    return FileResponse(meta["path"](), media_type="font/ttf", headers={"Cache-Control": "public, max-age=604800"})
+
+
+@app.post("/api/stencil/font")
+async def stencil_font_check(file: UploadFile = File(...)):
+    """Check an uploaded font: its name, how many characters it has."""
+    from . import stencil
+    data = await file.read()
+    try:
+        return await run_in_threadpool(stencil.font_info, data)
+    except ValueError as e:
+        _bad(e)
 
 
 @app.post("/api/stencil/read")
@@ -883,7 +906,7 @@ async def stencil_read(file: UploadFile = File(...)):
 
 
 @app.post("/api/stencil")
-async def stencil_make(opts: str = Form("{}"), file: UploadFile | None = File(None)):
+async def stencil_make(opts: str = Form("{}"), file: UploadFile | None = File(None), font_file: UploadFile | None = File(None)):
     """A stencil from text, a picture or a PDF page: STL, SVG, a flat preview and what was done."""
     from . import stencil
     try:
@@ -895,9 +918,10 @@ async def stencil_make(opts: str = Form("{}"), file: UploadFile | None = File(No
     data, name = (await file.read(), file.filename or "") if file is not None else (None, "")
     if data is not None and len(data) > stencil.MAX_BYTES:
         raise HTTPException(status_code=400, detail=f"the file is over {stencil.MAX_BYTES // (1024 * 1024)} MB")
+    fdata = await font_file.read() if font_file is not None else None
     try:
         s = stencil.options(given)
-        return await run_in_threadpool(stencil.make, s, data, name)
+        return await run_in_threadpool(stencil.make, s, data, name, fdata)
     except ValueError as e:
         _bad(e)
 

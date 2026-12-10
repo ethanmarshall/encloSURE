@@ -546,9 +546,17 @@ a box takes a second or two to build.
 The Stencil tab turns text, a picture or a document into a flat plate with the shapes cut through
 it (`enclosure/stencil.py`).
 
-- **Sources.** Typed text in one of five fonts: two real stencil fonts with their gaps built in
-  (Stardos Stencil Bold and Allerta Stencil, SIL Open Font License, in `enclosure/fonts/` with their
-  licenses) and bold DejaVu sans, serif and mono, which get bridges. Pictures (PNG, JPG, WEBP, GIF,
+- **Fonts.** 76 fonts in six kinds (stencil, sans, serif, display, script and handwriting, mono),
+  picked from a grid that previews your own text in each, with search. 73 come from Google Fonts
+  (SIL Open Font License, Apache 2.0 or the Ubuntu Font Licence) and sit in `enclosure/fonts/` with
+  their licenses in `enclosure/fonts/licenses/` and a manifest, `fonts.json`;
+  `python tools/fetch_fonts.py` downloads the list again from one pinned commit of google/fonts.
+  The other three are matplotlib's bold DejaVu sans, serif and mono. Variable fonts are set to a
+  bold weight (thin strokes make poor stencils). Stencil fonts have their gaps built in; every other
+  font gets bridges. **Your own font**: upload a TTF, OTF, WOFF or WOFF2 (WOFF is unpacked with
+  fontTools). It's kept in that browser (IndexedDB) and sent with each request; the server keeps
+  nothing. Characters the font doesn't have are listed in a warning.
+- **Sources.** Typed text, pictures (PNG, JPG, WEBP, GIF,
   BMP, TIFF; transparency counts as white), a PDF page (rendered with pdfium), or the text of a
   Word .docx, .txt or a PDF's text layer, which fills the text box.
 - **How.** The source is cropped to what's there, scaled to fit the width (and height limit),
@@ -565,7 +573,10 @@ it (`enclosure/stencil.py`).
   (even-odd path in millimetres) for laser and vinyl cutters. Warnings cover cuts narrower than
   0.8 mm, fragile strips of plate, capital letters under 8 mm and a plate bigger than the printer.
   "Price it in Print quote" and "Send it on" work as for boxes and parts.
-- `GET /api/stencil`: fonts and defaults. `POST /api/stencil/read` (multipart `file`): its text,
+- `GET /api/stencil`: fonts (key, label, category, license), kinds and defaults.
+  `GET /api/stencil/font/{key}`: a bundled font file, for previews. `POST /api/stencil/font`
+  (multipart `file`): an uploaded font's name, style and character count, or why it can't be read.
+  `POST /api/stencil` takes an uploaded font as `font_file` with `"font": "upload"`. `POST /api/stencil/read` (multipart `file`): its text,
   whether it works as a picture, its pages. `POST /api/stencil` (multipart `opts` as JSON, optional
   `file`): `stl`, `svg`, `preview` (PNG), `size_mm`, `grams`, `islands`, `bridges`,
   `dropped_islands`, `dropped_specks`, `letter_mm`, `threshold`, `warnings`.

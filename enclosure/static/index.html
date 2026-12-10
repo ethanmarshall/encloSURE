@@ -138,6 +138,20 @@
   .impact.medium { background: var(--ok-bg); color: var(--ok); }
   .sendbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 8px 12px 0; }
   .sendbar button { padding: 5px 11px; font-size: 12.5px; }
+  .fontbar { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin: 8px 0 4px; }
+  .fontbar input { width: 170px; padding: 6px 9px; }
+  .fchips { display: flex; gap: 5px; flex-wrap: wrap; margin: 4px 0 6px; }
+  .fchips button { padding: 3px 10px; font-size: 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--muted); }
+  .fchips button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  .fontgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; max-height: 290px; overflow-y: auto; padding: 2px; border: 1px solid var(--line); border-radius: 10px; background: var(--soft); }
+  .fontgrid .fopt { position: relative; text-align: left; padding: 7px 9px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); min-width: 0; }
+  .fontgrid .fopt[aria-selected="true"] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--ring); }
+  .fontgrid .fopt .smp { display: block; font-size: 21px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .fontgrid .fopt .nm { display: block; font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+  .fontgrid .fopt .rm { position: absolute; top: 3px; right: 4px; border: none; background: none; color: var(--muted); font-size: 14px; padding: 0 4px; cursor: pointer; }
+  .fontgrid .empty { grid-column: 1 / -1; padding: 12px; font-size: 12.5px; color: var(--muted); }
+  label.filebtn { display: inline-flex; align-items: center; cursor: pointer; padding: 6px 12px; border-radius: 9px; border: 1px solid var(--line); background: var(--panel); font-size: 13px; }
+  label.filebtn:hover { background: var(--soft); }
   #st_preview { width: 100%; max-width: 720px; border: 1px solid var(--line); border-radius: 10px; background: #e2e8f0; display: block; margin: 6px 0; }
   .fbar { display: flex; height: 14px; border-radius: 4px; overflow: hidden; background: var(--pill); min-width: 4px; }
   .fbar span { display: block; height: 100%; }
@@ -1012,10 +1026,17 @@
     <div class="seg" role="radiogroup" aria-label="Source"><input type="radio" name="st_mode" id="st_m_text" value="text" checked><label for="st_m_text">Text</label><input type="radio" name="st_mode" id="st_m_pic" value="picture"><label for="st_m_pic">Picture or document</label></div>
     <div id="st_textbox">
       <label class="f">Text (Enter starts a new line)<textarea id="st_text" rows="3" maxlength="2000">STENCIL</textarea></label>
-      <div class="grid g2">
-        <label class="f">Font<select id="st_font"><option value="stencil">Stencil (gaps built in)</option><option value="stencil-sans">Stencil sans (gaps built in)</option><option value="sans" selected>Bold sans (bridges added)</option><option value="serif">Bold serif (bridges added)</option><option value="mono">Bold mono (bridges added)</option></select></label>
-        <label class="f">Lines<select id="st_align"><option value="center">Centred</option><option value="left">Left</option><option value="right">Right</option></select></label>
+      <div class="fontpick">
+        <div class="fontbar"><span class="hint" style="margin:0">Font: <b id="st_fontname">DejaVu Sans Bold</b></span>
+          <input type="search" id="st_fsearch" placeholder="Search fonts" aria-label="Search fonts"></div>
+        <div class="fchips" id="st_fcats" role="group" aria-label="Font kinds"></div>
+        <div class="fontgrid" id="st_fonts" role="listbox" aria-label="Fonts"></div>
+        <div class="links" style="align-items:center;margin-top:6px">
+          <label class="plain filebtn" for="st_fontfile">Upload a font (TTF, OTF, WOFF)</label><input type="file" id="st_fontfile" accept=".ttf,.otf,.woff,.woff2" hidden>
+          <span class="hint" id="st_fontsay" style="margin:0"></span></div>
+        <p class="hint">Stencil fonts have their gaps built in. Every other font gets bridges added where a piece would fall out. Uploaded fonts stay in this browser for next time.</p>
       </div>
+      <label class="f">Lines<select id="st_align"><option value="center">Centred</option><option value="left">Left</option><option value="right">Right</option></select></label>
     </div>
     <div id="st_picbox" hidden>
       <label class="f">Picture (PNG, JPG, ...), PDF, Word .docx or .txt<input type="file" id="st_file" accept="image/*,.pdf,.docx,.txt,.md"></label>
@@ -3684,12 +3705,12 @@ function sendRefresh() {
 $("#op_quote").onclick = () => opt.result && busy($("#op_quote"), "Opening...", () => toQuote([new File([b64blob(opt.result.stl, "model/stl")], optName("stl"))]));
 
 // ---------- Stencil: text, a picture or a document cut through a plate ----------
-const st = { file: null, result: null, seq: 0, timer: 0, made: false };
+const st = { file: null, result: null, seq: 0, timer: 0, made: false, font: "sans", fonts: [], cats: {}, cat: "all", mine: [] };
 const stMode = () => $("[name=st_mode]:checked").value;
 function stOpts() {
   const num = id => $(id).value === "" ? undefined : +$(id).value;
   return {
-    mode: stMode(), text: $("#st_text").value, font: $("#st_font").value, align: $("#st_align").value,
+    mode: stMode(), text: $("#st_text").value, font: stMine() ? "upload" : st.font, align: $("#st_align").value,
     width: num("#st_width"), height: num("#st_height") ?? 0, thickness: num("#st_thick"), border: num("#st_border"),
     corner: num("#st_corner"), thicken: num("#st_thicken"), bridge: num("#st_bridge"), bridges: $("#st_bridges").value,
     direction: $("#st_dir").value, min_island: num("#st_island"), threshold: num("#st_threshold") ?? -1,
@@ -3697,6 +3718,101 @@ function stOpts() {
     hang: $("#st_hang").checked, page: num("#st_page") ?? 1, printer: $("#st_printer").value, material: $("#st_mat").value,
   };
 }
+
+// The font picker: every bundled font previewed in itself, plus fonts uploaded to this browser.
+const stMine = () => st.font.startsWith("mine:") ? st.mine.find(m => "mine:" + m.id === st.font) : null;
+function fontDB() {
+  return new Promise((ok, bad) => {
+    const r = indexedDB.open("enclosure-fonts", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("fonts", { keyPath: "id" });
+    r.onsuccess = () => ok(r.result); r.onerror = () => bad(r.error);
+  });
+}
+async function fontsMine() {
+  try {
+    const db = await fontDB();
+    const all = await new Promise((ok, bad) => { const q = db.transaction("fonts").objectStore("fonts").getAll(); q.onsuccess = () => ok(q.result); q.onerror = () => bad(q.error); });
+    db.close();
+    return all;
+  } catch { return []; }
+}
+async function fontsPut(rec, del) {
+  const db = await fontDB();
+  await new Promise((ok, bad) => { const tx = db.transaction("fonts", "readwrite"); del ? tx.objectStore("fonts").delete(rec) : tx.objectStore("fonts").put(rec); tx.oncomplete = ok; tx.onerror = () => bad(tx.error); });
+  db.close();
+}
+function fontFace(m) {
+  if (m.face) return;
+  try { m.face = new FontFace("stmine-" + m.id, m.data); document.fonts.add(m.face); m.face.load().catch(() => {}); } catch {}
+}
+async function stFontsLoad() {
+  if (st.fonts.length) return;
+  const res = await fetch("api/stencil");
+  if (!res.ok) return;
+  const d = await res.json();
+  st.fonts = d.fonts; st.cats = d.categories;
+  // @font-face for each bundled font: the browser only downloads the ones it shows.
+  $("#st_fontfaces")?.remove();
+  document.head.append(h("style", { id: "st_fontfaces" }, d.fonts.map(f => `@font-face{font-family:"st-${f.key}";src:url("api/stencil/font/${f.key}") format("truetype");font-display:swap}`).join("\n")));
+  st.mine = await fontsMine();
+  st.mine.forEach(fontFace);
+  stFontCats(); stFontGrid();
+}
+function stFontCats() {
+  const cats = [["all", "All"], ...Object.entries(st.cats), ["mine", "Yours"]];
+  $("#st_fcats").replaceChildren(...cats.map(([k, label]) => {
+    const b = h("button", { type: "button", "aria-pressed": String(st.cat === k) }, label.replace(" (gaps built in)", ""));
+    b.onclick = () => { st.cat = k; stFontCats(); stFontGrid(); };
+    return b;
+  }));
+}
+function stSample() {
+  const t = ($("#st_text").value.split("\n").find(l => l.trim()) || "").trim().slice(0, 18);
+  return t || "Abc 123";
+}
+function stFontGrid() {
+  const q = $("#st_fsearch").value.trim().toLowerCase(), sample = stSample();
+  const items = [];
+  const pick = (key, label) => { st.font = key; $("#st_fontname").textContent = label; stFontGrid(); stMake(); };
+  if (st.cat === "all" || st.cat === "mine") for (const m of st.mine) {
+    if (q && !m.name.toLowerCase().includes(q)) continue;
+    const key = "mine:" + m.id, rm = h("button", { class: "rm", type: "button", title: `Remove ${m.name} from this browser`, "aria-label": `Remove ${m.name}` }, "×");
+    rm.onclick = async ev => { ev.stopPropagation(); await fontsPut(m.id, true); st.mine = st.mine.filter(x => x !== m); if (st.font === key) { st.font = "sans"; $("#st_fontname").textContent = "DejaVu Sans Bold"; stMake(); } stFontGrid(); };
+    const b = h("div", { class: "fopt", role: "option", tabindex: "0", "aria-selected": String(st.font === key) },
+      h("span", { class: "smp", style: `font-family:"stmine-${m.id}",sans-serif` }, sample), h("span", { class: "nm" }, `${m.name} · yours`), rm);
+    b.onclick = () => pick(key, m.name); b.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(key, m.name); } };
+    items.push(b);
+  }
+  if (st.cat !== "mine") for (const f of st.fonts) {
+    if (st.cat !== "all" && f.category !== st.cat) continue;
+    if (q && !f.label.toLowerCase().includes(q)) continue;
+    const style = `font-family:"st-${f.key}",sans-serif` + (f.weight ? `;font-variation-settings:"wght" ${f.weight}` : "");
+    const b = h("div", { class: "fopt", role: "option", tabindex: "0", "aria-selected": String(st.font === f.key), title: `${f.label} (${f.license})` },
+      h("span", { class: "smp", style }, sample), h("span", { class: "nm" }, f.label + (f.category === "stencil" ? " · stencil" : "")));
+    b.onclick = () => pick(f.key, f.label); b.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(f.key, f.label); } };
+    items.push(b);
+  }
+  if (!items.length) items.push(h("div", { class: "empty" }, st.cat === "mine" ? "No fonts of yours yet. Upload one below." : "No font matches that."));
+  $("#st_fonts").replaceChildren(...items);
+}
+$("#st_fsearch").addEventListener("input", stFontGrid);
+$("#st_text").addEventListener("input", () => { clearTimeout(st.gridTimer); st.gridTimer = setTimeout(stFontGrid, 300); });
+$("#st_fontfile").onchange = async () => {
+  const f = $("#st_fontfile").files[0]; $("#st_fontfile").value = "";
+  if (!f) return;
+  const say = $("#st_fontsay"); say.textContent = "Checking it...";
+  const fd = new FormData(); fd.append("file", f);
+  const res = await fetch("api/stencil/font", { method: "POST", body: fd });
+  if (!res.ok) { say.textContent = await errorOf(res); return; }
+  const info = await res.json();
+  const rec = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: [info.name, info.style && info.style !== "Regular" ? info.style : ""].filter(Boolean).join(" "), file: f.name, data: await f.arrayBuffer(), added: Date.now() };
+  try { await fontsPut(rec); } catch { say.textContent = "Couldn't keep it in this browser, but it's used for now."; }
+  st.mine.push(rec); fontFace(rec);
+  st.font = "mine:" + rec.id; $("#st_fontname").textContent = rec.name;
+  st.cat = "mine"; stFontCats(); stFontGrid();
+  say.textContent = `Added ${rec.name}` + (info.has_letters ? "." : ": it's missing some letters or numbers, so check the preview.");
+  stMake();
+};
 function stName(ext) {
   const base = stMode() === "text" ? ($("#st_text").value.trim().split("\n")[0] || "stencil").slice(0, 30) : (st.file?.name || "stencil").replace(/\.[^.]+$/, "");
   return base.replace(/[^\w-]+/g, "-").replace(/^-+|-+$/g, "").toLowerCase() + "-stencil." + ext;
@@ -3711,6 +3827,7 @@ async function stMake() {
   const fd = new FormData();
   fd.append("opts", JSON.stringify(stOpts()));
   if (stMode() === "picture") fd.append("file", st.file);
+  else if (stMine()) fd.append("font_file", new File([stMine().data], stMine().file));
   say.textContent = "Making it...";
   $("#st_go").disabled = true;
   try {
@@ -3743,7 +3860,7 @@ function stShow() {
   report.replaceChildren(...lines);
 }
 for (const el of $$("[name=st_mode]")) el.onchange = () => { stModeShow(); stSoon(); };
-for (const id of ["#st_text", "#st_font", "#st_align", "#st_width", "#st_height", "#st_thick", "#st_border", "#st_corner", "#st_thicken", "#st_bridge",
+for (const id of ["#st_text", "#st_align", "#st_width", "#st_height", "#st_thick", "#st_border", "#st_corner", "#st_thicken", "#st_bridge",
   "#st_bridges", "#st_dir", "#st_island", "#st_threshold", "#st_invert", "#st_smooth", "#st_speck", "#st_mirror", "#st_hang", "#st_page", "#st_printer", "#st_mat"]) {
   $(id).addEventListener(/^(SELECT)$/.test($(id).tagName) || $(id).type === "checkbox" ? "change" : "input", stSoon);
 }
@@ -3800,7 +3917,7 @@ function selectTab(name) {
   else if (name === "parts") { empty(views.parts ? "" : "Pick a part."); showView(views.parts); partReport(); }
   else if (name === "print") { showPlate(); empty(views.print ? "" : "Press Lay it out and slice to see the bed."); showView(views.print); report.replaceChildren(...printNodes); }
   else if (name === "optimize") { optShow(); }
-  else if (name === "stencil") { stShow(); if (!st.made && stMode() === "text") stMake(); }
+  else if (name === "stencil") { stShow(); stFontsLoad(); if (!st.made && stMode() === "text") stMake(); }
   else if (name === "custom") { empty(views.custom ? "" : "Describe a part on the Make page to see it here."); showView(views.custom); customReport(); }
   else { showView(null); empty("Your bought box's holes come back as STEP and a drilling template PDF."); report.replaceChildren(); }
 }

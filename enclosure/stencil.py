@@ -40,13 +40,33 @@ def _mpl_font(name: str) -> Path:
     return Path(matplotlib.__file__).parent / "mpl-data" / "fonts" / "ttf" / name
 
 
-FONTS = {
-    "stencil": ("Stencil (gaps built in)", lambda: FONT_DIR / "StardosStencil-Bold.ttf"),
-    "stencil-sans": ("Stencil sans (gaps built in)", lambda: FONT_DIR / "AllertaStencil-Regular.ttf"),
-    "sans": ("Bold sans (bridges added)", lambda: _mpl_font("DejaVuSans-Bold.ttf")),
-    "serif": ("Bold serif (bridges added)", lambda: _mpl_font("DejaVuSerif-Bold.ttf")),
-    "mono": ("Bold mono (bridges added)", lambda: _mpl_font("DejaVuSansMono-Bold.ttf")),
-}
+CATEGORIES = {"stencil": "Stencil (gaps built in)", "sans": "Sans", "serif": "Serif", "display": "Display",
+              "script": "Script and handwriting", "mono": "Mono"}
+
+
+def _font_list() -> dict:
+    """Every bundled font: key -> {label, category, path, weight, license}. The DejaVu fonts come
+    with matplotlib; the rest are in fonts/ (see tools/fetch_fonts.py and fonts/fonts.json)."""
+    import json
+    out = {
+        "sans": {"label": "DejaVu Sans Bold", "category": "sans", "path": lambda: _mpl_font("DejaVuSans-Bold.ttf"), "license": "DejaVu (free)"},
+        "serif": {"label": "DejaVu Serif Bold", "category": "serif", "path": lambda: _mpl_font("DejaVuSerif-Bold.ttf"), "license": "DejaVu (free)"},
+        "mono": {"label": "DejaVu Sans Mono Bold", "category": "mono", "path": lambda: _mpl_font("DejaVuSansMono-Bold.ttf"), "license": "DejaVu (free)"},
+    }
+    try:
+        listed = json.loads((FONT_DIR / "fonts.json").read_text())["fonts"]
+    except (OSError, ValueError, KeyError):
+        listed = []
+    for f in listed:
+        path = FONT_DIR / f["file"]
+        out[f["key"]] = {"label": f["label"], "category": f["category"], "path": (lambda p=path: p),
+                         "weight": f.get("weight"), "license": f["license"]}
+    order = list(CATEGORIES)
+    return dict(sorted(out.items(), key=lambda kv: (order.index(kv[1]["category"]), kv[1]["label"].lower())))
+
+
+FONTS = _font_list()
+MAX_FONT_BYTES = 15 * 1024 * 1024
 PICTURES = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".tif", ".tiff"}
 DOCUMENTS = {".pdf", ".docx", ".txt", ".md"}
 MAX_BYTES = 25 * 1024 * 1024
@@ -84,7 +104,7 @@ class Stencil:
 LIMITS = {"width": (10, 1000), "height": (0, 1000), "thickness": (0.4, 10), "border": (2, 60), "corner": (0, 40),
           "bridge": (0.6, 10), "min_island": (0, 500), "threshold": (-1, 255), "smooth": (0, 3), "min_speck": (0, 50),
           "thicken": (0, 3), "page": (1, 9999)}
-CHOICES = {"mode": ("text", "picture"), "font": tuple(FONTS), "align": ("left", "center", "right"),
+CHOICES = {"mode": ("text", "picture"), "font": tuple(FONTS) + ("upload",), "align": ("left", "center", "right"),
            "bridges": ("pair", "one"), "direction": ("vertical", "horizontal", "shortest")}
 
 
@@ -200,16 +220,82 @@ def _open_picture(data: bytes):
 
 # ---------------------------------------------------------------- the source as a grey picture
 
-def _grey_text(s: Stencil):
-    """The text drawn black on white, and the height of a capital H in the picture's pixels."""
-    from PIL import Image, ImageDraw, ImageFont
+def font_file(data: bytes, name: str = "") -> bytes:
+    """An uploaded font as plain TrueType/OpenType bytes (WOFF and WOFF2 are unpacked), checked."""
+    from fontTools.ttLib import TTFont, TTLibError
+    if not data:
+        raise ValueError("the font file is empty")
+    if len(data) > MAX_FONT_BYTES:
+        raise ValueError(f"the font file is over {MAX_FONT_BYTES // (1024 * 1024)} MB")
+    try:
+        f = TTFont(io.BytesIO(data), lazy=False)
+    except (TTLibError, Exception) as e:
+        raise ValueError(f"that isn't a font file this can read (TTF, OTF, WOFF or WOFF2): {str(e)[:80]}") from None
+    if f.flavor:
+        f.flavor = None
+        buf = io.BytesIO()
+        f.save(buf)
+        data = buf.getvalue()
+    if "cmap" not in f or not f.getBestCmap():
+        raise ValueError("that font has no characters in it")
+    return data
+
+
+def font_info(data: bytes) -> dict:
+    """An uploaded font's name, how many characters it has and whether it has weights to choose."""
+    from fontTools.ttLib import TTFont
+    data = font_file(data)
+    f = TTFont(io.BytesIO(data))
+    nm = f["name"]
+    family = nm.getBestFamilyName() or "Your font"
+    style = nm.getBestSubFamilyName() or ""
+    return {"name": family, "style": style, "characters": len(f.getBestCmap()), "variable": "fvar" in f,
+            "has_letters": all(ord(c) in f.getBestCmap() for c in "AZaz09")}
+
+
+def _load_font(s: Stencil, size: int, upload: bytes | None):
+    """The PIL font for the stencil, at a bold weight if it's a variable font, and its character map."""
+    from fontTools.ttLib import TTFont
+    from PIL import ImageFont
+    if s.font == "upload":
+        if not upload:
+            raise ValueError("upload a font first, or pick one of the fonts")
+        data = font_file(upload)
+        font = ImageFont.truetype(io.BytesIO(data), size)
+        cmap = TTFont(io.BytesIO(data)).getBestCmap()
+        weight = None
+    else:
+        meta = FONTS[s.font]
+        path = meta["path"]()
+        font = ImageFont.truetype(str(path), size)
+        cmap = TTFont(str(path)).getBestCmap()
+        weight = meta.get("weight")
+    if weight:
+        try:
+            axes = font.get_variation_axes()
+            vals = []
+            for ax in axes:
+                nm = ax.get("name", b"")
+                nm = nm.decode() if isinstance(nm, bytes) else str(nm)
+                vals.append(min(max(weight, ax["minimum"]), ax["maximum"]) if nm.lower() in ("weight", "wght") else ax["default"])
+            font.set_variation_by_axes(vals)
+        except (OSError, KeyError, AttributeError):
+            pass                                  # not variable after all, or no FreeType support: the default weight
+    return font, cmap
+
+
+def _grey_text(s: Stencil, upload: bytes | None = None):
+    """The text drawn black on white, the height of a capital H in the picture's pixels, and any
+    characters the font doesn't have."""
+    from PIL import Image, ImageDraw
     text = s.text.strip("\n")
     if not text.strip():
         raise ValueError("type some text")
     if text.count("\n") > 40:
         raise ValueError("that's over 40 lines; a stencil that long is better split into several")
     size = 300
-    font = ImageFont.truetype(str(FONTS[s.font][1]()), size)
+    font, cmap = _load_font(s, size, upload)
+    missing = sorted({c for c in text if not c.isspace() and ord(c) not in cmap})
     probe = ImageDraw.Draw(Image.new("L", (10, 10)))
     spacing = int(size * 0.25)
     box = probe.multiline_textbbox((0, 0), text, font=font, spacing=spacing, align=s.align)
@@ -220,8 +306,8 @@ def _grey_text(s: Stencil):
         raise ValueError("that's too much text for one stencil")
     im = Image.new("L", (w, h), 255)
     ImageDraw.Draw(im).multiline_text((pad - box[0], pad - box[1]), text, font=font, fill=0, spacing=spacing, align=s.align)
-    hb = font.getbbox("H")
-    return im, hb[3] - hb[1]
+    hb = font.getbbox("H") if ord("H") in cmap else font.getbbox(next((c for c in text if not c.isspace()), "H"))
+    return im, hb[3] - hb[1], missing
 
 
 def _grey_picture(data: bytes, name: str, s: Stencil):
@@ -270,15 +356,15 @@ def otsu(a: np.ndarray) -> int:
 
 # ---------------------------------------------------------------- making it
 
-def make(s: Stencil, data: bytes | None = None, name: str = "") -> dict:
+def make(s: Stencil, data: bytes | None = None, name: str = "", font_data: bytes | None = None) -> dict:
     """The stencil: STL, SVG, a flat preview and what was done (islands, bridges, warnings)."""
     from PIL import Image, ImageDraw, ImageFilter
     from scipy import ndimage
 
     from . import plate as platemod
-    cap_px = None
+    cap_px, missing = None, []
     if s.mode == "text":
-        grey, cap_px = _grey_text(s)
+        grey, cap_px, missing = _grey_text(s, font_data)
     else:
         if not data:
             raise ValueError("choose a picture or a PDF")
@@ -374,6 +460,9 @@ def make(s: Stencil, data: bytes | None = None, name: str = "") -> dict:
     bed = platemod.BEDS.get(s.printer)
     if bed and not ((size[0] <= bed[0] and size[1] <= bed[1]) or (size[1] <= bed[0] and size[0] <= bed[1])):
         warnings.append(f"At {size[0]:.0f} × {size[1]:.0f} mm it's bigger than the printer's {bed[0]:.0f} × {bed[1]:.0f} mm bed.")
+    if missing:
+        shown = " ".join(missing[:12]) + (" ..." if len(missing) > 12 else "")
+        warnings.append(f"This font has no {shown}, so those come out as empty boxes or nothing. Pick another font or retype them.")
     letter = None
     if cap_px:
         letter = round(cap_px / src_w * art_w, 1) if src_w else None

@@ -1,0 +1,607 @@
+{
+ "source": "github.com/google/fonts@1179807583d55291a13604e30b6affd988d08bb4",
+ "fonts": [
+  {
+   "key": "stencil",
+   "label": "Stardos Stencil",
+   "category": "stencil",
+   "file": "stencil.ttf",
+   "source": "ofl/stardosstencil/StardosStencil-Bold.ttf",
+   "license": "SIL Open Font License 1.1"
+  },
+  {
+   "key": "stencil-sans",
+   "label": "Allerta Stencil",
+   "category": "stencil",
+   "file": "stencil-sans.ttf",
+   "source": "ofl/allertastencil/AllertaStencil-Regular.ttf",
+   "license": "SIL Open Font License 1.1"
+  },
+  {
+   "key": "saira-stencil",
+   "label": "Saira Stencil One",
+   "category": "stencil",
+   "file": "saira-stencil.ttf",
+   "source": "ofl/sairastencilone/SairaStencilOne-Regular.ttf",
+   "license": "SIL Open Font License 1.1"
+  },
+  {
+   "key": "black-ops",
+   "label": "Black Ops One",
+   "category": "stencil",
+   "file": "black-ops.ttf",
+   "source": "ofl/blackopsone/BlackOpsOne-Regular.ttf",
+   "license": "SIL Open Font License 1.1"
+  },
+  {
+   "key": "wallpoet",
+   "label": "Wallpoet",
+   "category": "stencil",
+   "file": "wallpoet.ttf",
+   "source": "ofl/wallpoet/Wallpoet-Regular.ttf",
+   "license": "SIL Open Font License 1.1"
+  },
+  {
+   "key": "sirin-stencil",
+   "label": "Sirin Stencil",
+   "category": "stencil",
+   "file": "sirin-stencil.ttf",
+   "source": "ofl/sirinstencil/SirinStencil-Regular.ttf",
+   "license": "SIL Open Font License 1.1"
+  },
+  {
+   "key": "big-shoulders-stencil",
+   "label": "Big Shoulders Stencil",
+   "category": "stencil",
+   "file": "big-shoulders-stencil.ttf",
+   "source": "ofl/bigshouldersstencildisplay/BigShouldersStencilDisplay[wght].ttf",
+   "license": "SIL Open Font License 1.1",
+   "weight": 800
+  },
+  {
+   "key": "montserrat",
+   "label": "Montserrat",
+   "category": "sans",
+   "file": "montserrat.ttf",
+   "source": "ofl/montserrat/Montserrat[wght].ttf",
+   "license": "SIL Open Font License 1.1",
+   "weight": 800
+  },
+  {
+   "key": "oswald",
+   "label": "Oswald",
+   "category": "sans",
+   "file": "oswald.ttf",
+   "source": "ofl/oswald/Oswald[wght].ttf",
+   "license": "SIL Open Font License 1.1",
+   "weight": 700
+  },
+  {
+   "key": "bebas",
+   "label": "Bebas Neue",
+   "category": "sans",
+   "file": "bebas.ttf",
+   "source": "ofl/bebasneue/BebasNeue-Regular.ttf",
+   "license": "SIL Open Font License 1.1"
+  },
+  {
+   "key": "anton",
+   "label": "Anton",
+   "category": "sans",
+   "file": "anton.ttf",
+   "source": "ofl/anton/Anton-Regular.ttf",
+   "license": "SIL Open Font License 1.1"
+  },
+  {
+   "key": "archivo-black",
+   "label": "Archivo Black",
+   "category": "sans",
+   "file": "archivo-black.ttf",
+   "source": "ofl/archivoblack/ArchivoBlack-Regular.ttf",
+   "license": "SIL Open Font License 1.1"
+  },
+  {
+   "key": "barlow-condensed",
+   "label": "Barlow Condensed",
+   "category": "sans",
+   "file": "barlow-condensed.ttf",
+   "source": "ofl/barlowcondensed/BarlowCondensed-Bold.ttf",
+   "license": "SIL Open Font License 1.1"
+  },
+  {
+   "key": "lato",
+   "label": "Lato Black",
+   "category": "sans",
+   "file": "lato.ttf",
+   "source": "ofl/lato/Lato-Black.ttf",
+   "license": "SIL Open Font License 1.1"
+  },
+  {
+   "key": "poppins",
+   "label": "Poppins",
+   "category": "sans",
+   "file": "poppins.ttf",
+   "source": "ofl/poppins/Poppins-Bold.ttf",
+   "license": "SIL Open Font License 1.1"
+  },
+  {
+   "key": "rubik",
+   "label": "Rubik",
+   "category": "sans",
+   "file": "rubik.ttf",
+   "source": "ofl/rubik/Rubik[wght].ttf",
+   "license": "SIL Open Font License 1.1",
+   "weight": 700
+  },
+  {
+   "key": "work-sans",
+   "label": "Work Sans",
+   "category": "sans",
+   "file": "work-sans.ttf",
+   "source": "ofl/worksans/WorkSans[wght].ttf",
+   "license": "SIL Open Font License 1.1",
+   "weight": 700
+  },
+  {
+   "key": "fira-sans",
+   "label": "Fira Sans",
+   "category": "sans",
+   "file": "fira-sans.ttf",
+   "source": "ofl/firasans/FiraSans-Bold.ttf",
+   "license": "SIL Open Font License 1.1"
+  },
+  {
+   "key": "ubuntu",
+   "label": "Ubuntu",
+   "category": "sans",
+   "file": "ubuntu.ttf",
+   "source": "ufl/ubuntu/Ubuntu-Bold.ttf",
+   "license": "Ubuntu Font Licence 1.0"
+  },
+  {
+   "key": "source-sans",
+   "label": "Source Sans 3",
+   "category": "sans",
+   "file": "source-sans.ttf",
+   "source": "ofl/sourcesans3/SourceSans3[wght].ttf",
+   "license": "SIL Open Font License 1.1",
+   "weight": 800
+  },
+  {
+   "key": "fjalla",
+   "label": "Fjalla One",
+   "category": "sans",
+   "file": "fjalla.ttf",
+   "source": "ofl/fjallaone/FjallaOne-Regular.ttf",
+   "license": "SIL Open Font License 1.1"
+  },
+  {
+   "key": "russo",
+   "label": "Russo One",
+   "category": "sans",
+   "file": "russo.ttf",
+   "source": "ofl/russoone/RussoOne-Regular.ttf",
+   "license": "SIL Open Font License 1.1"
+  },
+  {
+   "key": "passion",
+   "label": "Passion One",
+   "category": "sans",
+   "file": "passion.ttf",
+   "source": "ofl/passionone/PassionOne-Bold.ttf",
+   "license": "SIL Open Font License 1.1"
+  },
+  {
+   "key": "teko",
+   "label": "Teko",
+   "category": "sans",
+   "file": "teko.ttf",
+   "source": "ofl/teko/Teko[wght].ttf",
+   "license": "SIL Open Font License 1.1",
+   "weight": 600
+  },
+  {
+   "key": "exo2",
+   "label": "Exo 2",
+   "category": "sans",
+   "file": "exo2.ttf",
+   "source": "ofl/exo2/Exo2[wght].ttf",
+   "license": "SIL Open Font License 1.1",
+   "weight": 800
+  },
+  {
+   "key": "nunito",
+   "label": "Nunito",
+   "category": "sans",
+   "file": "nunito.ttf",
+   "source": "ofl/nunito/Nunito[wght].ttf",
+   "license": "SIL Open Font License 1.1",
+   "weight": 900
+  },
+  {
+   "key": "playfair",
+   "label": "Playfair Display",
+   "category": "serif",
+   "file": "playfair.ttf",
+   "source": "ofl/playfairdisplay/PlayfairDisplay[wght].ttf",
+   "license": "SIL Open Font License 1.1",
+   "weight": 800
+  },
+  {
+   "key": "roboto-slab",
+   "label": "Roboto Slab",
+   "category": "serif",
+   "file": "roboto-slab.ttf",
+   "source": "apache/robotoslab/RobotoSlab[wght].ttf",
+   "license": "Apache License 2.0",
+   "weight": 800
+  },
+  {
+   "key": "alfa-slab",
+   "label": "Alfa Slab One",
+   "category": "serif",
+   "file": "alfa-slab.ttf",
+   "source": "ofl/alfaslabone/AlfaSlabOne-Regular.ttf",
+   "license": "SIL Open Font License 1.1"
+  },
+  {
+   "key": "abril",
+   "label": "Abril Fatface",
+   "category": "serif",
+   "file": "abril.ttf",
+   "source": "ofl/abrilfatface/AbrilFatface-Regular.ttf",
+   "license": "SIL Open Font License 1.1"
+  },
+  {
+   "key": "cinzel",
+   "label": "Cinzel",
+   "category": "serif",
+   "file": "cinzel.ttf",
+   "source": "ofl/cinzel/Cinzel[wght].ttf",
+   "license": "SIL Open Font License 1.1",
+   "weight": 800
+  },
+  {
+   "key": "bitter",
+   "label": "Bitter",
+   "category": "serif",
+   "file": "bitter.ttf",
+   "source": "ofl/bitter/Bitter[wght].ttf",
+   "license": "SIL Open Font License 1.1",
+   "weight": 800
+  },
+  {
+   "key": "zilla-slab",
+   "label": "Zilla Slab",
+   "category": "serif",
+   "file": "zilla-slab.ttf",
+   "source": "ofl/zillaslab/ZillaSlab-Bold.ttf",
+   "license": "SIL Open Font License 1.1"
+  },
+  {
+   "key": "arvo",
+   "label": "Arvo",
+   "category": "serif",
+   "file": "arvo.ttf",
+   "source": "ofl/arvo/Arvo-Bold.ttf",
+   "license": "SIL Open Font License 1.1"
+  },
+  {
+   "key": "patua",
+   "label": "Patua One",
+   "category": "serif",
+   "file": "patua.ttf",
+   "source": "ofl/patuaone/PatuaOne-Regular.ttf",
+   "license": "SIL Open Font License 1.1"
+  },
+  {
+   "key": "ultra",
+   "label": "Ultra",
+   "category": "serif",
+   "file": "ultra.ttf",
+   "source": "apache/ultra/Ultra-Regular.ttf",
+   "license": "Apache License 2.0"
+  },
+  {
+   "key": "rye",
+   "label": "Rye (western)",
+   "category": "serif",
+   "file": "rye.ttf",
+   "source": "ofl/rye/Rye-Regular.ttf",
+   "license": "SIL Open Font License 1.1"
+  },
+  {
+   "key": "fraktur",
+   "label": "UnifrakturMaguntia (blackletter)",
+   "category": "serif",
+   "file": "fraktur.ttf",
+   "source": "ofl/unifrakturmaguntia/UnifrakturMaguntia-Book.ttf",
+   "license": "SIL Open Font License 1.1"
+  },
+  {
+   "key": "bungee",
+   "label": "Bungee",
+   "category": "display",
+   "file": "bungee.ttf",
+   "source": "ofl/bungee/Bungee-Regular.ttf",
+   "license": "SIL Open Font License 1.1"
+  },
+  {
+   "key": "titan-one",
+   "label": "Titan One",
+   "category": "display",
+   "file": "titan-one.ttf",
+   "source": "ofl/titanone/TitanOne-Regular.ttf",
+   "license": "SIL Open Font License 1.1"
+  },
+  {
+   "key": "luckiest-guy",
+   "label": "Luckiest Guy",
+   "category": "display",
+   "file": "luckiest-guy.ttf",
+   "source": "apache/luckiestguy/LuckiestGuy-Regular.ttf",
+   "license": "Apache License 2.0"
+  },
+  {
+   "key": "bangers",
+   "label": "Bangers",
+   "category": "display",
+   "file": "bangers.ttf",
+   "source": "ofl/bangers/Bangers-Regular.ttf",
+   "license": "SIL Open Font License 1.1"
+  },
+  {
+   "key": "righteous",
+   "label": "Righteous",
+   "category": "display",
+   "file": "righteous.ttf",
+   "source": "ofl/righteous/Righteous-Regular.ttf",
+   "license": "SIL Open Font License 1.1"
+  },
+  {
+   "key": "audiowide",
+   "label": "Audiowide",
+   "category": "display",
+   "file": "audiowide.ttf",
+   "source": "ofl/audiowide/Audiowide-Regular.ttf",
+   "license": "SIL Open Font License 1.1"
+  },
+  {
+   "key": "orbitron",
+   "label": "Orbitron",
+   "category": "display",
+   "file": "orbitron.ttf",
+   "source": "ofl/orbitron/Orbitron[wght].ttf",
+   "license": "SIL Open Font License 1.1",
+   "weight": 900
+  },
+  {
+   "key": "bowlby",
+   "label": "Bowlby One SC",
+   "category": "display",
+   "file": "bowlby.ttf",
+   "source": "ofl/bowlbyonesc/BowlbyOneSC-Regular.ttf",
+   "license": "SIL Open Font License 1.1"
+  },
+  {
+   "key": "racing-sans",
+   "label": "Racing Sans One",
+   "category": "display",
+   "file": "racing-sans.ttf",
+   "source": "ofl/racingsansone/RacingSansOne-Regular.ttf",
+   "license": "SIL Open Font License 1.1"
+  },
+  {
+   "key": "staatliches",
+   "label": "Staatliches",
+   "category": "display",
+   "file": "staatliches.ttf",
+   "source": "ofl/staatliches/Staatliches-Regular.ttf",
+   "license": "SIL Open Font License 1.1"
+  },
+  {
+   "key": "sigmar",
+   "label": "Sigmar One",
+   "category": "display",
+   "file": "sigmar.ttf",
+   "source": "ofl/sigmarone/SigmarOne-Regular.ttf",
+   "license": "SIL Open Font License 1.1"
+  },
+  {
+   "key": "chewy",
+   "label": "Chewy",
+   "category": "display",
+   "file": "chewy.ttf",
+   "source": "apache/chewy/Chewy-Regular.ttf",
+   "license": "Apache License 2.0"
+  },
+  {
+   "key": "fugaz",
+   "label": "Fugaz One",
+   "category": "display",
+   "file": "fugaz.ttf",
+   "source": "ofl/fugazone/FugazOne-Regular.ttf",
+   "license": "SIL Open Font License 1.1"
+  },
+  {
+   "key": "creepster",
+   "label": "Creepster",
+   "category": "display",
+   "file": "creepster.ttf",
+   "source": "ofl/creepster/Creepster-Regular.ttf",
+   "license": "SIL Open Font License 1.1"
+  },
+  {
+   "key": "carter-one",
+   "label": "Carter One",
+   "category": "display",
+   "file": "carter-one.ttf",
+   "source": "ofl/carterone/CarterOne.ttf",
+   "license": "SIL Open Font License 1.1"
+  },
+  {
+   "key": "black-han-sans",
+   "label": "Black Han Sans",
+   "category": "display",
+   "file": "black-han-sans.ttf",
+   "source": "ofl/blackhansans/BlackHanSans-Regular.ttf",
+   "license": "SIL Open Font License 1.1"
+  },
+  {
+   "key": "press-start",
+   "label": "Press Start 2P (pixel)",
+   "category": "display",
+   "file": "press-start.ttf",
+   "source": "ofl/pressstart2p/PressStart2P-Regular.ttf",
+   "license": "SIL Open Font License 1.1"
+  },
+  {
+   "key": "silkscreen",
+   "label": "Silkscreen (pixel)",
+   "category": "display",
+   "file": "silkscreen.ttf",
+   "source": "ofl/silkscreen/Silkscreen-Bold.ttf",
+   "license": "SIL Open Font License 1.1"
+  },
+  {
+   "key": "vt323",
+   "label": "VT323 (terminal)",
+   "category": "display",
+   "file": "vt323.ttf",
+   "source": "ofl/vt323/VT323-Regular.ttf",
+   "license": "SIL Open Font License 1.1"
+  },
+  {
+   "key": "lobster",
+   "label": "Lobster",
+   "category": "script",
+   "file": "lobster.ttf",
+   "source": "ofl/lobster/Lobster-Regular.ttf",
+   "license": "SIL Open Font License 1.1"
+  },
+  {
+   "key": "pacifico",
+   "label": "Pacifico",
+   "category": "script",
+   "file": "pacifico.ttf",
+   "source": "ofl/pacifico/Pacifico-Regular.ttf",
+   "license": "SIL Open Font License 1.1"
+  },
+  {
+   "key": "permanent-marker",
+   "label": "Permanent Marker",
+   "category": "script",
+   "file": "permanent-marker.ttf",
+   "source": "apache/permanentmarker/PermanentMarker-Regular.ttf",
+   "license": "Apache License 2.0"
+  },
+  {
+   "key": "caveat",
+   "label": "Caveat",
+   "category": "script",
+   "file": "caveat.ttf",
+   "source": "ofl/caveat/Caveat[wght].ttf",
+   "license": "SIL Open Font License 1.1",
+   "weight": 700
+  },
+  {
+   "key": "dancing-script",
+   "label": "Dancing Script",
+   "category": "script",
+   "file": "dancing-script.ttf",
+   "source": "ofl/dancingscript/DancingScript[wght].ttf",
+   "license": "SIL Open Font License 1.1",
+   "weight": 700
+  },
+  {
+   "key": "kaushan",
+   "label": "Kaushan Script",
+   "category": "script",
+   "file": "kaushan.ttf",
+   "source": "ofl/kaushanscript/KaushanScript-Regular.ttf",
+   "license": "SIL Open Font License 1.1"
+  },
+  {
+   "key": "satisfy",
+   "label": "Satisfy",
+   "category": "script",
+   "file": "satisfy.ttf",
+   "source": "apache/satisfy/Satisfy-Regular.ttf",
+   "license": "Apache License 2.0"
+  },
+  {
+   "key": "rock-salt",
+   "label": "Rock Salt",
+   "category": "script",
+   "file": "rock-salt.ttf",
+   "source": "apache/rocksalt/RockSalt-Regular.ttf",
+   "license": "Apache License 2.0"
+  },
+  {
+   "key": "shadows-into-light",
+   "label": "Shadows Into Light",
+   "category": "script",
+   "file": "shadows-into-light.ttf",
+   "source": "ofl/shadowsintolight/ShadowsIntoLight.ttf",
+   "license": "SIL Open Font License 1.1"
+  },
+  {
+   "key": "amatic",
+   "label": "Amatic SC",
+   "category": "script",
+   "file": "amatic.ttf",
+   "source": "ofl/amaticsc/AmaticSC-Bold.ttf",
+   "license": "SIL Open Font License 1.1"
+  },
+  {
+   "key": "special-elite",
+   "label": "Special Elite (typewriter)",
+   "category": "script",
+   "file": "special-elite.ttf",
+   "source": "apache/specialelite/SpecialElite-Regular.ttf",
+   "license": "Apache License 2.0"
+  },
+  {
+   "key": "roboto-mono",
+   "label": "Roboto Mono",
+   "category": "mono",
+   "file": "roboto-mono.ttf",
+   "source": "ofl/robotomono/RobotoMono[wght].ttf",
+   "license": "SIL Open Font License 1.1",
+   "weight": 700
+  },
+  {
+   "key": "space-mono",
+   "label": "Space Mono",
+   "category": "mono",
+   "file": "space-mono.ttf",
+   "source": "ofl/spacemono/SpaceMono-Bold.ttf",
+   "license": "SIL Open Font License 1.1"
+  },
+  {
+   "key": "jetbrains-mono",
+   "label": "JetBrains Mono",
+   "category": "mono",
+   "file": "jetbrains-mono.ttf",
+   "source": "ofl/jetbrainsmono/JetBrainsMono[wght].ttf",
+   "license": "SIL Open Font License 1.1",
+   "weight": 800
+  },
+  {
+   "key": "courier-prime",
+   "label": "Courier Prime",
+   "category": "mono",
+   "file": "courier-prime.ttf",
+   "source": "ofl/courierprime/CourierPrime-Bold.ttf",
+   "license": "SIL Open Font License 1.1"
+  },
+  {
+   "key": "share-tech-mono",
+   "label": "Share Tech Mono",
+   "category": "mono",
+   "file": "share-tech-mono.ttf",
+   "source": "ofl/sharetechmono/ShareTechMono-Regular.ttf",
+   "license": "SIL Open Font License 1.1"
+  }
+ ]
+}

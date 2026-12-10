@@ -142,7 +142,7 @@ def test_documents(tmp_path):
 
 def test_web():
     j = client.get("/api/stencil").json()
-    assert "stencil" in j["fonts"] and j["defaults"]["bridge"] == 1.5
+    assert any(f["key"] == "stencil" for f in j["fonts"]) and j["defaults"]["bridge"] == 1.5
     r = client.post("/api/stencil", data={"opts": json.dumps({"text": "B8", "width": 60})})
     assert r.status_code == 200, r.text
     assert r.json()["bridges"] == 8                # two loose middles each in B and 8
@@ -154,3 +154,61 @@ def test_web():
     assert client.post("/api/stencil", data={"opts": "[1]"}).status_code == 400
     assert client.post("/api/stencil", data={"opts": json.dumps({"font": "nope"})}).status_code == 400
     assert client.post("/api/stencil/read", files={"file": ("x.exe", b"MZ", "application/octet-stream")}).status_code == 400
+
+
+# ---------------------------------------------------------------- fonts
+
+def test_every_bundled_font_is_listed_and_loads():
+    assert len(S.FONTS) >= 70
+    assert {f["category"] for f in S.FONTS.values()} == set(S.CATEGORIES)
+    for key, meta in S.FONTS.items():
+        assert meta["path"]().exists(), key
+        assert meta["license"], key
+    # Variable fonts are set to a bold weight: Montserrat's default is hairline thin.
+    thin = S.make(S.options({"text": "H", "font": "montserrat", "width": 40}))
+    assert thin["grams"] > 0.6 * S.make(S.options({"text": "H", "font": "archivo-black", "width": 40}))["grams"]
+
+
+def test_licenses_are_shipped():
+    from pathlib import Path
+    lic = Path(S.FONT_DIR) / "licenses"
+    assert len(list(lic.iterdir())) >= 70
+
+
+def test_uploaded_fonts():
+    from fontTools.ttLib import TTFont
+    ttf = (S.FONT_DIR / "lobster.ttf").read_bytes()
+    f = TTFont(io.BytesIO(ttf))
+    f.flavor = "woff2"
+    buf = io.BytesIO()
+    f.save(buf)
+    woff2 = buf.getvalue()
+    info = S.font_info(woff2)
+    assert info["name"] == "Lobster" and info["has_letters"] and info["characters"] > 100
+    a = S.make(S.options({"text": "Bob 8", "font": "upload", "width": 80}), font_data=ttf)
+    b = S.make(S.options({"text": "Bob 8", "font": "upload", "width": 80}), font_data=woff2)
+    assert a["size_mm"] == b["size_mm"] and a["bridges"] == b["bridges"] > 0
+    with pytest.raises(ValueError, match="upload a font"):
+        S.make(S.options({"text": "x", "font": "upload"}))
+    with pytest.raises(ValueError, match="isn't a font"):
+        S.font_info(b"not a font at all")
+
+
+def test_missing_characters_are_flagged():
+    r = S.make(S.options({"text": "AB →", "font": "bebas", "width": 60}))
+    assert any("has no →" in w for w in r["warnings"])
+
+
+def test_web_fonts():
+    j = client.get("/api/stencil").json()
+    keys = [f["key"] for f in j["fonts"]]
+    assert "stencil" in keys and "lobster" in keys and len(keys) >= 70
+    r = client.get("/api/stencil/font/lobster")
+    assert r.status_code == 200 and r.content[:4] in (b"\x00\x01\x00\x00", b"OTTO", b"true")
+    assert client.get("/api/stencil/font/../../web.py").status_code == 404
+    ttf = (S.FONT_DIR / "pacifico.ttf").read_bytes()
+    assert client.post("/api/stencil/font", files={"file": ("p.ttf", ttf, "font/ttf")}).json()["name"] == "Pacifico"
+    r = client.post("/api/stencil", data={"opts": json.dumps({"text": "Bob", "font": "upload", "width": 60})},
+                    files={"font_file": ("p.ttf", ttf, "font/ttf")})
+    assert r.status_code == 200, r.text
+    assert client.post("/api/stencil/font", files={"file": ("x.ttf", b"nope", "font/ttf")}).status_code == 400

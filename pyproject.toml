@@ -1,14 +1,14 @@
 [project]
 name = "enclosure-sure"
-version = "2.19.0"
+version = "2.20.0"
 description = "Make a PCB and its enclosure fit: read the enclosure, write KiCad board limits, check the finished board's fit."
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = ["build123d>=0.10", "bd_warehouse>=0.4,<0.5", "matplotlib", "ezdxf", "fonttools", "pyclipper"]
 
 [project.optional-dependencies]
-test = ["pytest", "httpx", "fastapi", "python-multipart", "matplotlib", "cryptography", "trimesh", "manifold3d", "scipy", "pillow", "fast-simplification", "networkx", "pypdfium2", "contourpy"]
-web = ["fastapi", "uvicorn", "python-multipart", "matplotlib", "cryptography", "trimesh", "manifold3d", "scipy", "pillow", "fast-simplification", "networkx", "pypdfium2", "contourpy"]
+test = ["pytest", "httpx", "fastapi", "python-multipart", "matplotlib", "cryptography", "trimesh", "manifold3d", "scipy", "pillow", "fast-simplification", "networkx", "pypdfium2", "contourpy", "fonttools", "brotli"]
+web = ["fastapi", "uvicorn", "python-multipart", "matplotlib", "cryptography", "trimesh", "manifold3d", "scipy", "pillow", "fast-simplification", "networkx", "pypdfium2", "contourpy", "fonttools", "brotli"]
 
 [project.scripts]
 enclosure = "enclosure.cli:main"
@@ -21,4 +21,4 @@ build-backend = "setuptools.build_meta"
 packages = ["enclosure"]
 
 [tool.setuptools.package-data]
-enclosure = ["static/*", "fonts/*"]
+enclosure = ["static/*", "fonts/*", "fonts/licenses/*"]
