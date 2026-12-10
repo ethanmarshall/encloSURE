@@ -23,12 +23,12 @@ def one_piece(r):
     return trimesh.load(io.BytesIO(r["files"]["stl"]), file_type="stl")
 
 
-@pytest.mark.parametrize("shape", list(O.SHAPES))
+@pytest.mark.parametrize("shape", [s for s in O.SHAPES if s != "ball3d"])
 def test_every_shape_is_one_solid_piece(shape):
     r = O.make(O.options({"shape": shape, "text": "Noel", "size": 70}), files=True)
     m = one_piece(r)
     assert m.is_watertight and len(m.split()) == 1
-    assert r["size_mm"][0] == pytest.approx(70, abs=6)
+    assert 64 <= max(r["size_mm"][:2]) <= 84                # the size is the longer side; the tab adds a little
     assert r["size_mm"][2] == pytest.approx(2.4 + 1.2)
     body = mesh(r["bodies"][0]["stl"])                 # filament 1, the body's colour
     assert body.bounds[0][2] == pytest.approx(0)
@@ -155,3 +155,61 @@ def test_decorations_switch_off():
     off = O.make(O.options({"shape": "stocking", "text": "", "rim": False, "decos": {"cuff": False, "heel": False}}))
     assert {p["key"] for p in on["parts"]} >= {"cuff", "heel"} and on["filaments"] == 2
     assert {p["key"] for p in off["parts"]} == {"ornament"} and off["filaments"] == 1
+
+
+@pytest.mark.parametrize("fins", ["ribs", "twist", "lattice", "wave", "smooth"])
+def test_3d_balls_stand_up_in_one_piece(fins):
+    r = O.make(O.options({"shape": "ball3d", "fins": fins, "fin_count": 8, "size": 60}), files=True)
+    m = one_piece(r)
+    assert m.is_watertight and len(m.split()) == 1
+    assert m.bounds[0][2] == pytest.approx(0, abs=1e-3)            # on its flat foot
+    foot = m.section(plane_origin=[0, 0, 0.05], plane_normal=[0, 0, 1])
+    assert foot is not None and foot.bounds[1][0] - foot.bounds[0][0] > 30   # a foot wide enough to stand on
+    assert 59 <= r["size_mm"][0] <= 60 + 2 * 4.5
+    keys = {p["key"] for p in r["parts"]}
+    assert {"ornament", "cap", "loop"} <= keys and (("fins" in keys) == (fins != "smooth"))
+    assert r["filaments"] == 2 and r["three_d"]                     # fins match the ball, the loop matches the cap
+    assert sum(mesh(b["stl"]).volume for b in r["bodies"]) == pytest.approx(m.volume, rel=0.02)
+
+
+def test_3d_ball_fins_in_another_colour_warn():
+    r = O.make(O.options({"shape": "ball3d", "colors": {"fins": "#f8f4e8"}, "fin_count": 6}))
+    assert r["filaments"] == 3 and any("every layer" in w for w in r["warnings"])
+
+
+def test_sticker_outline_and_lines_between_colours():
+    plain = O.make(O.options({"shape": "gift", "text": ""}))
+    st = O.make(O.options({"shape": "gift", "text": "", "border": 1.5, "outlines": True}), files=True)
+    keys = {p["key"] for p in st["parts"]}
+    assert {"border", "outlines"} <= keys and not {"border", "outlines"} & {p["key"] for p in plain["parts"]}
+    assert st["size_mm"][0] == pytest.approx(plain["size_mm"][0] + 3, abs=0.3)
+    border = next(p for p in st["parts"] if p["key"] == "border")
+    assert border["color"] == "#1a1a1a" and border["default"] == "#1a1a1a"
+    # outline and lines share the dark filament
+    dark = [b for b in st["bodies"] if b["color"] == "#1a1a1a"]
+    assert len(dark) == 1 and {"Outline", "Lines between colours"} <= set(dark[0]["parts"])
+    assert one_piece(st).is_watertight
+
+
+def test_new_shapes_put_words_where_they_read():
+    snow = O.make(O.options({"shape": "snowglobe", "text": "Emma"}))
+    assert next(p for p in snow["parts"] if p["key"] == "line 1")["color"] == "#f8f4e8"     # cream on the red base
+    hat = O.make(O.options({"shape": "santahat", "text": "Liam"}))
+    assert next(p for p in hat["parts"] if p["key"] == "line 1")["color"] == "#c0262d"      # red on the white trim
+    man = O.make(O.options({"shape": "snowman", "text": "Ava"}))
+    assert next(p for p in man["parts"] if p["key"] == "line 1")["color"] == "#c0262d"      # a white body gets red words
+    cane = O.make(O.options({"shape": "candycane", "text": "Hi"}))
+    assert any("no room for words" in w for w in cane["warnings"])
+    assert all(p["default"] for p in man["parts"])
+
+
+@pytest.mark.parametrize("style", ["classic", "lacy", "petal"])
+def test_snowflake_styles(style):
+    r = O.make(O.options({"shape": "snowflake", "flake": style, "text": "", "seed": 5}), files=True)
+    assert len(one_piece(r).split()) == 1
+
+
+def test_patterns_and_dashes():
+    r = O.make(O.options({"shape": "ball", "text": "", "decos": {"zigzag": True, "dotrows": True}, "sprinkles": "dashes", "sprinkle_count": 10}))
+    keys = {p["key"] for p in r["parts"]}
+    assert {"zigzag", "dotrows"} <= keys and any(k.startswith("sprinkle") for k in keys)

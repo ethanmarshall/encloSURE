@@ -543,10 +543,13 @@ a box takes a second or two to build.
 
 ### Christmas ornaments
 
-The Ornament tab designs a flat ornament to print in as many colours as the printer holds
-(`enclosure/ornament.py`): a ball, star, tree, bell, heart, stocking, circle or a generated
-snowflake, with a name or a year in any of the stencil fonts (per-line sizes, line up, spacing),
-raised or cut through (with bridges), decorations, sprinkles, a raised rim and a hanging tab or hole.
+The Ornament tab designs an ornament to print in as many colours as the printer holds
+(`enclosure/ornament.py`, `enclosure/ornament3d.py`). Flat shapes: a ball, star, tree, bell,
+heart, stocking, circle, a generated snowflake, a gingerbread person, a gift, a Santa hat, a light
+bulb, a snow globe, a candy cane, a mitten, a snowman and a gnome. They take a name or a year in
+any of the stencil fonts (per-line sizes, line up, spacing), raised or cut through (with bridges),
+decorations, sprinkles, a raised rim, a dark sticker outline and a hanging tab or hole. There's
+also a round **3D ball** with fins.
 
 - **Parts and colours.** Every part has its own colour: the body; *inlays* of another colour
   through the body's whole thickness (a ball's cap, a tree's trunk and the star on top, a bell's
@@ -557,10 +560,32 @@ raised or cut through (with bridges), decorations, sprinkles, a raised rim and a
   then sprinkles, then decorations, then the rim), so no two colours claim the same spot. Parts of
   one colour merge into one body per filament, filament 1 being the body's colour. Palettes recolour
   everything at once; it warns when the colours outnumber "Your printer holds".
-- **Shapes** are polygons in units about one wide, scaled to the width asked for, with their points
-  rounded a little; each has a box its text is fitted into (a stocking's is the cuff). **Snowflakes**
-  are drawn from a seed: six arms with mirrored side branches at 45 or 60 degrees, a tip, sometimes
-  a ring, and a hexagonal centre plate for text. "New snowflake" picks a new seed.
+- **Shapes** are polygons in units about one across, scaled so the longer side is the size asked
+  for, with their points rounded a little; each has a box its text is fitted into (a stocking's is
+  the cuff, a Santa hat's the trim, a snow globe's the base, a gnome's the hat; a candy cane has
+  none). Their decorations are part of the shape's definition: a gingerbread person's hat, trim,
+  pom-pom, eyes, cheeks, smile, icing squiggles and buttons; a gift's ribbon and bow; a bulb's screw
+  cap and its lines; a snow globe's base, snowy ground, tree, star and name plate; a candy cane's
+  stripes; a snowman's top hat, band, scarf, eyes and carrot nose; a gnome's hat, beard, nose,
+  pom-pom and boots; a ball's zig-zag and rows of dots; a tree's icing stripes.
+- **Sticker look**: "Outline round the edge" grows a dark border round the whole ornament (and its
+  hole), full height; "Lines between the colours" draws thin raised lines where two colours meet in
+  the body and round raised decorations.
+- **Snowflakes** are drawn from a seed: six arms with mirrored side branches at 45 or 60 degrees, a
+  tip, sometimes a ring, and a hexagonal centre plate for text. Styles: classic, lacy (open loops on
+  the branch ends, hollow tips, a ring of loops round the middle) and petals (each arm a hollow
+  petal round a spine). "New snowflake" picks a new seed.
+- **3D ball** (`ornament3d.py`): a sphere with fins laid along curves on it and swept as thin strips
+  (straight ribs, a twist, a lattice of crossing fins or S-shaped waves, over the whole ball or the
+  top half), joined with manifold3d; a fluted cap, a loop, and a flat foot cut at 78% of the radius
+  so it stands on the bed without supports. The cap is 40% of the radius wide so the top of the
+  ball isn't too flat to print. The picture is a point-splat depth buffer. Weight assumes 2 walls
+  and 10% infill (it matched PrusaSlicer's 64 g for an 80 mm ribbed ball).
+- **Colours in the page**: choose how many colours to use (up to "My printer holds"), pick a palette
+  (nine filaments each; it uses the first ones) and change any filament from common filament colours
+  or any colour. Each part picks one of those filaments. The ornament takes filament 1; every other
+  part's own colour goes to the closest free filament and, once they run out, shares the filament of
+  the most alike colour. Each part in `parts` carries its `default` colour for this.
 - **Text** uses the stencil's layout and fonts (each line drawn on its own too, for its colour),
   fitted into the shape's text box at "Text size" and moved up or down. It warns when text runs off
   the shape or into the rim, or comes out under 4 mm.

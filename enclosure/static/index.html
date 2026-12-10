@@ -149,7 +149,7 @@
   .lrow .ln small { color: var(--muted); font-weight: 400; }
   .lrow input, .lrow select { padding: 4px 6px; font-size: 12.5px; min-width: 0; }
   .lrow .more { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr auto; gap: 6px; }
-  .oshapes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .oshapes { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 6px; }
   .oshapes button { padding: 8px 4px; border-radius: 9px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); font-size: 12.5px; display: flex; flex-direction: column; align-items: center; gap: 3px; }
   .oshapes button svg { width: 30px; height: 30px; fill: var(--muted); }
   .oshapes button[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--ring); }
@@ -161,6 +161,21 @@
   .crow { display: flex; align-items: center; gap: 8px; margin: 3px 0; font-size: 13px; cursor: pointer; }
   .crow input[type=color] { width: 38px; height: 30px; flex: none; padding: 2px; border-radius: 8px; cursor: pointer; }
   .crow span { display: flex; flex-direction: column; line-height: 1.2; }
+  .fils { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
+  .fil { width: 40px; height: 40px; border-radius: 10px; border: 1px solid var(--line); padding: 0; position: relative; font: 600 11px/1 system-ui; }
+  .fil b { position: absolute; left: 3px; top: 3px; background: rgba(255,255,255,.85); color: #111; border-radius: 4px; padding: 1px 3px; }
+  .fil[aria-expanded="true"] { box-shadow: 0 0 0 2px var(--ring); border-color: var(--accent); }
+  .picker { border: 1px solid var(--line); border-radius: 10px; padding: 8px; margin: 0 0 10px; background: var(--panel); }
+  .picker .grid9 { display: grid; grid-template-columns: repeat(auto-fill, minmax(26px, 1fr)); gap: 5px; }
+  .picker .grid9 button { height: 26px; border-radius: 6px; border: 1px solid var(--line); padding: 0; }
+  .pals { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 8px; }
+  .pals button { display: flex; align-items: center; gap: 6px; padding: 4px 8px 4px 4px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); font-size: 12.5px; }
+  .pals button i { display: block; width: 46px; height: 16px; border-radius: 4px; }
+  .prow { display: grid; grid-template-columns: minmax(90px, 140px) 1fr; align-items: center; gap: 8px; padding: 3px 0; border-top: 1px solid var(--line); font-size: 13px; }
+  .prow small { display: block; color: var(--muted); font-size: 11px; }
+  .prow .pick { display: flex; flex-wrap: wrap; gap: 4px; }
+  .prow .pick button { flex: none; min-height: 0; min-width: 0; width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--line); padding: 0; font: 600 10px/1 system-ui; color: transparent; }
+  .prow .pick button[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--accent); }
   .crow small { color: var(--muted); font-size: 11px; }
   #or_preview { max-width: 340px; width: 100%; display: block; margin: 8px 0; filter: drop-shadow(0 4px 8px rgba(15,23,42,.18)); }
   .fontbar { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin: 8px 0 4px; }
@@ -1125,7 +1140,7 @@
 </form>
 
 <form id="ornform" autocomplete="off" novalidate hidden>
-  <p class="intro">Design a Christmas ornament to print: pick a shape, add a name or a year, and print it in one colour or two. The 3D view and the picture update as you go.</p>
+  <p class="intro">Design a Christmas ornament to print: pick a shape, add a name or a year, and print it in as many colours as you like, up to what your printer holds. The 3D view and the picture update as you go.</p>
   <fieldset class="first">
     <legend>Shape</legend>
     <div class="oshapes" id="or_shapes" role="group" aria-label="Shape"></div>
@@ -1135,19 +1150,37 @@
         <label class="f">Branches per arm<input id="or_branches" type="number" min="1" max="5" step="1" value="3"></label>
         <label class="f">Line width (mm)<input id="or_stroke" type="number" min="1" max="8" step="0.2" value="2.6"></label>
         <label class="f">Centre plate (% of size, 0 = none)<input id="or_center" type="number" min="0" max="70" step="5" value="45"></label>
+        <label class="f">Style<select id="or_flakestyle"><option value="classic">Classic</option><option value="lacy">Lacy (open loops)</option><option value="petal">Petals</option></select></label>
       </div>
+    </div>
+    <div id="or_3d" hidden>
+      <div class="fchips" id="or_3dpresets" role="group" aria-label="3D ball styles" style="margin-top:8px"></div>
+      <div class="grid g2">
+        <label class="f">Fins<select id="or_fins"><option value="ribs">Straight ribs</option><option value="twist">Twisted</option><option value="lattice">Lattice (crossing)</option><option value="wave">Waves</option><option value="smooth">None, smooth</option></select></label>
+        <label class="f">How many fins<input id="or_fincount" type="number" min="1" max="72" step="1" value="16"></label>
+        <label class="f">Fin height (mm)<input id="or_finh" type="number" min="0.4" max="15" step="0.2" value="4"></label>
+        <label class="f">Fin thickness (mm)<input id="or_finw" type="number" min="0.6" max="4" step="0.1" value="1.2"></label>
+        <div class="f"><span class="lbl">Twist <b id="or_twistv">90°</b></span><input id="or_twist" type="range" min="-360" max="360" step="5" value="90" aria-label="Twist"></div>
+        <label class="f">Fins cover<select id="or_cover"><option value="full">The whole ball</option><option value="top">The top half</option></select></label>
+      </div>
+      <p class="hint">It stands on a small flat foot and prints without supports. A lattice has this many fins each way.</p>
     </div>
   </fieldset>
   <fieldset>
     <legend>Decorations</legend>
     <div id="or_decos" class="links" style="gap:4px 14px"></div>
     <div class="grid g2">
-      <label class="f">Sprinkles<select id="or_sprinkles"><option value="none">None</option><option value="dots">Dots</option><option value="stars">Stars</option><option value="snowflakes">Little snowflakes</option></select></label>
+      <label class="f">Sprinkles<select id="or_sprinkles"><option value="none">None</option><option value="dots">Dots</option><option value="stars">Stars</option><option value="snowflakes">Little snowflakes</option><option value="dashes">Sprinkle dashes</option></select></label>
       <label class="f">How many<input id="or_scount" type="number" min="1" max="80" step="1" value="24"></label>
     </div>
-    <p class="hint">Sprinkles fill the space around the words in three colours. Every decoration gets its own colour below.</p>
+    <p class="hint flat">Sprinkles fill the space around the words in three colours. Every decoration gets its own colour below.</p>
+    <div class="grid g2">
+      <label class="f">Outline round the edge (mm, 0 = none)<input id="or_border" type="number" min="0" max="6" step="0.2" value="0"></label>
+      <label class="f">Line width between colours (mm)<input id="or_olw" type="number" min="0.4" max="3" step="0.1" value="0.8"></label>
+    </div>
+    <label class="check"><input type="checkbox" id="or_outlines"> Lines between the colours, like a sticker</label>
   </fieldset>
-  <fieldset>
+  <fieldset id="or_words">
     <legend>Words</legend>
     <div class="fchips" id="or_presets" role="group" aria-label="Ideas"></div>
     <label class="f">Text (Enter starts a new line)<textarea id="or_text" rows="3" maxlength="300"></textarea></label>
@@ -1164,22 +1197,28 @@
   <fieldset>
     <legend>Size and colours</legend>
     <div class="grid g2">
-      <label class="f">Width (mm)<input id="or_size" type="number" min="30" max="250" step="1" value="80"></label>
-      <label class="f">Base thickness (mm)<input id="or_base" type="number" min="0.8" max="8" step="0.2" value="2.4"></label>
-      <label class="f">Raised height (mm)<input id="or_raised" type="number" min="0" max="5" step="0.2" value="1.2"></label>
-      <label class="f">Hang it by<select id="or_hang"><option value="tab">A tab on top</option><option value="hole">A hole in the shape</option><option value="none">Nothing</option></select></label>
+      <label class="f"><span id="or_sizelbl">Size, the longer side (mm)</span><input id="or_size" type="number" min="30" max="250" step="1" value="80"></label>
+      <label class="f flat"><span>Base thickness (mm)</span><input id="or_base" type="number" min="0.8" max="8" step="0.2" value="2.4"></label>
+      <label class="f flat"><span>Raised height (mm)</span><input id="or_raised" type="number" min="0" max="5" step="0.2" value="1.2"></label>
+      <label class="f">Hang it by<select id="or_hang"><option value="tab">A tab (or loop) on top</option><option value="hole">A hole in the shape</option><option value="none">Nothing</option></select></label>
       <label class="f">Hole (mm)<input id="or_hole" type="number" min="2" max="10" step="0.5" value="4"></label>
-      <label class="f">Rim width (mm)<input id="or_rimw" type="number" min="0.8" max="6" step="0.2" value="2"></label>
+      <label class="f flat"><span>Rim width (mm)</span><input id="or_rimw" type="number" min="0.8" max="6" step="0.2" value="2"></label>
     </div>
-    <label class="check"><input type="checkbox" id="or_rim" checked> Raised rim around the edge</label>
+    <label class="check flat"><input type="checkbox" id="or_rim" checked> Raised rim around the edge</label>
   </fieldset>
   <fieldset>
     <legend>Colours</legend>
-    <div class="links" style="align-items:center;gap:6px;margin:0 0 6px"><span class="hint" style="margin:0">Palettes:</span><div class="swatches" id="or_swatches" aria-label="Colour palettes"></div></div>
+    <div class="grid g2">
+      <label class="f">Colours I'll use for this one<select id="or_use"></select></label>
+      <label class="f">My printer holds<select id="or_slots"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option><option selected>9</option><option>10</option><option>12</option><option>16</option></select></label>
+    </div>
+    <span class="lbl" style="font-size:13px">Palettes</span>
+    <div class="pals" id="or_swatches" aria-label="Colour palettes"></div>
+    <span class="lbl" style="font-size:13px">Your filaments <span class="hint" style="margin:0">(tap one to change its colour)</span></span>
+    <div class="fils" id="or_fils"></div>
+    <div class="picker" id="or_picker" hidden></div>
     <div id="or_colors"></div>
-    <div class="links" style="align-items:center;margin-top:6px"><span class="hint" style="margin:0" id="or_filcount"></span>
-      <label style="display:flex;align-items:center;gap:6px;font-size:13px;white-space:nowrap">Your printer holds<select id="or_slots" style="width:auto;padding:4px 8px"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option><option selected>9</option><option>10</option><option>12</option><option>16</option></select>colours</label></div>
-    <p class="hint">Parts with the same colour print from the same filament.</p>
+    <p class="hint" id="or_filcount" style="margin-top:8px"></p>
     <div class="grid g2">
       <label class="f">Printer<select id="or_printer"><option value="bambu-h3c" selected>Bambu H3C (330 x 320)</option><option value="bambu-x1">Bambu X1 / P1 (256 x 256)</option><option value="prusa-mk4">Prusa MK4 / MK3 (250 x 210)</option><option value="prusa-mini">Prusa Mini (180 x 180)</option><option value="ender-3">Ender 3 (220 x 220)</option><option value="prusa-xl">Prusa XL (360 x 360)</option><option value="voron-350">Voron 350</option></select></label>
       <label class="f">Plastic<select id="or_mat"><option>PLA</option><option>PETG</option><option>ABS</option><option>ASA</option></select></label>
@@ -1253,7 +1292,7 @@
   <p class="lead">Describe it, search for it, or open a group below.</p>
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin:0 0 12px;max-width:1060px">
     <a class="card" id="quotecard" href="quote/" style="text-decoration:none;margin:0"><b>Price a 3D print</b><span>PrintQuote: drop in STL, 3MF, OBJ or STEP files and get print time, cost and a PDF quote, sliced with PrusaSlicer.</span></a>
-    <button class="card" type="button" id="orcard" style="margin:0"><b>Design a Christmas ornament</b><span>A ball, star, tree, bell, heart, stocking or snowflake with a name or a year, raised or cut through, in one colour or two.</span></button>
+    <button class="card" type="button" id="orcard" style="margin:0"><b>Design a Christmas ornament</b><span>Gingerbread, gifts, Santa hats, snow globes, snowmen, gnomes, snowflakes, 3D fluted balls and more, with a name or a year, in up to as many colours as your printer holds.</span></button>
     <button class="card" type="button" id="stcard" style="margin:0"><b>Make a stencil</b><span>Type text, or upload a picture, PDF or Word file, and get a printable stencil. Loose middles of letters get bridges automatically.</span></button>
     <button class="card" type="button" id="optcard" style="margin:0"><b>Optimize a part for printing</b><span>An AI print engineer reviews your STL or STEP and recommends changes, each with the reason. Accept, decline or tweak each one.</span></button>
   </div>
@@ -4189,7 +4228,29 @@ const ORN_ICONS = {
   stocking: '<path d="M8 3h13v4h-1v10l7 3c2 1 2 5 0 7l-3 2H14c-4 0-7-3-7-7V7H8z"/>',
   snowflake: '<path d="M15 2h2v28h-2z M2.9 8.5l1-1.7 24.2 14-1 1.7z M3.9 25.2l-1-1.7 24.2-14 1 1.7z"/><path d="M12 4l4 3 4-3 M12 28l4-3 4 3" stroke="currentColor" fill="none" stroke-width="2"/>',
   circle: '<circle cx="16" cy="17" r="12"/>',
+  gingerbread: '<circle cx="16" cy="7" r="5"/><path d="M11 12h10l7 3-1 4-6-2v4l4 8-4 2-5-7-5 7-4-2 4-8v-4l-6 2-1-4z"/>',
+  gift: '<rect x="5" y="14" width="22" height="16" rx="1"/><rect x="4" y="9" width="24" height="5" rx="1"/><path d="M16 9c-3-6-9-5-8-1 1 2 5 1 8 1zm0 0c3-6 9-5 8-1-1 2-5 1-8 1z"/>',
+  santahat: '<path d="M4 24c1-9 6-17 14-18 5 0 8 4 10 10l-3 1c-1-3-3-5-5-5 0 4 2 8 3 12z"/><rect x="2" y="23" width="25" height="6" rx="3"/><circle cx="27" cy="17" r="3.5"/>',
+  bulb: '<path d="M16 30c-6 0-10-5-10-11 0-5 4-7 6-10h8c2 3 6 5 6 10 0 6-4 11-10 11z"/><rect x="11.5" y="2" width="9" height="7" rx="1.5"/>',
+  snowglobe: '<circle cx="16" cy="13" r="11"/><path d="M6 22h20l1 4h2v4H3v-4h2z"/>',
+  candycane: '<path d="M19 30V11a4.5 4.5 0 0 0-9 0v2" stroke="currentColor" stroke-width="5" fill="none" stroke-linecap="round"/>',
+  mitten: '<path d="M8 25V12a8 8 0 0 1 16 0v6l2.5-2.5c2 0 3 2 2 4L24 25z"/><rect x="7" y="25" width="18" height="6" rx="1"/>',
+  snowman: '<circle cx="16" cy="22" r="8"/><circle cx="16" cy="11" r="5.5"/><rect x="9.5" y="5" width="13" height="2"/><rect x="12" y="0.5" width="8" height="5"/>',
+  gnome: '<path d="M16 1l10 17H6z"/><path d="M6 19h20v7a3 3 0 0 1-3 3H9a3 3 0 0 1-3-3z"/>',
+  ball3d: '<circle cx="16" cy="18" r="11"/><path d="M16 7c-5 3-5 19 0 22M16 7c5 3 5 19 0 22M9 10c-3 4-3 12 0 16M23 10c3 4 3 12 0 16" stroke="var(--panel)" stroke-width="1.6" fill="none"/><rect x="12.5" y="4" width="7" height="4" rx="1"/>',
 };
+const ORN_SHAPES = { ball: "Ball", star: "Star", tree: "Tree", bell: "Bell", heart: "Heart", stocking: "Stocking", snowflake: "Snowflake",
+  circle: "Circle", gingerbread: "Gingerbread", gift: "Gift", santahat: "Santa hat", bulb: "Light bulb", snowglobe: "Snow globe",
+  candycane: "Candy cane", mitten: "Mitten", snowman: "Snowman", gnome: "Gnome", ball3d: "3D ball" };
+const ORN_3D = [
+  ["Ribbed", { fins: "ribs", fin_count: 16, fin_height: 4, fin_width: 1.2, twist: 0, fin_cover: "full" }],
+  ["Twisted", { fins: "twist", fin_count: 10, fin_height: 7, fin_width: 1.2, twist: 120, fin_cover: "full" }],
+  ["Lattice", { fins: "lattice", fin_count: 8, fin_height: 3, fin_width: 1.2, twist: 90, fin_cover: "full" }],
+  ["Waves", { fins: "wave", fin_count: 14, fin_height: 4, fin_width: 1.2, twist: 50, fin_cover: "full" }],
+  ["Fine grooves", { fins: "ribs", fin_count: 48, fin_height: 1.2, fin_width: 1.0, twist: 0, fin_cover: "full" }],
+  ["Fluted top", { fins: "ribs", fin_count: 40, fin_height: 1.4, fin_width: 1.2, twist: 0, fin_cover: "top" }],
+  ["Smooth", { fins: "smooth", fin_count: 16, fin_height: 4, fin_width: 1.2, twist: 0, fin_cover: "full" }],
+];
 const year = new Date().getFullYear();
 const ORN_PRESETS = [
   ["Merry Christmas", { text: `Merry\nChristmas\n${year}`, font: "lobster", lines: [] }],
@@ -4200,28 +4261,56 @@ const ORN_PRESETS = [
   ["Joy", { text: "JOY", font: "bungee", shape: "star", lines: [] }],
   ["A name on a stocking", { text: "Your Name", font: "lobster", shape: "stocking", lines: [] }],
   ["Just the year", { text: `${year}`, font: "black-ops", shape: "snowflake", lines: [] }],
+  ["Gingerbread", { text: `Your Name\n${year}`, font: "pacifico", shape: "gingerbread", lines: [{}, { size: 80 }] }],
+  ["Snow globe", { text: "Your Name", font: "lobster", shape: "snowglobe", lines: [] }],
+  ["Santa hat", { text: "Your Name", font: "lobster", shape: "santahat", lines: [] }],
+  ["Light bulb", { text: "Your Name", font: "pacifico", shape: "bulb", lines: [] }],
+  ["Gnome", { text: "Noel", font: "lobster", shape: "gnome", lines: [] }],
 ];
-// Palettes: the first colour goes to the ornament, the second to the words and rim, the rest round the other parts.
+// Palettes of nine filaments; the first goes to the ornament itself, the others to the parts that suit them best.
 const ORN_PALETTES = [
-  ["Classic", ["#c0262d", "#f8f4e8", "#d4af37", "#1f6f43", "#1d4ed8"]],
-  ["Forest", ["#1f6f43", "#f8f4e8", "#f5c542", "#c0262d", "#6b3e1f"]],
-  ["Frost", ["#dbeafe", "#1d4ed8", "#f8fafc", "#94a3b8", "#60a5fa"]],
-  ["Candy cane", ["#f8f4e8", "#c0262d", "#1f6f43", "#c0262d", "#f8f4e8"]],
-  ["Gold", ["#d4af37", "#7a1f1f", "#f8f4e8", "#1f6f43", "#7a1f1f"]],
-  ["Midnight", ["#111827", "#d4af37", "#f8f4e8", "#c0262d", "#60a5fa"]],
+  ["Classic", ["#c0262d", "#f8f4e8", "#d4af37", "#1f6f43", "#1a1a1a", "#6b3e1f", "#e8b894", "#1d4ed8", "#e8677a"]],
+  ["Gingerbread", ["#b8692e", "#f8f4e8", "#c0262d", "#1f6f43", "#1a1a1a", "#e8677a", "#d4af37", "#6b3e1f", "#f5c542"]],
+  ["Nordic", ["#f8f4e8", "#7a1f1f", "#2f5d50", "#b0a28a", "#1a1a1a", "#c0262d", "#d8c3a0", "#6b6e70", "#e8b894"]],
+  ["Frost", ["#dbeafe", "#1d4ed8", "#f8fafc", "#94a3b8", "#1b2a4a", "#60a5fa", "#a7a9ac", "#9cc9eb", "#6b3fa0"]],
+  ["Candy", ["#f8f4e8", "#c0262d", "#1f6f43", "#f19bb5", "#1a1a1a", "#e0352b", "#98d8b9", "#f5c542", "#d1267f"]],
+  ["Sticker", ["#c0262d", "#1a1a1a", "#f8f4e8", "#1f6f43", "#d4af37", "#6b3e1f", "#e8b894", "#1d4ed8", "#e8677a"]],
+  ["Woodland", ["#2f5d50", "#d8c3a0", "#7a1f1f", "#6b3e1f", "#1a1a1a", "#d4af37", "#f8f4e8", "#8cc63f", "#b0653a"]],
+  ["Black and gold", ["#1a1a1a", "#d4af37", "#f8f4e8", "#7a1f1f", "#6b6e70", "#c0262d", "#a7a9ac", "#1f6f43", "#b0653a"]],
+  ["Pastel", ["#f6d6e0", "#f8f4e8", "#9cc9eb", "#98d8b9", "#b9a3d8", "#f5c542", "#1a1a1a", "#f19bb5", "#e8b894"]],
 ];
-const orn = { shape: "ball", lines: [], result: null, seq: 0, timer: 0, ready: false, seed: 7, colors: {}, decos: {} };
+// Common filament colours, for picking a slot's colour.
+const ORN_FILAMENTS = [["White", "#f8f8f5"], ["Cream", "#f8f4e8"], ["Beige", "#d8c3a0"], ["Light grey", "#b8bcc0"], ["Silver", "#a7a9ac"],
+  ["Grey", "#6b6e70"], ["Black", "#1a1a1a"], ["Red", "#c0262d"], ["Scarlet", "#e0352b"], ["Maroon", "#7a1f1f"], ["Pink", "#f19bb5"],
+  ["Rose", "#e8677a"], ["Magenta", "#d1267f"], ["Orange", "#ef7d1a"], ["Gold", "#d4af37"], ["Yellow", "#f5c542"], ["Lime", "#8cc63f"],
+  ["Green", "#1f6f43"], ["Pine", "#2f5d50"], ["Mint", "#98d8b9"], ["Teal", "#0f8b8d"], ["Sky", "#9cc9eb"], ["Blue", "#1d4ed8"],
+  ["Navy", "#1b2a4a"], ["Purple", "#6b3fa0"], ["Lavender", "#b9a3d8"], ["Brown", "#6b3e1f"], ["Gingerbread", "#b8692e"],
+  ["Tan", "#e8b894"], ["Copper", "#b0653a"]];
+const orn = { shape: "ball", lines: [], result: null, seq: 0, timer: 0, ready: false, seed: 7, colors: {}, decos: {},
+  fil: [], assign: {}, touched: false, pal: ORN_PALETTES[0][1], picking: -1 };
 function orName(ext) { return (($("#or_text").value.split("\n").find(l => l.trim()) || "ornament").trim().slice(0, 30).replace(/[^\w-]+/g, "-").replace(/^-+|-+$/g, "").toLowerCase() || "ornament") + `-${orn.shape}-ornament.${ext}`; }
 const orTexts = () => $("#or_text").value.replace(/^\n+|\n+$/g, "").split("\n");
 function orShapes() {
-  $("#or_shapes").replaceChildren(...Object.entries({ ball: "Ball", star: "Star", tree: "Tree", bell: "Bell", heart: "Heart", stocking: "Stocking", snowflake: "Snowflake", circle: "Circle" }).map(([k, label]) => {
+  $("#or_shapes").replaceChildren(...Object.entries(ORN_SHAPES).map(([k, label]) => {
     const b = h("button", { type: "button", "aria-pressed": String(orn.shape === k) });
     b.innerHTML = `<svg viewBox="0 0 32 32" aria-hidden="true">${ORN_ICONS[k]}</svg>`;
     b.append(label);
-    b.onclick = () => { orn.shape = k; orn.decos = {}; orShapes(); orSoon(true); };
+    b.onclick = () => {
+      orn.shape = k; orn.decos = {};
+      if (!orn.touched) orn.colors = {};
+      else { const keep = { ornament: orn.colors.ornament }; orn.colors = keep; orn.assign = { ornament: orn.assign.ornament }; }
+      orShapes(); orSoon(true);
+    };
     return b;
   }));
   $("#or_flake").hidden = orn.shape !== "snowflake";
+  const d3 = orn.shape === "ball3d";
+  $("#or_3d").hidden = !d3; $("#or_words").hidden = d3;
+  for (const el of $$("#ornform .flat")) el.hidden = d3;
+  $("#or_sizelbl").textContent = d3 ? "Diameter (mm)" : "Size, the longer side (mm)";
+  $("#or_sprinkles").closest(".grid").hidden = d3;
+  for (const id of ["#or_border", "#or_olw"]) $(id).closest("label").hidden = d3;
+  $("#or_outlines").closest("label").hidden = d3;
 }
 function orFonts() {
   const sel = $("#or_font"), cur = sel.value || "lobster";
@@ -4251,6 +4340,9 @@ function orOpts() {
     rim: $("#or_rim").checked, rim_width: v("#or_rimw"), hang: $("#or_hang").value, hole: v("#or_hole"),
     seed: orn.seed, branches: v("#or_branches"), stroke: v("#or_stroke"), center: v("#or_center"),
     decos: { ...orn.decos }, sprinkles: $("#or_sprinkles").value, sprinkle_count: v("#or_scount"), colors: { ...orn.colors },
+    flake: $("#or_flakestyle").value, border: v("#or_border"), outlines: $("#or_outlines").checked, outline_width: v("#or_olw"),
+    fins: $("#or_fins").value, fin_count: v("#or_fincount"), fin_height: v("#or_finh"), fin_width: v("#or_finw"),
+    twist: +$("#or_twist").value, fin_cover: $("#or_cover").value,
     slots: +$("#or_slots").value, printer: $("#or_printer").value, material: $("#or_mat").value,
   };
 }
@@ -4285,9 +4377,10 @@ function orShow() {
   $("#or_how").replaceChildren(h("div", { class: "hint" },
     many ? h("p", { style: "margin:6px 0" }, h("b", {}, `On a multi-colour printer (${r.filaments} filaments): `),
       "open the 3MF. It loads as one ornament with a part per filament, named with its colour (\"Filament 1 #c0262d (Ornament)\" and so on), already set to filaments 1, 2, 3 in that order; load those colours in those slots. If your slicer splits the parts, use the ZIP: drag all its STLs in at once and say yes to one object with several parts.") : null,
-    r.swap_layer ? h("p", { style: "margin:6px 0" }, h("b", {}, "On a one-colour printer: "), `print the one-piece STL and change filament at ${r.swap_mm} mm, the start of layer ${r.swap_layer} with 0.2 mm layers.`)
+    r.swap_layer && !r.three_d ? h("p", { style: "margin:6px 0" }, h("b", {}, "On a one-colour printer: "), `print the one-piece STL and change filament at ${r.swap_mm} mm, the start of layer ${r.swap_layer} with 0.2 mm layers.`)
       : many ? h("p", { style: "margin:6px 0" }, "Colours side by side at the same height need a multi-colour printer; a one-colour printer can only change colour between layers.") : null,
-    !many ? h("p", { style: "margin:6px 0" }, "One colour: print the STL flat, as it is. No supports needed.") : null));
+    !many && !r.three_d ? h("p", { style: "margin:6px 0" }, "One colour: print the STL flat, as it is. No supports needed.") : null,
+    r.three_d ? h("p", { style: "margin:6px 0" }, h("b", {}, "Printing the 3D ball: "), "stand it on its flat foot, no supports. 2 walls, 10% gyroid infill and 4 top layers hold the top up. A cap in another colour is one filament change partway up; the weight shown is for those settings.") : null));
   report.replaceChildren(...[
     h("div", { class: "dims" }, h("b", {}, `${r.size_mm[0]} × ${r.size_mm[1]} × ${r.size_mm[2]} mm`), `, about ${r.grams} g, ${r.filaments} colour${r.filaments > 1 ? "s" : ""}`, r.letter_mm ? `, capital letters ${r.letter_mm} mm tall` : ""),
     h("img", { id: "or_preview", src: "data:image/png;base64," + r.preview, alt: "The ornament in your colours" }),
@@ -4305,17 +4398,96 @@ function orDecos() {
   }) : [h("span", { class: "hint", style: "margin:0" }, "This shape has no extra decorations; try sprinkles.")]));
   $("#or_sprinkles").disabled = $("#or_scount").disabled = orn.shape === "snowflake";
 }
+// Colours: a set of filaments (as many as you'll use), and each part takes one of them.
+const ornRGB = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
+const ornDist = (a, b) => { const [x, y] = [ornRGB(a), ornRGB(b)]; return 2 * (x[0] - y[0]) ** 2 + 4 * (x[1] - y[1]) ** 2 + 3 * (x[2] - y[2]) ** 2; };
+const ornNearest = (fil, c) => fil.reduce((bi, f, i) => ornDist(f, c) < ornDist(fil[bi], c) ? i : bi, 0);
+// Give every part a filament: the ornament takes the first, then each other default colour the closest free
+// filament, and once they run out, the filament of the most alike colour.
+function ornMap() {
+  const r = orn.result, fil = orn.fil, byDef = {};
+  const defs = [...new Set(r.parts.map(p => p.default))];
+  const free = new Set(fil.map((_, i) => i));
+  const first = r.parts.find(p => p.key === "ornament")?.default ?? defs[0];
+  byDef[first] = 0; free.delete(0);
+  const rest = defs.filter(d => d !== first);
+  while (free.size && rest.some(d => byDef[d] == null)) {
+    let best = null;
+    for (const d of rest) if (byDef[d] == null) for (const i of free) { const e = ornDist(d, fil[i]); if (!best || e < best[0]) best = [e, d, i]; }
+    byDef[best[1]] = best[2]; free.delete(best[2]);
+  }
+  for (const d of rest) if (byDef[d] == null) byDef[d] = ornNearest(fil, d);
+  orn.assign = {};
+  for (const p of r.parts) orn.assign[p.key] = byDef[p.default];
+}
+function ornColorsOut() {
+  orn.colors = {};
+  for (const p of orn.result.parts) orn.colors[p.key] = orn.fil[orn.assign[p.key] ?? 0];
+}
+function orUseOptions() {
+  const slots = +$("#or_slots").value, sel = $("#or_use"), cur = orn.fil.length || 1;
+  sel.replaceChildren(...Array.from({ length: slots }, (_, i) => h("option", { value: i + 1 }, String(i + 1))));
+  sel.value = String(Math.min(cur, slots));
+}
+// After each result: keep the filaments and their parts, give new parts the nearest filament, and redo the
+// ornament if a part's colour isn't what was drawn.
 function orColours() {
+  const r = orn.result, slots = +$("#or_slots").value;
+  if (!orn.touched) {
+    orn.fil = [...new Set(r.parts.map(p => p.default))].slice(0, slots);
+    ornMap();
+  } else {
+    for (const p of r.parts) if (orn.assign[p.key] == null || orn.assign[p.key] >= orn.fil.length) orn.assign[p.key] = ornNearest(orn.fil, p.default);
+  }
+  ornColorsOut();
+  orUseOptions(); orFils(); orPartRows();
+  const used = new Set(r.parts.map(p => orn.colors[p.key]));
+  $("#or_filcount").replaceChildren(h("b", { style: r.filaments > slots ? "color:var(--err)" : "" }, `${r.filaments} colour${r.filaments > 1 ? "s" : ""}`),
+    ` in use (filaments ${[...new Set(r.parts.map(p => orn.assign[p.key] + 1))].sort((a, b) => a - b).join(", ")}). Parts with the same filament print together.`);
+  if (r.parts.some(p => p.color !== orn.colors[p.key]) && used.size) orSoon(true);
+}
+function orFils() {
+  $("#or_fils").replaceChildren(...orn.fil.map((c, i) => {
+    const b = h("button", { type: "button", class: "fil", style: "background:" + c, "aria-expanded": String(orn.picking === i), title: `Filament ${i + 1}: ${c}`, "aria-label": `Filament ${i + 1}, ${c}; change it` }, h("b", {}, String(i + 1)));
+    b.onclick = () => { orn.picking = orn.picking === i ? -1 : i; orFils(); orPicker(); };
+    return b;
+  }));
+  orPicker();
+}
+function orPicker() {
+  const box = $("#or_picker"), i = orn.picking;
+  box.hidden = i < 0 || i >= orn.fil.length;
+  if (box.hidden) return;
+  const set = c => { orn.fil[i] = c; orn.touched = true; ornColorsOut(); orFils(); orPartRows(); orSoon(true); };
+  const custom = h("input", { type: "color", value: orn.fil[i], "aria-label": "Any colour", style: "width:44px;height:28px;padding:1px" });
+  custom.addEventListener("change", () => set(custom.value));
+  box.replaceChildren(h("div", { class: "hint", style: "margin:0 0 6px" }, `Filament ${i + 1}: pick a common filament colour, or any colour.`),
+    h("div", { class: "grid9" }, ...ORN_FILAMENTS.map(([name, c]) => {
+      const b = h("button", { type: "button", title: name, "aria-label": name, style: "background:" + c + (c === orn.fil[i] ? ";box-shadow:0 0 0 2px var(--accent)" : "") });
+      b.onclick = () => set(c);
+      return b;
+    })),
+    h("div", { class: "links", style: "align-items:center;gap:8px;margin:8px 0 0" }, h("span", { class: "hint", style: "margin:0" }, "Any colour:"), custom,
+      h("button", { type: "button", class: "plain", onclick: () => { orn.picking = -1; orFils(); } }, "Done")));
+}
+function orPartRows() {
   const r = orn.result, seen = new Set();
-  const rows = r.parts.filter(p => !seen.has(p.key) && seen.add(p.key)).map(p => {
-    const inp = h("input", { type: "color", value: p.color, "aria-label": `Colour of ${p.label}` });
-    inp.addEventListener("change", () => { orn.colors[p.key] = inp.value; orSoon(true); });
-    return h("label", { class: "crow" }, inp, h("span", {}, p.label, h("small", {}, p.layer === "raised" ? "raised" : p.layer === "inlay" ? "in the body" : "the body")));
-  });
-  $("#or_colors").replaceChildren(h("div", { style: "display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:0 10px" }, ...rows));
-  const slots = +$("#or_slots").value;
-  $("#or_filcount").innerHTML = "";
-  $("#or_filcount").append(h("b", { style: r.filaments > slots ? "color:var(--err)" : "" }, `${r.filaments} colour${r.filaments > 1 ? "s" : ""}`), " in use.");
+  const where = l => l === "raised" ? "raised" : l === "inlay" ? "in the body" : l === "3d" ? "" : "the body";
+  $("#or_colors").replaceChildren(...r.parts.filter(p => !seen.has(p.key) && seen.add(p.key)).map(p =>
+    h("div", { class: "prow" }, h("span", {}, p.label, h("small", {}, where(p.layer))),
+      h("div", { class: "pick", role: "group", "aria-label": `Filament for ${p.label}` }, ...orn.fil.map((c, i) => {
+        const b = h("button", { type: "button", style: "background:" + c, "aria-pressed": String(orn.assign[p.key] === i), title: `Filament ${i + 1}`, "aria-label": `${p.label}: filament ${i + 1}` }, String(i + 1));
+        b.onclick = () => { orn.assign[p.key] = i; orn.touched = true; ornColorsOut(); orPartRows(); orSoon(true); };
+        return b;
+      })))));
+}
+// Change how many filaments: more takes the next colours of the palette, fewer drops the last ones.
+function orSetUse(n) {
+  const add = [...orn.pal, ...ORN_FILAMENTS.map(x => x[1])].filter(c => !orn.fil.includes(c));
+  while (orn.fil.length < n) orn.fil.push(add.shift() || "#808080");
+  orn.fil.length = n;
+  orn.touched = true; orn.picking = -1;
+  if (orn.result) { ornMap(); ornColorsOut(); orFils(); orPartRows(); orSoon(true); }
 }
 function orOpen() {
   orShow();
@@ -4330,19 +4502,24 @@ function orOpen() {
   }));
   $("#or_swatches").replaceChildren(...ORN_PALETTES.map(([name, pal]) => {
     const stops = pal.map((c, i) => `${c} ${i * 100 / pal.length}% ${(i + 1) * 100 / pal.length}%`).join(",");
-    const btn = h("button", { type: "button", title: name, "aria-label": `${name} palette`, style: `width:34px;border-radius:7px;background:linear-gradient(90deg, ${stops})` });
+    const btn = h("button", { type: "button", title: `${name}: uses its first colours, as many as you've chosen` }, h("i", { style: `background:linear-gradient(90deg, ${stops})` }), name);
     btn.onclick = () => {
       if (!orn.result) return;
-      orn.colors = {}; let j = 0;
-      const keys = [...new Set(orn.result.parts.map(p => p.key))];
-      for (const k of keys) {
-        if (k === "ornament") orn.colors[k] = pal[0];
-        else if (k === "rim" || k.startsWith("line ")) orn.colors[k] = pal[1];
-        else orn.colors[k] = pal[2 + (j++ % (pal.length - 2))];
-      }
-      orSoon(true);
+      const n = orn.fil.length || 1;
+      orn.pal = pal;
+      orn.fil = [...pal, ...ORN_FILAMENTS.map(x => x[1]).filter(c => !pal.includes(c))].slice(0, n);
+      orn.touched = true; orn.picking = -1;
+      ornMap(); ornColorsOut(); orFils(); orPartRows(); orSoon(true);
     };
     return btn;
+  }));
+  $("#or_3dpresets").replaceChildren(...ORN_3D.map(([label, p]) => {
+    const b = h("button", { type: "button", "aria-pressed": "false" }, label);
+    b.onclick = () => {
+      $("#or_fins").value = p.fins; $("#or_fincount").value = p.fin_count; $("#or_finh").value = p.fin_height; $("#or_finw").value = p.fin_width;
+      $("#or_twist").value = p.twist; $("#or_twistv").textContent = p.twist + "°"; $("#or_cover").value = p.fin_cover; orSoon(true);
+    };
+    return b;
   }));
   (async () => { await stFontsLoad(); orFonts(); $("#or_font").value = "lobster"; orLineRows(); orMake(); })();
 }
@@ -4351,8 +4528,13 @@ $("#or_text").addEventListener("input", () => { orLineRows(); orSoon(); });
 $("#or_tsize").addEventListener("input", () => { $("#or_tsv").textContent = $("#or_tsize").value + " %"; orSoon(); });
 $("#or_ty").addEventListener("input", () => { $("#or_tyv").textContent = $("#or_ty").value + " mm"; orSoon(); });
 $("#or_lspace").addEventListener("input", () => { $("#or_lsv").textContent = $("#or_lspace").value + " %"; orSoon(); });
-for (const id of ["#or_font", "#or_style", "#or_align", "#or_size", "#or_base", "#or_raised", "#or_hang", "#or_hole", "#or_rimw", "#or_rim", "#or_printer", "#or_mat", "#or_branches", "#or_stroke", "#or_center", "#or_sprinkles", "#or_scount", "#or_slots"])
+for (const id of ["#or_font", "#or_style", "#or_align", "#or_size", "#or_base", "#or_raised", "#or_hang", "#or_hole", "#or_rimw", "#or_rim", "#or_printer", "#or_mat",
+  "#or_branches", "#or_stroke", "#or_center", "#or_sprinkles", "#or_scount", "#or_slots", "#or_flakestyle", "#or_border", "#or_outlines", "#or_olw",
+  "#or_fins", "#or_fincount", "#or_finh", "#or_finw", "#or_cover"])
   $(id).addEventListener("change", () => orSoon(true));
+$("#or_twist").addEventListener("input", () => { $("#or_twistv").textContent = $("#or_twist").value + "°"; orSoon(); });
+$("#or_use").addEventListener("change", () => orSetUse(+$("#or_use").value));
+$("#or_slots").addEventListener("change", () => { const s = +$("#or_slots").value; if (orn.fil.length > s) orSetUse(s); else orUseOptions(); });
 $("#or_go").onclick = () => orMake();
 // Downloads are made when asked for (the live preview only carries one light STL per colour).
 async function orFile(format) {

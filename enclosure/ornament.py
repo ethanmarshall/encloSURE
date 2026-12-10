@@ -31,28 +31,65 @@ import numpy as np
 from . import stencil as S
 
 SHAPES = {"ball": "Ball", "star": "Star", "tree": "Tree", "bell": "Bell", "heart": "Heart",
-          "stocking": "Stocking", "snowflake": "Snowflake", "circle": "Circle"}
+          "stocking": "Stocking", "snowflake": "Snowflake", "circle": "Circle", "gingerbread": "Gingerbread",
+          "gift": "Gift", "santahat": "Santa hat", "bulb": "Light bulb", "snowglobe": "Snow globe",
+          "candycane": "Candy cane", "mitten": "Mitten", "snowman": "Snowman", "gnome": "Gnome", "ball3d": "3D ball"}
 # Each shape's decorations: key, label, inlay (through the body) or raised, on by default.
 DECOS = {
-    "ball": [("cap", "Cap", "inlay", True), ("bands", "Bands", "raised", True)],
+    "ball": [("cap", "Cap", "inlay", True), ("bands", "Bands", "raised", True), ("zigzag", "Zig-zag", "raised", False),
+             ("dotrows", "Rows of dots", "raised", False)],
     "star": [("inner", "Inner star", "raised", True)],
     "tree": [("trunk", "Trunk", "inlay", True), ("topper", "Star on top", "inlay", True), ("baubles", "Baubles", "raised", True),
-             ("garland", "Garland", "raised", False)],
+             ("garland", "Garland", "raised", False), ("icing", "Icing stripes", "raised", False)],
     "bell": [("clapper", "Clapper", "inlay", True), ("band", "Band", "raised", True)],
     "heart": [("inner", "Inner heart", "raised", True)],
     "stocking": [("cuff", "Cuff", "inlay", True), ("heel", "Heel and toe", "inlay", True), ("stripes", "Stripes", "raised", False)],
     "circle": [("ring", "Dotted ring", "raised", False)],
     "snowflake": [("centre", "Centre", "inlay", True), ("tips", "Tips", "inlay", True)],
+    "gingerbread": [("hat", "Santa hat", "inlay", True), ("brim", "Hat trim", "inlay", True), ("pompom", "Pom-pom", "inlay", True),
+                    ("eyes", "Eyes", "raised", True), ("cheeks", "Cheeks", "raised", True), ("smile", "Smile", "raised", True),
+                    ("icing", "Icing", "raised", True), ("buttons", "Buttons", "raised", False)],
+    "gift": [("ribbon", "Ribbon", "inlay", True), ("bow", "Bow", "inlay", True)],
+    "santahat": [("trim", "Fluffy trim", "inlay", True), ("pompom", "Pom-pom", "inlay", True)],
+    "bulb": [("cap", "Screw cap", "inlay", True), ("threads", "Cap lines", "raised", True), ("shine", "Shine", "raised", False)],
+    "snowglobe": [("base", "Base", "inlay", True), ("snow", "Snowy ground", "inlay", True), ("scene", "Tree inside", "inlay", True),
+                  ("topstar", "Star on the tree", "raised", True), ("plate", "Name plate", "raised", True)],
+    "candycane": [("stripes", "Stripes", "inlay", True)],
+    "mitten": [("cuff", "Cuff", "inlay", True), ("zigzag", "Zig-zag on the cuff", "raised", False), ("heart", "Little heart", "raised", False)],
+    "snowman": [("hatband", "Hat band", "inlay", True), ("hat", "Top hat", "inlay", True), ("scarf", "Scarf", "inlay", True),
+                ("eyes", "Eyes", "raised", True), ("nose", "Carrot nose", "raised", True), ("buttons", "Buttons", "raised", False)],
+    "gnome": [("nose", "Nose", "inlay", True), ("pompom", "Pom-pom", "inlay", True), ("hat", "Hat", "inlay", True),
+              ("beard", "Beard", "inlay", True), ("boots", "Boots", "inlay", True)],
+    "ball3d": [("cap", "Cap", "raised", True)],
 }
-BODY = {"tree": "#1f6f43", "star": "#f5c542", "snowflake": "#e8f1fb", "stocking": "#c0262d"}
+BODY = {"tree": "#1f6f43", "star": "#f5c542", "snowflake": "#e8f1fb", "stocking": "#c0262d", "gingerbread": "#b8692e",
+        "gift": "#1f6f43", "snowglobe": "#cfe3f5", "candycane": "#f8f4e8", "snowman": "#f8f4e8", "gnome": "#1f6f43"}
 COLOURS = {"ornament": "#c0262d", "rim": "#f8f4e8", "text": "#f8f4e8", "cap": "#d4af37", "bands": "#f8f4e8",
            "inner": "#c0262d", "trunk": "#6b3e1f", "topper": "#f5c542", "bauble 1": "#c0262d", "bauble 2": "#f5c542",
            "bauble 3": "#1d4ed8", "garland": "#f8f4e8", "clapper": "#d4af37", "band": "#1f6f43", "cuff": "#f8f4e8",
            "heel": "#f8f4e8", "stripes": "#f8f4e8", "ring": "#f5c542", "centre": "#1d4ed8", "tips": "#1d4ed8",
-           "sprinkle 1": "#f8f4e8", "sprinkle 2": "#f5c542", "sprinkle 3": "#1f6f43"}
+           "sprinkle 1": "#f8f4e8", "sprinkle 2": "#f5c542", "sprinkle 3": "#1f6f43", "zigzag": "#f8f4e8", "dotrows": "#f5c542",
+           "icing": "#f8f4e8", "hat": "#c0262d", "brim": "#f8f4e8", "pompom": "#f8f4e8", "eyes": "#1a1a1a", "cheeks": "#e8677a",
+           "smile": "#1a1a1a", "buttons": "#c0262d", "ribbon": "#c0262d", "bow": "#c0262d", "trim": "#f8f4e8", "threads": "#7a5c14",
+           "shine": "#f8f4e8", "base": "#c0262d", "snow": "#f8f4e8", "scene": "#1f6f43", "topstar": "#f5c542", "plate": "#f8f4e8",
+           "scarf": "#c0262d", "hatband": "#c0262d", "nose": "#e8782a", "beard": "#f8f4e8", "boots": "#5a3a22",
+           "border": "#1a1a1a", "outlines": "#1a1a1a", "fins": "", "loop": ""}
+# Colours that differ by shape.
+SHAPE_COLOURS = {"snowman": {"hat": "#1a1a1a", "buttons": "#1a1a1a"}, "gnome": {"nose": "#e8b894"},
+                 "tree": {"icing": "#c0262d"}, "mitten": {"zigzag": "#c0262d", "heart": "#c0262d"},
+                 "candycane": {"stripes": "#c0262d"}}
+# Where the words sit on a light part of the shape, and the colour they take there.
+TEXT_ON = {"stocking": ("cuff", "#c0262d"), "santahat": ("trim", "#c0262d"), "snowglobe": ("base", "#f8f4e8"),
+           "snowflake": ("centre", "#f8f4e8")}
 LABELS = {"ornament": "Ornament", "rim": "Rim", "cap": "Cap", "bands": "Bands", "inner": "Inner outline", "trunk": "Trunk",
           "topper": "Star on top", "garland": "Garland", "clapper": "Clapper", "band": "Band", "cuff": "Cuff",
-          "heel": "Heel and toe", "stripes": "Stripes", "ring": "Dotted ring", "centre": "Centre", "tips": "Tips"}
+          "heel": "Heel and toe", "stripes": "Stripes", "ring": "Dotted ring", "centre": "Centre", "tips": "Tips",
+          "zigzag": "Zig-zag", "dotrows": "Rows of dots", "icing": "Icing", "hat": "Hat", "brim": "Hat trim", "pompom": "Pom-pom",
+          "eyes": "Eyes", "cheeks": "Cheeks", "smile": "Smile", "buttons": "Buttons", "ribbon": "Ribbon", "bow": "Bow",
+          "trim": "Fluffy trim", "threads": "Cap lines", "shine": "Shine", "base": "Base", "snow": "Snowy ground",
+          "scene": "Tree inside", "topstar": "Star on the tree", "plate": "Name plate", "scarf": "Scarf", "hatband": "Hat band",
+          "nose": "Nose", "beard": "Beard", "boots": "Boots", "heart": "Heart", "border": "Outline", "outlines": "Lines between colours",
+          "fins": "Fins", "loop": "Loop"}
 
 
 def _year() -> int:
@@ -88,6 +125,16 @@ class Ornament:
     sprinkle_count: int = 24
     colors: dict = field(default_factory=dict)    # part -> "#rrggbb" ("ornament", "rim", "line 1", "cap", "bauble 2", ...)
     slots: int = 9                      # filaments the printer can hold
+    flake: str = "classic"              # snowflake style: classic | lacy | petal
+    border: float = 0.0                 # a dark outline round the whole ornament, mm wide (0 = none)
+    outlines: bool = False              # thin lines between the colours, like a sticker
+    outline_width: float = 0.8
+    fins: str = "ribs"                  # 3D ball: smooth | ribs | twist | lattice | wave
+    fin_count: int = 16
+    fin_height: float = 4.0
+    fin_width: float = 1.2
+    twist: float = 90.0                 # degrees the fins turn from bottom to top
+    fin_cover: str = "full"             # full | top (fins on the top half only)
     color: str = ""                     # older requests: the body colour
     accent: str = ""                    # older requests: the rim and text colour
     printer: str = "bambu-h3c"
@@ -96,9 +143,12 @@ class Ornament:
 
 LIMITS = {"size": (30, 250), "base": (0.8, 8), "raised": (0, 5), "line_spacing": (0.5, 3), "letter_spacing": (-0.2, 1),
           "text_size": (20, 100), "text_y": (-100, 100), "rim_width": (0.8, 6), "hole": (2, 10), "seed": (0, 10**9),
-          "branches": (1, 5), "stroke": (1.0, 8), "center": (0, 70), "bridge": (0.6, 5), "sprinkle_count": (1, 80), "slots": (1, 16)}
+          "branches": (1, 5), "stroke": (1.0, 8), "center": (0, 70), "bridge": (0.6, 5), "sprinkle_count": (1, 80), "slots": (1, 16),
+          "border": (0, 6), "outline_width": (0.4, 3), "fin_count": (0, 72), "fin_height": (0.4, 15), "fin_width": (0.6, 4),
+          "twist": (-360, 360)}
 CHOICES = {"shape": tuple(SHAPES), "align": ("left", "center", "right", "justify"), "text_style": ("raised", "cut", "none"),
-           "hang": ("tab", "hole", "none"), "font": tuple(S.FONTS) + ("upload",), "sprinkles": ("none", "dots", "stars", "snowflakes")}
+           "hang": ("tab", "hole", "none"), "font": tuple(S.FONTS) + ("upload",), "sprinkles": ("none", "dots", "stars", "snowflakes", "dashes"),
+           "flake": ("classic", "lacy", "petal"), "fins": ("smooth", "ribs", "twist", "lattice", "wave"), "fin_cover": ("full", "top")}
 
 
 def options(given: dict | None) -> Ornament:
@@ -170,12 +220,178 @@ def _star(cx, cy, r, inner=0.45, n=5):
              cy + (r if k % 2 == 0 else r * inner) * math.sin(math.radians(90 + 180 / n * k))) for k in range(2 * n)]
 
 
+def _rect(x0, y0, x1, y1):
+    return [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+
+
+def _capsule(p, q, r, n=24):
+    """A stadium: the line p-q thickened to radius r with round ends."""
+    (x0, y0), (x1, y1) = p, q
+    a = math.atan2(y1 - y0, x1 - x0)
+    pts = [(x1 + r * math.cos(t), y1 + r * math.sin(t)) for t in np.linspace(a - math.pi / 2, a + math.pi / 2, n)]
+    pts += [(x0 + r * math.cos(t), y0 + r * math.sin(t)) for t in np.linspace(a + math.pi / 2, a + 3 * math.pi / 2, n)]
+    return pts
+
+
+def _ellipse(cx, cy, rx, ry, rot=0.0, n=72):
+    c, s_ = math.cos(math.radians(rot)), math.sin(math.radians(rot))
+    return [(cx + rx * math.cos(t) * c - ry * math.sin(t) * s_, cy + rx * math.cos(t) * s_ + ry * math.sin(t) * c)
+            for t in np.linspace(0, 2 * math.pi, n, endpoint=False)]
+
+
+def _thick(pts, w):
+    """A smooth path thickened to width w, as one polygon (its ends get rounded with the corners)."""
+    P = np.asarray(pts, float)
+    d = np.gradient(P, axis=0)
+    d /= np.linalg.norm(d, axis=1, keepdims=True)
+    nrm = np.stack([-d[:, 1], d[:, 0]], axis=1) * w / 2
+    return [tuple(x) for x in P + nrm] + [tuple(x) for x in (P - nrm)[::-1]]
+
+
+def _squiggle(c, d, half, amp, waves=2.5, n=60):
+    """A wavy icing line across a limb: centred on c, running along the unit vector d's normal."""
+    dx, dy = d
+    nx, ny = -dy, dx
+    out = []
+    for t in np.linspace(-half, half, n):
+        a = amp * math.sin(t / half * math.pi * waves)
+        out.append((c[0] + nx * t + dx * a, c[1] + ny * t + dy * a))
+    return out
+
+
+def _zig(y, amp, step, x0=-0.6, x1=0.6):
+    xs = np.arange(x0, x1 + step, step)
+    return [(x, y + (amp if i % 2 else -amp)) for i, x in enumerate(xs)]
+
+
+def _arc(cx, cy, r, a0, a1, n=30):
+    return [(cx + r * math.cos(math.radians(a)), cy + r * math.sin(math.radians(a))) for a in np.linspace(a0, a1, n)]
+
+
+def _heart(cx, cy, s):
+    t = np.linspace(0, 2 * math.pi, 80, endpoint=False)
+    x = 16 * np.sin(t) ** 3
+    y = 13 * np.cos(t) - 5 * np.cos(2 * t) - 2 * np.cos(3 * t) - np.cos(4 * t)
+    return list(zip(cx + x / 33 * s * 2, cy + (y + 2) / 33 * s * 2))
+
+
+def _mirror(pts):
+    return [(-x, y) for x, y in pts]
+
+
+# The newer shapes: their polygons, text box, corner rounding and decorations in one place.
+def _gingerbread():
+    arm = _capsule((0.1, 0.06), (0.42, 0.13), 0.1)
+    leg = _capsule((0.08, -0.2), (0.24, -0.52), 0.11)
+    hat = [(-0.2, 0.4), (0.2, 0.4), (0.3, 0.5), (0.36, 0.58), (0.28, 0.63), (0.1, 0.64), (-0.08, 0.6), (-0.17, 0.5)]
+    brim = _capsule((-0.19, 0.41), (0.19, 0.41), 0.06)
+    pom = _circle(0.37, 0.57, 0.07, 60)
+    polys = [_circle(0, 0.3, 0.2), _capsule((0, 0.12), (0, -0.18), 0.21), arm, _mirror(arm), leg, _mirror(leg), hat, brim, pom]
+    da = np.array([0.32, 0.07]) / np.hypot(0.32, 0.07)
+    dl = np.array([0.16, -0.32]) / np.hypot(0.16, -0.32)
+    icing = []
+    for sx in (1, -1):
+        icing.append(_squiggle((sx * 0.34, 0.1125), (sx * da[0], da[1]), 0.085, 0.022))
+        icing.append(_squiggle((sx * 0.2, -0.44), (sx * dl[0], dl[1]), 0.095, 0.022))
+    deco = {"hat": {"polys": [hat]}, "brim": {"polys": [brim]}, "pompom": {"polys": [pom]},
+            "eyes": {"dots": [(-0.07, 0.31, 0.028), (0.07, 0.31, 0.028)]},
+            "cheeks": {"dots": [(-0.125, 0.255, 0.026), (0.125, 0.255, 0.026)]},
+            "smile": {"lines": [_arc(0, 0.29, 0.065, 215, 325)], "width": 0.016},
+            "icing": {"lines": icing, "width": 0.024},
+            "buttons": {"dots": [(0, 0.08, 0.026), (0, -0.04, 0.026), (0, -0.16, 0.026)]}}
+    return polys, (0, -0.06, 0.36, 0.24), 1.0, deco
+
+
+def _gift():
+    box, lid = _rect(-0.42, -0.5, 0.42, 0.2), _rect(-0.48, 0.18, 0.48, 0.34)
+    loops = [_ellipse(-0.15, 0.44, 0.15, 0.085, 20), _ellipse(0.15, 0.44, 0.15, 0.085, -20), _circle(0, 0.4, 0.06, 40)]
+    deco = {"ribbon": {"polys": [_rect(-0.07, -0.5, 0.07, 0.34)]}, "bow": {"polys": loops}}
+    return [box, lid] + loops, (0, -0.15, 0.76, 0.5), 1.5, deco
+
+
+def _santahat():
+    hat = [(-0.42, -0.22), (-0.33, 0.12), (-0.15, 0.34), (0.08, 0.42), (0.3, 0.36), (0.45, 0.18), (0.52, 0.06),
+           (0.4, 0.1), (0.3, 0.18), (0.32, -0.22)]
+    trim = _capsule((-0.42, -0.3), (0.42, -0.3), 0.13)
+    pom = _circle(0.52, 0.04, 0.12, 60)
+    return [hat, trim, pom], (0, -0.3, 0.8, 0.19), 2.0, {"trim": {"polys": [trim]}, "pompom": {"polys": [pom]}}
+
+
+def _bulb():
+    pts = [(0.4 * math.cos(t), -0.05 + 0.47 * math.sin(t)) for t in np.linspace(math.pi, 2 * math.pi, 60)]
+    pts += [(0.2 + 0.2 * math.cos((y + 0.05) / 0.47 * math.pi / 2), y) for y in np.linspace(-0.05, 0.42, 30)]
+    pts += [(-x, y) for x, y in reversed(pts[60:])]
+    cap = [(-0.21, 0.38), (0.21, 0.38), (0.21, 0.62), (0.16, 0.68), (-0.16, 0.68), (-0.21, 0.62)]
+    deco = {"cap": {"polys": [cap]},
+            "threads": {"lines": [[(-0.22, y), (0.22, y)] for y in (0.46, 0.53, 0.6)], "width": 0.018},
+            "shine": {"lines": [_arc(0, -0.05, 0.3, 150, 200)], "width": 0.04}}
+    return [pts, cap], (0, -0.06, 0.64, 0.42), 1.0, deco
+
+
+def _snowglobe():
+    globe = _circle(0, 0.1, 0.44)
+    base = [(-0.46, -0.62), (0.46, -0.62), (0.46, -0.56), (0.39, -0.5), (0.39, -0.3), (0.33, -0.25), (-0.33, -0.25),
+            (-0.39, -0.3), (-0.39, -0.5), (-0.46, -0.56)]
+    xs = np.linspace(-0.5, 0.5, 60)
+    snow = [(x, -0.17 + 0.03 * math.sin(x * 9)) for x in xs] + [(0.5, -0.4), (-0.5, -0.4)]
+    tree = [[(0, 0.38), (0.13, 0.2), (-0.13, 0.2)], [(0, 0.28), (0.19, 0.03), (-0.19, 0.03)], [(0, 0.14), (0.24, -0.15), (-0.24, -0.15)]]
+    plate = [(-0.3, -0.35), (0.3, -0.35), (0.3, -0.52), (-0.3, -0.52), (-0.3, -0.35)]
+    deco = {"base": {"polys": [base]}, "snow": {"polys": [snow]}, "scene": {"polys": tree},
+            "topstar": {"polys": [_star(0, 0.41, 0.055)]}, "plate": {"lines": [plate], "width": 0.016}}
+    return [globe, base], (0, -0.435, 0.52, 0.13), 1.0, deco
+
+
+def _candycane():
+    path = [(0.12, -0.62 + t) for t in np.linspace(0, 0.84, 30)]
+    path += _arc(-0.06, 0.22, 0.18, 0, 180, 40)[1:]
+    path += [(-0.24, 0.22 - t) for t in np.linspace(0.02, 0.16, 6)]
+    stripes = [[(-0.7, -0.7 + c), (0.7, 0.7 + c), (0.7, 0.76 + c), (-0.7, -0.64 + c)] for c in np.arange(-1.5, 1.5, 0.14)]
+    return [_thick(path, 0.17)], None, 3.0, {"stripes": {"polys": stripes}}
+
+
+def _mitten():
+    hand = [(-0.27, -0.3), (-0.3, 0.2)] + _arc(0, 0.2, 0.3, 180, 0, 40) + [(0.3, -0.3)]
+    thumb = _ellipse(0.33, -0.05, 0.1, 0.19, -25)
+    cuff = [(-0.33, -0.58), (0.33, -0.58), (0.35, -0.28), (-0.35, -0.28)]
+    deco = {"cuff": {"polys": [cuff]}, "zigzag": {"lines": [_zig(-0.43, 0.045, 0.07, -0.33, 0.33)], "width": 0.022},
+            "heart": {"polys": [_heart(0, 0.33, 0.075)]}}
+    return [hand, thumb, cuff], (0, -0.03, 0.48, 0.3), 2.0, deco
+
+
+def _snowman():
+    body, head = _circle(0, -0.25, 0.33), _circle(0, 0.2, 0.22)
+    brim, top = _rect(-0.26, 0.36, 0.26, 0.42), _rect(-0.16, 0.41, 0.16, 0.66)
+    deco = {"hatband": {"polys": [_rect(-0.16, 0.42, 0.16, 0.49)]}, "hat": {"polys": [brim, top]},
+            "scarf": {"polys": [_rect(-0.32, -0.0, 0.32, 0.07), _rect(0.07, -0.2, 0.17, 0.03)]},
+            "eyes": {"dots": [(-0.07, 0.25, 0.026), (0.07, 0.25, 0.026)]},
+            "nose": {"polys": [[(0, 0.215), (0, 0.175), (0.15, 0.19)]]},
+            "buttons": {"dots": [(0, -0.13, 0.03), (0, -0.26, 0.03), (0, -0.39, 0.03)]}}
+    return [body, head, brim, top], (0, -0.28, 0.46, 0.28), 1.0, deco
+
+
+def _gnome():
+    hat = [(-0.42, 0.02), (0.42, 0.02), (0.22, 0.34), (0.08, 0.58), (0.0, 0.68), (-0.12, 0.5), (-0.26, 0.28)]
+    beard = [(-0.32, 0.04), (0.32, 0.04), (0.3, -0.12), (0.2, -0.3), (0.08, -0.44), (0, -0.5), (-0.08, -0.44), (-0.2, -0.3), (-0.3, -0.12)]
+    body = [(-0.4, 0.02), (0.4, 0.02), (0.42, -0.3), (0.36, -0.46), (-0.36, -0.46), (-0.42, -0.3)]
+    nose, pom = _circle(0, 0.0, 0.1, 50), _circle(0.0, 0.7, 0.07, 40)
+    boots = [_circle(-0.2, -0.5, 0.12, 50), _circle(0.2, -0.5, 0.12, 50)]
+    deco = {"nose": {"polys": [nose]}, "pompom": {"polys": [pom]}, "hat": {"polys": [hat]}, "beard": {"polys": [beard]},
+            "boots": {"polys": boots}}
+    return [hat, beard, body, nose, pom] + boots, (0, 0.2, 0.5, 0.17), 2.0, deco
+
+
+NEW_SHAPES = {"gingerbread": _gingerbread, "gift": _gift, "santahat": _santahat, "bulb": _bulb, "snowglobe": _snowglobe,
+              "candycane": _candycane, "mitten": _mitten, "snowman": _snowman, "gnome": _gnome}
+
+
 def _decor(name: str) -> dict:
     """Each decoration's geometry in the shape's units: {"polys": [...]} areas, {"lines": [...]}
     strokes (width as a share of the size), {"dots": [(x, y, r), ...]} or {"outline": scale}."""
     if name == "ball":
         return {"cap": {"polys": [[(-0.13, 0.44), (0.13, 0.44), (0.13, 0.565), (-0.13, 0.565)]]},
-                "bands": {"polys": [_wave(0.36, 0.022), _wave(-0.36, 0.022)]}}
+                "bands": {"polys": [_wave(0.36, 0.022), _wave(-0.36, 0.022)]},
+                "zigzag": {"lines": [_zig(0.0, 0.05, 0.1)], "width": 0.024},
+                "dotrows": {"dots": [(x, y, 0.022) for y in (0.27, -0.27) for x in np.arange(-0.52, 0.53, 0.08)]}}
     if name == "star":
         return {"inner": {"outline": 0.62}}
     if name == "heart":
@@ -186,7 +402,9 @@ def _decor(name: str) -> dict:
         return {"trunk": {"polys": [[(-0.08, -0.36), (0.08, -0.36), (0.08, -0.52), (-0.08, -0.52)]]},
                 "topper": {"polys": [_star(0, 0.66, 0.11)]},
                 "baubles": {"dots": [(x, y, 0.034) for x, y in b]},
-                "garland": {"lines": [[(-0.21, 0.36), (0.2, 0.29)], [(-0.33, 0.12), (0.33, 0.03)], [(-0.45, -0.17), (0.44, -0.27)]], "width": 0.018}}
+                "garland": {"lines": [[(-0.21, 0.36), (0.2, 0.29)], [(-0.33, 0.12), (0.33, 0.03)], [(-0.45, -0.17), (0.44, -0.27)]], "width": 0.018},
+                "icing": {"lines": [[(x, y0 + 0.09 * (x / 0.5) ** 2 - 0.09) for x in np.linspace(-0.6, 0.6, 50)] for y0 in (0.46, 0.28, 0.1, -0.08, -0.26)],
+                          "width": 0.03}}
     if name == "bell":
         return {"clapper": {"polys": [_circle(0, -0.45, 0.08, 60)]}, "band": {"polys": [[(-0.6, -0.3), (0.6, -0.3), (0.6, -0.355), (-0.6, -0.355)]]}}
     if name == "stocking":
@@ -199,6 +417,8 @@ def _decor(name: str) -> dict:
                 "stripes": {"polys": stripes}}
     if name == "circle":
         return {"ring": {"dots": [(0.41 * math.cos(a), 0.41 * math.sin(a), 0.018) for a in np.linspace(0, 2 * math.pi, 28, endpoint=False)]}}
+    if name in NEW_SHAPES:
+        return NEW_SHAPES[name]()[3]
     return {}
 
 
@@ -239,7 +459,13 @@ def _shape(name: str):
                (0.03, -0.45), (-0.15, -0.37), (-0.22, -0.2)]
         cuff = [(-0.28, 0.32), (0.19, 0.32), (0.19, 0.5), (-0.28, 0.5)]
         return [leg, cuff], (-0.045, 0.41, 0.42, 0.14), 3.0
+    if name in NEW_SHAPES:
+        return NEW_SHAPES[name]()[:3]
     raise ValueError(f"shape: one of {', '.join(SHAPES)}")
+
+
+def _shape_box(name: str):
+    return _shape(name)[1]
 
 
 def _snowflake(o: Ornament, img, cx: float, cy: float, R: float, px: float) -> None:
@@ -263,6 +489,14 @@ def _snowflake(o: Ornament, img, cx: float, cy: float, R: float, px: float) -> N
     angs = [math.radians(rng.choice([45, 60])) for _ in ts]
     tip = rng.choice(["fork", "diamond", "plain"])
     ring = rng.uniform() < 0.5
+    style = o.flake
+
+    def loop(x, y, r):                                     # an open ring, the lacy look
+        d.ellipse((x - r, y - r, x + r, y + r), outline=255, width=w)
+
+    def hollow(q):                                         # a polygon drawn as its outline
+        for i in range(len(q)):
+            line(q[i], q[(i + 1) % len(q)])
     ring_r = rng.uniform(0.32, 0.5)
     twig = o.branches >= 4
 
@@ -271,6 +505,14 @@ def _snowflake(o: Ornament, img, cx: float, cy: float, R: float, px: float) -> N
         ux, uy = math.cos(a), -math.sin(a)                  # image y runs down
         vx, vy = -uy, ux
         P = lambda s, t=0.0: (cx + R * (s * ux + t * vx), cy + R * (s * uy + t * vy))
+        if style == "petal":                               # each arm a long hollow petal round a spine
+            hollow([P(0.12), P(0.42, 0.13), P(0.9), P(0.42, -0.13)])
+            line(P(0.12), P(0.78))
+            line(P(0.9), P(1.0))
+            for side in (-1, 1):
+                line(P(0.62, side * 0.05), P(0.78, side * 0.2))
+            loop(*P(1.0), max(w, R * 0.05))
+            continue
         line(P(0), P(1))
         for t, L, an in zip(ts, lens, angs):
             for side in (-1, 1):
@@ -279,7 +521,12 @@ def _snowflake(o: Ornament, img, cx: float, cy: float, R: float, px: float) -> N
                 if twig:
                     m = (t + 0.55 * L * math.cos(an), side * 0.55 * L * math.sin(an))
                     line(P(*m), P(m[0] + 0.1, m[1] + side * 0.02))
-        if tip == "fork":
+        if style == "lacy":                                # open loops on the branch ends and the tip
+            for t, L, an in zip(ts, lens, angs):
+                for side in (-1, 1):
+                    loop(*P(t + L * math.cos(an), side * L * math.sin(an)), max(w * 1.6, R * 0.05))
+            hollow([P(0.82), P(0.93, 0.07), P(1.04), P(0.93, -0.07)])
+        elif tip == "fork":
             for side in (-1, 1):
                 line(P(0.9), P(1.0, side * 0.08))
         elif tip == "diamond":
@@ -289,6 +536,12 @@ def _snowflake(o: Ornament, img, cx: float, cy: float, R: float, px: float) -> N
             b = math.radians(90 + 60 * (k + 1))
             q = (cx + R * ring_r * math.cos(b), cy - R * ring_r * math.sin(b))
             line(P(ring_r), q)
+    if style == "lacy":                                    # a ring of little loops round the middle
+        for k in range(12):
+            a = math.radians(15 + 30 * k)
+            loop(cx + R * 0.28 * math.cos(a), cy - R * 0.28 * math.sin(a), max(w * 1.5, R * 0.05))
+    if style == "petal":
+        d.ellipse((cx - R * 0.2, cy - R * 0.2, cx + R * 0.2, cy + R * 0.2), outline=255, width=w)
     if o.center > 0:
         rc = R * o.center / 100
         d.polygon([(cx + rc * math.cos(math.radians(30 + 60 * k)), cy - rc * math.sin(math.radians(30 + 60 * k))) for k in range(6)], fill=255)
@@ -301,6 +554,11 @@ def decos_for(o: Ornament) -> dict:
     return {k: o.decos.get(k, on) for k, _, _, on in DECOS.get(o.shape, [])}
 
 
+def _light(hexc: str) -> bool:
+    r, g, b = (int(hexc[i:i + 2], 16) / 255 for i in (1, 3, 5))
+    return 0.299 * r + 0.587 * g + 0.114 * b > 0.72
+
+
 def colour_of(o: Ornament, part: str) -> str:
     c = o.colors.get(part)
     if c:
@@ -308,14 +566,30 @@ def colour_of(o: Ornament, part: str) -> str:
     if part == "ornament":
         return o.color or BODY.get(o.shape, COLOURS["ornament"])
     if part.startswith("line "):
-        if o.shape == "stocking" and decos_for(o).get("cuff"):      # the name sits on a cream cuff
-            return o.colors.get("text") or "#c0262d"
-        return o.colors.get("text") or o.accent or COLOURS["text"]
-    if part == "rim" and o.accent:
-        return o.accent
+        if o.colors.get("text") or o.accent:
+            return o.colors.get("text") or o.accent
+        on_ = TEXT_ON.get(o.shape)
+        if on_ and decos_for(o).get(on_[0]):              # the name sits on a light part
+            return on_[1]
+        return "#c0262d" if _light(colour_of(o, "ornament")) else COLOURS["text"]
+    if part == "rim":
+        if o.accent:
+            return o.accent
+        return "#c0262d" if _light(colour_of(o, "ornament")) else COLOURS["rim"]
     if part == "inner" and o.shape == "heart":
         return "#f8f4e8"
-    return COLOURS.get(part, "#f8f4e8")
+    if part == "fins":
+        return colour_of(o, "ornament")
+    if part == "loop":
+        return colour_of(o, "cap")
+    c = SHAPE_COLOURS.get(o.shape, {}).get(part) or COLOURS.get(part)
+    return c or "#f8f4e8"
+
+
+def default_colour(o: Ornament, part: str) -> str:
+    """The colour a part has with nothing chosen."""
+    from dataclasses import replace
+    return colour_of(replace(o, colors={}, color="", accent=""), part)
 
 
 def make(o: Ornament, font_data: bytes | None = None, files: bool = False) -> dict:
@@ -326,10 +600,13 @@ def make(o: Ornament, font_data: bytes | None = None, files: bool = False) -> di
     from scipy import ndimage
 
     from . import plate as platemod
+    if o.shape == "ball3d":
+        from .ornament3d import make as make3d
+        return make3d(o, files)
     warnings: list[str] = []
     on = decos_for(o)
     px = max(0.05, o.size * 1.5 / 2000)                    # mm per pixel
-    pad = round((o.hole + 9) / px)
+    pad = round((o.hole + 9 + o.border) / px)
     inlay: dict[str, np.ndarray] = {}                         # part -> mask through the body
     raised_deco: dict[str, np.ndarray] = {}                   # part -> raised mask
     outlines: dict[str, float] = {}
@@ -353,14 +630,14 @@ def make(o: Ornament, font_data: bytes | None = None, files: bool = False) -> di
             inlay["tips"] = shape & (rr > 0.84 * R)
         to_px = None
     else:
-        polys, (bx, by, bw, bh), corner = _shape(o.shape)
+        polys, _, corner = _shape(o.shape)
         deco = _decor(o.shape)
         if o.shape == "tree" and on.get("topper"):
             polys = polys + deco["topper"]["polys"]
         allp = np.vstack([np.asarray(p) for p in polys])
         x0, y0 = allp.min(axis=0)
         x1, y1 = allp.max(axis=0)
-        k = o.size / (x1 - x0) / px                          # pixels per unit
+        k = o.size / max(x1 - x0, y1 - y0) / px              # pixels per unit: size is the longer side
         W, H = round((x1 - x0) * k) + 2 * pad, round((y1 - y0) * k) + 2 * pad
         to_px = lambda x, y: ((x - x0) * k + pad, (y1 - y) * k + pad)
 
@@ -371,8 +648,13 @@ def make(o: Ornament, font_data: bytes | None = None, files: bool = False) -> di
                 dd.polygon([to_px(x, y) for x, y in p], fill=255)
             return np.asarray(im) > 127
         shape = raster(polys)
-        bcx, bcy = to_px(bx, by)
-        tbox = (bcx, bcy, bw * k, bh * k)
+        tb = _shape_box(o.shape)
+        if tb is None:
+            tbox = None
+        else:
+            bx, by, bw, bh = tb
+            bcx, bcy = to_px(bx, by)
+            tbox = (bcx, bcy, bw * k, bh * k)
         for key, g in deco.items():
             if not on.get(key):
                 continue
@@ -395,8 +677,11 @@ def make(o: Ornament, font_data: bytes | None = None, files: bool = False) -> di
                 im = Image.new("L", (W, H), 0)
                 dd = ImageDraw.Draw(im)
                 wpx = max(2, round(max(g["width"] * k, 1.4 / px)))
-                for a, b in g["lines"]:
-                    dd.line([to_px(*a), to_px(*b)], fill=255, width=wpx)
+                for line_ in g["lines"]:
+                    q = [to_px(*pt) for pt in line_]
+                    dd.line(q, fill=255, width=wpx, joint="curve")
+                    for u, v in (q[0], q[-1]):
+                        dd.ellipse((u - wpx / 2, v - wpx / 2, u + wpx / 2, v + wpx / 2), fill=255)
                 m = np.asarray(im) > 127
             elif "outline" in g:
                 outlines[key] = g["outline"]
@@ -436,8 +721,15 @@ def make(o: Ornament, font_data: bytes | None = None, files: bool = False) -> di
             cyt = top - rh - 0.8 / px
             shape = shape | ((xx - mid) ** 2 + (yy - cyt) ** 2 <= rt * rt) | ((np.abs(xx - mid) <= rt) & (yy >= cyt) & (yy <= top + rt))
             holes |= (xx - mid) ** 2 + (yy - cyt) ** 2 <= rh * rh
-    plate_area = shape & ~holes
-    inside_mm = ndimage.distance_transform_edt(plate_area) * px
+    ring = np.zeros_like(shape)
+    if o.border > 0:                                         # the sticker outline, round the edge and the hole
+        bw_ = o.border / px
+        ring = (ndimage.distance_transform_edt(~shape) <= bw_) & ~shape
+        if holes.any():
+            ring |= shape & ~holes & (ndimage.distance_transform_edt(~holes) <= min(bw_, 1.2 / px))
+        inlay = {"border": ring, **inlay}
+    plate_area = (shape | ring) & ~holes
+    inside_mm = ndimage.distance_transform_edt(plate_area & ~ring) * px
     inner = inside_mm > (o.rim_width + 0.6 if o.rim and o.shape != "snowflake" else 0.8)
 
     # Text, laid out by the stencil's layout and fitted into the shape's text box, a mask per line.
@@ -446,7 +738,8 @@ def make(o: Ornament, font_data: bytes | None = None, files: bool = False) -> di
     letter = None
     if o.text_style != "none" and o.text.strip():
         if tbox is None:
-            warnings.append("This snowflake has no centre plate for text; raise \"Centre plate\" to add one.")
+            warnings.append("This snowflake has no centre plate for text; raise \"Centre plate\" to add one." if o.shape == "snowflake"
+                            else f"A {SHAPES[o.shape].lower()} has no room for words, so the text is left off.")
         else:
             st = S.Stencil(text=o.text, font=o.font, align=o.align, line_spacing=o.line_spacing,
                            letter_spacing=o.letter_spacing, lines=o.lines)
@@ -507,6 +800,10 @@ def make(o: Ornament, font_data: bytes | None = None, files: bool = False) -> di
             r = rs / px
             if o.sprinkles == "dots":
                 dd.ellipse((xv - r, yv - r, xv + r, yv + r), fill=255)
+            elif o.sprinkles == "dashes":
+                an = rng.uniform(0, math.pi)
+                w_ = max(2, round(max(0.9, rs * 0.55) / px))
+                dd.line([(xv - r * math.cos(an), yv - r * math.sin(an)), (xv + r * math.cos(an), yv + r * math.sin(an))], fill=255, width=w_)
             elif o.sprinkles == "stars":
                 dd.polygon([(xv + (r if q % 2 == 0 else r * 0.45) * math.cos(math.radians(90 + 36 * q)),
                              yv - (r if q % 2 == 0 else r * 0.45) * math.sin(math.radians(90 + 36 * q))) for q in range(10)], fill=255)
@@ -544,6 +841,23 @@ def make(o: Ornament, font_data: bytes | None = None, files: bool = False) -> di
         order: list[tuple[str, np.ndarray]] = []
         if o.text_style == "raised":
             order += list(line_ink.items())
+        if ring.any():
+            order.append(("border", ring & base))
+        if o.outlines:                                       # thin lines where colours meet, and round raised decorations
+            lw = o.outline_width / px / 2
+            lab = np.zeros(shape.shape, np.int16)
+            for i, (k_, layer, m) in enumerate(parts, start=1):
+                if k_ != "border":
+                    lab[m] = i
+            edge = np.zeros_like(shape)
+            for i in np.unique(lab[lab > 0]):
+                near = ndimage.distance_transform_edt(lab != i) <= lw
+                edge |= near & (lab > 0) & (lab != i)
+            for k_, m in raised_deco.items():
+                if not k_.startswith("sprinkle"):
+                    edge |= (ndimage.distance_transform_edt(~m) <= 2 * lw) & ~m
+            edge &= ~ndimage.binary_dilation(ring, iterations=1) & inner
+            order.append(("outlines", edge))
         order += [(k_, v) for k_, v in raised_deco.items() if k_.startswith("sprinkle")]
         order += [(k_, v) for k_, v in raised_deco.items() if not k_.startswith("sprinkle")]
         if o.rim and o.shape != "snowflake":
@@ -575,7 +889,8 @@ def make(o: Ornament, font_data: bytes | None = None, files: bool = False) -> di
         for k_, layer, m in parts:
             if colour_of(o, k_) != c:
                 continue
-            names.append(k_)
+            if k_ not in names:
+                names.append(k_)
             (top if layer == "raised" else flat).__ior__(m)
         solid = None
         if flat.any():
@@ -618,7 +933,7 @@ def make(o: Ornament, font_data: bytes | None = None, files: bool = False) -> di
     out = {
         "bodies": [{"filament": i + 1, "color": b_["color"], "parts": [label(n) for n in b_["parts"]],
                     "stl": base64.b64encode(_stl(b_["solid"])).decode()} for i, b_ in enumerate(bodies)],
-        "parts": [{"key": k_, "label": label(k_), "layer": layer, "color": colour_of(o, k_)} for k_, layer, _ in parts],
+        "parts": _part_list(o, parts, label),
         "decos": [{"key": k_, "label": lb, "kind": kd, "on": on.get(k_, False)} for k_, lb, kd, _ in DECOS.get(o.shape, [])],
         "preview": _preview(shape, holes, parts, o, colour_of),
         "size_mm": size, "grams": grams, "letter_mm": letter, "warnings": warnings, "filaments": len(bodies),
@@ -630,6 +945,16 @@ def make(o: Ornament, font_data: bytes | None = None, files: bool = False) -> di
             "3mf": _threemf([(f"Filament {i + 1} {b_['color']} ({', '.join(label(n) for n in b_['parts'])})", b_["solid"]) for i, b_ in enumerate(bodies)]),
             "zip": _zip(bodies, label, o),
         }
+    return out
+
+
+def _part_list(o: Ornament, parts, label) -> list:
+    out, seen = [], set()
+    for k_, layer, _ in parts:
+        if k_ in seen:
+            continue
+        seen.add(k_)
+        out.append({"key": k_, "label": label(k_), "layer": layer, "color": colour_of(o, k_), "default": default_colour(o, k_)})
     return out
 
 
