@@ -212,3 +212,66 @@ def test_web_fonts():
                     files={"font_file": ("p.ttf", ttf, "font/ttf")})
     assert r.status_code == 200, r.text
     assert client.post("/api/stencil/font", files={"file": ("x.ttf", b"nope", "font/ttf")}).status_code == 400
+
+
+# ---------------------------------------------------------------- plate shapes and reading stencils back
+
+def test_outline_uses_less_plastic_and_stays_one_piece():
+    text = "GRANDMA\nand\nGRANDPA"
+    rect = S.make(S.options({"text": text, "width": 80, "border": 5}))
+    hug = S.make(S.options({"text": text, "width": 80, "border": 5, "shape": "outline"}))
+    round_ = S.make(S.options({"text": text, "width": 80, "border": 5, "shape": "rounded"}))
+    assert hug["grams"] < round_["grams"] < rect["grams"]
+    assert hug["grams"] < 0.85 * rect["grams"]
+    assert hug["rect_grams"] == pytest.approx(rect["grams"], rel=0.06)
+    for r in (hug, round_):
+        assert len(mesh(r).split()) == 1 and mesh(r).is_watertight
+
+
+def test_outline_joins_far_apart_lines_with_bars():
+    r = S.make(S.options({"text": "BOB\n\n\n\nTHE BUILDER", "width": 120, "border": 3, "shape": "outline", "tie": 6}))
+    assert r["ties"] >= 1
+    assert len(mesh(r).split()) == 1
+
+
+def test_outline_hanging_tab():
+    plain = S.make(S.options({"text": "HELLO", "width": 80, "border": 4, "shape": "outline"}))
+    hung = S.make(S.options({"text": "HELLO", "width": 80, "border": 4, "shape": "outline", "hang": True}))
+    assert hung["size_mm"][1] > plain["size_mm"][1] + 5
+    assert len(mesh(hung).split()) == 1
+
+
+def test_a_stencil_model_reads_back_at_its_own_size():
+    made = S.make(S.options({"text": "GRANDMA", "font": "stencil", "width": 90, "thickness": 0.8}))
+    stl = base64.b64decode(made["stl"])
+    info = S.read_document(stl, "old.stl")
+    assert info["stencil"] and info["thickness_mm"] == pytest.approx(0.8)
+    assert info["width_mm"] == pytest.approx(90, abs=0.5)
+    assert info["holes"] >= 7
+    again = S.make(S.options({"mode": "picture", "width": info["width_mm"], "thickness": 0.8}), stl, "old.stl")
+    assert again["size_mm"][0] == pytest.approx(made["size_mm"][0], abs=0.6)      # same cuts, same border: same plate
+    lean = S.make(S.options({"mode": "picture", "width": info["width_mm"], "thickness": 0.8, "shape": "outline", "border": 4}), stl, "old.stl")
+    assert lean["grams"] < 0.8 * again["grams"]
+    import json as _json
+    _json.dumps(info)                                                                 # plain numbers for the web
+
+
+def test_a_model_that_isnt_a_stencil():
+    box = trimesh.creation.box((30, 30, 30)).export(file_type="stl")
+    with pytest.raises(ValueError, match="flat stencil"):
+        S.read_document(box, "cube.stl")
+    plate = trimesh.creation.box((30, 30, 1)).export(file_type="stl")
+    with pytest.raises(ValueError, match="no holes"):
+        S.read_document(plate, "plate.stl")
+
+
+def test_web_reads_a_stencil_model():
+    made = S.make(S.options({"text": "HI", "width": 40}))
+    stl = base64.b64decode(made["stl"])
+    r = client.post("/api/stencil/read", files={"file": ("hi.stl", stl, "model/stl")})
+    assert r.status_code == 200, r.text
+    assert r.json()["stencil"] is True
+    r = client.post("/api/stencil", data={"opts": json.dumps({"mode": "picture", "width": r.json()["width_mm"], "shape": "outline", "border": 3})},
+                    files={"file": ("hi.stl", stl, "model/stl")})
+    assert r.status_code == 200, r.text
+    assert r.json()["grams"] < r.json()["rect_grams"]

@@ -564,6 +564,16 @@ it (`enclosure/stencil.py`).
   with Invert); the automatic threshold is Otsu's, taking the middle when a picture is pure black
   and white. Specks are dropped and cuts can be thickened. A border with rounded corners goes round
   it, with an optional hanging hole in a tab at the top.
+- **Plate shape.** A rectangle (with rounded corners), a rounded outline (the convex hull of the
+  cuts plus the border) or one that follows the cuts: the cuts grown by the border, closed so small
+  gaps between letters fill in, and smoothed so the edge doesn't ripple round every letter (it never
+  comes nearer a cut than 75 % of the border). Parts that end up separate (lines far apart) are
+  joined to the biggest by straight bars ("Joining bars", 8 mm). "Use the least plastic" picks the
+  outline with a 4 mm border; the result says how many grams that saves against a rectangle, or
+  against the stencil you uploaded. A hanging hole on an outline gets its own round tab.
+- **Existing stencils.** Upload a flat stencil model (STL, 3MF or OBJ): it's laid flat, sliced at
+  half its thickness, and its holes become the picture at their real size and thickness, ready for
+  a new plate shape.
 - **Bridges.** Every piece of plate the cuts separate from the border (the middle of an O, A, 4 or
   8) gets bridges across the cut to the nearest plate: a pair on opposite sides or one, up and down,
   side to side or whichever is shortest, near the middle of the piece. Pieces under a set area are

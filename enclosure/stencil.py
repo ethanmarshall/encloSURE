@@ -69,6 +69,7 @@ FONTS = _font_list()
 MAX_FONT_BYTES = 15 * 1024 * 1024
 PICTURES = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".tif", ".tiff"}
 DOCUMENTS = {".pdf", ".docx", ".txt", ".md"}
+MESHES = {".stl", ".3mf", ".obj"}           # an existing flat stencil: its holes are read back
 MAX_BYTES = 25 * 1024 * 1024
 MAX_PIXELS = 2400                       # along the longest side of the plate
 NOZZLE_MIN = 0.8                        # cuts or plate strips narrower than this print badly
@@ -83,8 +84,10 @@ class Stencil:
     width: float = 150.0                # the artwork fits inside width x height (mm); 0 height = any
     height: float = 0.0
     thickness: float = 1.2
-    border: float = 10.0
+    border: float = 10.0                # plate around the cuts: the rectangle's border, or the margin of an outline
     corner: float = 3.0
+    shape: str = "rectangle"            # rectangle | rounded (hull of the cuts) | outline (follows the cuts)
+    tie: float = 8.0                    # width of the bars joining separate parts of an outline
     bridge: float = 1.5                 # bridge width
     bridges: str = "pair"               # pair | one
     direction: str = "vertical"         # vertical | horizontal | shortest
@@ -103,8 +106,8 @@ class Stencil:
 
 LIMITS = {"width": (10, 1000), "height": (0, 1000), "thickness": (0.4, 10), "border": (2, 60), "corner": (0, 40),
           "bridge": (0.6, 10), "min_island": (0, 500), "threshold": (-1, 255), "smooth": (0, 3), "min_speck": (0, 50),
-          "thicken": (0, 3), "page": (1, 9999)}
-CHOICES = {"mode": ("text", "picture"), "font": tuple(FONTS) + ("upload",), "align": ("left", "center", "right"),
+          "thicken": (0, 3), "page": (1, 9999), "tie": (2, 30)}
+CHOICES = {"shape": ("rectangle", "rounded", "outline"), "mode": ("text", "picture"), "font": tuple(FONTS) + ("upload",), "align": ("left", "center", "right"),
            "bridges": ("pair", "one"), "direction": ("vertical", "horizontal", "shortest")}
 
 
@@ -149,6 +152,11 @@ def read_document(data: bytes, name: str) -> dict:
     if ext in PICTURES:
         _open_picture(data)
         return {"kind": "picture", "text": None, "pages": 1}
+    if ext in MESHES:
+        got = mesh_holes(data, ext)
+        return {"kind": "picture", "text": None, "pages": 1, "stencil": True, "width_mm": got["width_mm"],
+                "height_mm": got["height_mm"], "thickness_mm": got["thickness_mm"], "holes": got["holes"],
+                "volume_cm3": got["volume_cm3"]}
     if ext in (".txt", ".md"):
         return {"kind": "text", "text": _decode(data)[:2000], "pages": 1}
     if ext == ".docx":
@@ -165,7 +173,60 @@ def read_document(data: bytes, name: str) -> dict:
             pdf.close()
     if ext == ".svg":
         raise ValueError("SVG isn't read here; export it as a PNG (any size works) and upload that")
-    raise ValueError("send a picture (PNG, JPG, WEBP, GIF, BMP, TIFF) or a document (PDF, Word .docx, .txt)")
+    raise ValueError("send a picture (PNG, JPG, WEBP, GIF, BMP, TIFF), a document (PDF, Word .docx, .txt) "
+                     "or a stencil you already have (STL, 3MF, OBJ)")
+
+
+def mesh_holes(data: bytes, ext: str) -> dict:
+    """An existing flat stencil (STL, 3MF, OBJ) read back: its holes as a black-on-white picture at
+    10 pixels a millimetre, and their real size, so it can be remade with a different plate."""
+    import manifold3d as mf
+    import trimesh
+    from PIL import Image, ImageDraw
+    from scipy import ndimage
+    try:
+        m = trimesh.load(io.BytesIO(data), file_type=ext.lstrip("."), force="mesh")
+    except Exception:
+        raise ValueError("that model couldn't be read") from None
+    if not isinstance(m, trimesh.Trimesh) or not len(m.faces):
+        raise ValueError("that model has no triangles in it")
+    ex = m.extents
+    # Lay it flat: its thinnest direction becomes up.
+    thin = int(np.argmin(ex))
+    if thin != 2:
+        order = [i for i in range(3) if i != thin] + [thin]
+        m.vertices = m.vertices[:, order]
+        m.fix_normals()
+        ex = m.extents
+    if ex[2] > 0.3 * min(ex[0], ex[1]) or ex[2] > 12:
+        raise ValueError(f"that doesn't look like a flat stencil ({ex[0]:.0f} × {ex[1]:.0f} × {ex[2]:.1f} mm)")
+    M = mf.Manifold(mf.Mesh(vert_properties=np.asarray(m.vertices, np.float32), tri_verts=np.asarray(m.faces, np.uint32)))
+    if M.is_empty():
+        raise ValueError("that model isn't a closed solid, so its holes can't be read")
+    lo, hi = m.bounds
+    cs = M.slice(float((lo[2] + hi[2]) / 2))
+    polys = [np.asarray(p) for p in cs.to_polygons() if len(p) >= 3]
+    if not polys:
+        raise ValueError("that model has nothing at half its thickness")
+    k = 10.0                                    # pixels a millimetre
+    x0, y0, x1, y1 = cs.bounds()
+    w, h = int((x1 - x0) * k) + 3, int((y1 - y0) * k) + 3
+    if w * h > 40_000_000:
+        k = k * math.sqrt(40_000_000 / (w * h))
+        w, h = int((x1 - x0) * k) + 3, int((y1 - y0) * k) + 3
+    solid = np.zeros((h, w), bool)
+    for p in polys:                             # even-odd: each loop flips what's inside it
+        im = Image.new("1", (w, h), 0)
+        ImageDraw.Draw(im).polygon([((x - x0) * k + 1, (y1 - y) * k + 1) for x, y in p], fill=1)
+        solid ^= np.asarray(im, bool)
+    holes = ndimage.binary_fill_holes(solid) & ~solid
+    n = int(ndimage.label(holes)[1])
+    if not holes.any():
+        raise ValueError("that model has no holes through it, so there's nothing to cut")
+    ys, xs = np.nonzero(holes)
+    grey = Image.fromarray(np.where(holes, 0, 255).astype(np.uint8))
+    return {"image": grey, "width_mm": round(float(xs.max() - xs.min() + 1) / k, 2), "height_mm": round(float(ys.max() - ys.min() + 1) / k, 2),
+            "thickness_mm": round(float(ex[2]), 2), "holes": n, "volume_cm3": round(float(M.volume()) / 1000, 3)}
 
 
 def _decode(data: bytes) -> str:
@@ -326,8 +387,10 @@ def _grey_picture(data: bytes, name: str, s: Stencil):
             pdf.close()
     elif ext in PICTURES:
         im = _open_picture(data)
+    elif ext in MESHES:
+        return mesh_holes(data, ext)["image"]
     else:
-        raise ValueError("use a picture (PNG, JPG, ...) or a PDF page here; a Word or text file gives its text instead")
+        raise ValueError("use a picture (PNG, JPG, ...), a PDF page or a stencil model here; a Word or text file gives its text instead")
     if im.mode in ("RGBA", "LA", "P"):
         im = im.convert("RGBA")
         bg = Image.new("RGBA", im.size, (255, 255, 255, 255))
@@ -415,21 +478,30 @@ def make(s: Stencil, data: bytes | None = None, name: str = "", font_data: bytes
     if not ink_art.any():
         raise ValueError("everything was too small to cut at this size; make it bigger or lower 'Drop specks'")
 
-    # The plate: border, rounded corners, hanging tab.
+    # The plate: a rectangle with rounded corners, or a shape that follows the cuts.
     b = round(s.border / px)
     tb = round(tab / px)
-    W, H = aw + 2 * b, ah + 2 * b + tb
-    shape_im = Image.new("L", (W, H), 0)
-    ImageDraw.Draw(shape_im).rounded_rectangle((0, 0, W - 1, H - 1), radius=round(s.corner / px), fill=255)
-    plate = np.asarray(shape_im) > 127
+    pad = b if s.shape == "rectangle" else round(2.5 * b) + 4    # an outline needs room to be smoothed
+    W, H = aw + 2 * pad, ah + 2 * pad + tb
     ink = np.zeros((H, W), bool)
-    ink[tb + b: tb + b + ah, b: b + aw] = ink_art
-    if s.hang:
-        cx, cy, r = W / 2, tb / 2 + b * 0.25, 2.5 / px
-        yy, xx = np.ogrid[:H, :W]
-        ink |= (xx - cx) ** 2 + (yy - cy) ** 2 <= r * r
+    ink[tb + pad: tb + pad + ah, pad: pad + aw] = ink_art
+    ties = 0
+    if s.shape == "rectangle":
+        shape_im = Image.new("L", (W, H), 0)
+        ImageDraw.Draw(shape_im).rounded_rectangle((0, 0, W - 1, H - 1), radius=round(s.corner / px), fill=255)
+        plate = np.asarray(shape_im) > 127
+        if s.hang:
+            cx, cy, r = W / 2, tb / 2 + b * 0.25, 2.5 / px
+            yy, xx = np.ogrid[:H, :W]
+            ink |= (xx - cx) ** 2 + (yy - cy) ** 2 <= r * r
+    else:
+        plate, ties = _outline(ink, b, s, px)
+        if s.hang:
+            plate, ink = _hang_tab(plate, ink, px)
     mat = plate & ~ink
-    anchor = (tb + b + ah // 2, max(1, b // 2))                # a pixel of the border, left side, halfway down
+    ys_, xs_ = np.nonzero(mat)
+    k_ = int(np.argmin(xs_))
+    anchor = (int(ys_[k_]), int(xs_[k_]))                       # the leftmost bit of plate: always on the outer edge
 
     mat, bridges, tied, dropped, stranded = _bridge(mat, anchor, s, px)
     if s.mirror:
@@ -444,7 +516,11 @@ def make(s: Stencil, data: bytes | None = None, name: str = "", font_data: bytes
     stl, tri = _extrude(cs, s.thickness)
     bounds = cs.bounds()
     size = [round(bounds[2] - bounds[0], 2), round(bounds[3] - bounds[1], 2), s.thickness]
-    grams = round(cs.area() * s.thickness / 1000 * platemod.DENSITY.get(s.material, 1.25), 1)
+    density = platemod.DENSITY.get(s.material, 1.25)
+    grams = round(cs.area() * s.thickness / 1000 * density, 1)
+    # The same cuts in a plain rectangle with this border, for comparison.
+    rect_mm2 = (art_w + 2 * s.border) * (art_h + 2 * s.border + tab) - float(ink_art.sum()) * px * px
+    rect_grams = round(rect_mm2 * s.thickness / 1000 * density, 1)
 
     warnings = []
     cut = plate & ~mat
@@ -471,10 +547,83 @@ def make(s: Stencil, data: bytes | None = None, name: str = "", font_data: bytes
                             "make it wider or use fewer words per line.")
     return {
         "stl": base64.b64encode(stl).decode(), "svg": _svg(cs), "preview": _preview(plate, mat, ink, bridges, s.mirror),
-        "size_mm": size, "grams": grams, "triangles": tri, "pixel_mm": round(px, 3), "threshold": int(t),
+        "size_mm": size, "grams": grams, "rect_grams": rect_grams, "shape": s.shape, "ties": ties, "triangles": tri, "pixel_mm": round(px, 3), "threshold": int(t),
         "islands": tied, "bridges": len(bridges), "dropped_islands": dropped, "dropped_specks": dropped_specks,
         "letter_mm": letter, "warnings": warnings,
     }
+
+
+def _outline(ink: np.ndarray, b: int, s: Stencil, px: float):
+    """A plate that follows the cuts at *b* pixels: "outline" hugs them (smoothed so the edge doesn't
+    wiggle round every letter), "rounded" wraps their convex hull. Separate parts are joined by bars."""
+    from PIL import Image, ImageDraw
+    from scipy import ndimage
+    if s.shape == "rounded":
+        from scipy.spatial import ConvexHull
+        edge = ink & ~ndimage.binary_erosion(ink)
+        ys, xs = np.nonzero(edge)
+        pts = np.column_stack([xs, ys])
+        if len(pts) > 20000:
+            pts = pts[np.random.default_rng(0).choice(len(pts), 20000, replace=False)]
+        try:
+            hull = pts[ConvexHull(pts).vertices]
+            im = Image.new("1", (ink.shape[1], ink.shape[0]), 0)
+            ImageDraw.Draw(im).polygon([tuple(map(float, p)) for p in hull], fill=1)
+            base = np.asarray(im, bool) | ink
+        except Exception:                        # all in a line: just the cuts
+            base = ink
+        plate = ndimage.distance_transform_edt(~base) <= b
+        return ndimage.binary_fill_holes(plate), 0
+    c = b                                        # closing: gaps up to 2 x (margin + this) between letters fill in
+    near = ndimage.distance_transform_edt(~ink)
+    grown = near <= b + c
+    plate = ndimage.distance_transform_edt(grown) > c
+    # Then a blur takes out the ripple along the tops of letters (cut a little low, at 0.45, so it doesn't
+    # shrink the plate); the plate never gets closer to a cut than 75 % of the margin.
+    plate = (ndimage.gaussian_filter(plate.astype(np.float32), sigma=max(1.0, 0.9 * b)) > 0.45) | (near <= 0.75 * b)
+    plate = ndimage.binary_fill_holes(plate | ink)
+    return _join(plate, max(2, round(s.tie / px)))
+
+
+def _join(plate: np.ndarray, w: int):
+    """Join separate pieces of plate to the biggest with straight bars *w* pixels wide, each from the
+    nearest point to the nearest point."""
+    from PIL import Image, ImageDraw
+    from scipy import ndimage
+    ties = 0
+    for _ in range(60):
+        lab, n = ndimage.label(plate, structure=np.ones((3, 3)))
+        if n <= 1:
+            break
+        sizes = ndimage.sum(plate, lab, index=np.arange(1, n + 1))
+        main = lab == int(np.argmax(sizes)) + 1
+        dist, idx = ndimage.distance_transform_edt(~main, return_indices=True)
+        dd = np.where(plate & ~main, dist, np.inf)
+        p = np.unravel_index(int(np.argmin(dd)), dd.shape)
+        q = (int(idx[0][p]), int(idx[1][p]))
+        im = Image.new("1", (plate.shape[1], plate.shape[0]), 0)
+        d = ImageDraw.Draw(im)
+        d.line([(p[1], p[0]), (q[1], q[0])], fill=1, width=w)
+        for x, y in ((p[1], p[0]), (q[1], q[0])):
+            d.ellipse((x - w / 2, y - w / 2, x + w / 2, y + w / 2), fill=1)
+        plate = plate | np.asarray(im, bool)
+        ties += 1
+    return plate, ties
+
+
+def _hang_tab(plate: np.ndarray, ink: np.ndarray, px: float):
+    """A round tab with a 5 mm hole on top of an outline plate, above its middle."""
+    H, W = plate.shape
+    cols = np.nonzero(plate.any(axis=0))[0]
+    cx = int(cols[np.argmin(np.abs(cols - (cols.min() + cols.max()) / 2))])
+    top = int(np.nonzero(plate[:, cx])[0].min())
+    r_hole, r_tab = 2.5 / px, 5.5 / px
+    cy = max(r_tab + 1, top - r_hole - 1.5 / px)
+    yy, xx = np.ogrid[:H, :W]
+    tab = ((xx - cx) ** 2 + (yy - cy) ** 2 <= r_tab ** 2) | ((np.abs(xx - cx) <= r_tab) & (yy >= cy) & (yy <= top + r_tab))
+    plate = plate | tab
+    ink = ink | ((xx - cx) ** 2 + (yy - cy) ** 2 <= r_hole ** 2)
+    return plate, ink
 
 
 def _bridge(mat, anchor, s: Stencil, px: float):

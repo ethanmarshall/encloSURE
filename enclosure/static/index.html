@@ -1039,8 +1039,8 @@
       <label class="f">Lines<select id="st_align"><option value="center">Centred</option><option value="left">Left</option><option value="right">Right</option></select></label>
     </div>
     <div id="st_picbox" hidden>
-      <label class="f">Picture (PNG, JPG, ...), PDF, Word .docx or .txt<input type="file" id="st_file" accept="image/*,.pdf,.docx,.txt,.md"></label>
-      <p class="hint">Word and text files give their text (then it switches to Text). A PDF page is used as a picture. Pictures work best with a plain light background; a logo or black and white drawing is ideal.</p>
+      <label class="f">Picture (PNG, JPG, ...), PDF, Word .docx, .txt, or a stencil you already have (STL, 3MF, OBJ)<input type="file" id="st_file" accept="image/*,.pdf,.docx,.txt,.md,.stl,.3mf,.obj"></label>
+      <p class="hint">Word and text files give their text (then it switches to Text). A PDF page is used as a picture. A stencil model keeps its holes at their real size, so you can give it a new plate. Pictures work best with a plain light background; a logo or black and white drawing is ideal.</p>
       <div class="grid g2">
         <label class="f" id="st_pagebox" hidden>PDF page<input id="st_page" type="number" min="1" step="1" value="1"></label>
         <label class="f">Threshold (0 to 255, blank = automatic)<input id="st_threshold" type="number" min="0" max="255" step="1" placeholder="automatic"></label>
@@ -1052,13 +1052,16 @@
     <div id="st_doc"></div>
   </fieldset>
   <fieldset>
-    <legend>Size</legend>
+    <legend>Size and plate</legend>
+    <div class="links" style="align-items:center;margin:2px 0 8px"><button class="plain" type="button" id="st_lean">Use the least plastic</button><span class="hint" id="st_leansay" style="margin:0">A plate that follows the cuts with a 4 mm border.</span></div>
     <div class="grid g2">
+      <label class="f">Plate shape<select id="st_shape"><option value="rectangle" selected>Rectangle</option><option value="rounded">Rounded outline</option><option value="outline">Follow the cuts (least plastic)</option></select></label>
+      <label class="f" id="st_tiebox" hidden>Joining bars (mm)<input id="st_tie" type="number" min="2" max="30" step="0.5" value="8"></label>
       <label class="f">Artwork width (mm)<input id="st_width" type="number" min="10" max="1000" step="1" value="150"></label>
       <label class="f">Height limit (mm, blank = none)<input id="st_height" type="number" min="0" max="1000" step="1" placeholder="none"></label>
       <label class="f">Thickness (mm)<input id="st_thick" type="number" min="0.4" max="10" step="0.2" value="1.2"></label>
-      <label class="f">Border (mm)<input id="st_border" type="number" min="2" max="60" step="1" value="10"></label>
-      <label class="f">Corner radius (mm)<input id="st_corner" type="number" min="0" max="40" step="1" value="3"></label>
+      <label class="f">Border around the cuts (mm)<input id="st_border" type="number" min="2" max="60" step="0.5" value="10"></label>
+      <label class="f" id="st_cornerbox">Corner radius (mm)<input id="st_corner" type="number" min="0" max="40" step="1" value="3"></label>
       <label class="f">Thicken cuts (mm)<input id="st_thicken" type="number" min="0" max="3" step="0.1" value="0"></label>
       <label class="f">Printer<select id="st_printer"><option value="bambu-h3c" selected>Bambu H3C (330 x 320)</option><option value="bambu-x1">Bambu X1 / P1 (256 x 256)</option><option value="prusa-mk4">Prusa MK4 / MK3 (250 x 210)</option><option value="prusa-mini">Prusa Mini (180 x 180)</option><option value="ender-3">Ender 3 (220 x 220)</option><option value="prusa-xl">Prusa XL (360 x 360)</option><option value="voron-350">Voron 350</option></select></label>
       <label class="f">Plastic<select id="st_mat"><option>PETG</option><option>PLA</option><option>ABS</option><option>ASA</option></select></label>
@@ -3712,6 +3715,7 @@ function stOpts() {
   return {
     mode: stMode(), text: $("#st_text").value, font: stMine() ? "upload" : st.font, align: $("#st_align").value,
     width: num("#st_width"), height: num("#st_height") ?? 0, thickness: num("#st_thick"), border: num("#st_border"),
+    shape: $("#st_shape").value, tie: num("#st_tie"),
     corner: num("#st_corner"), thicken: num("#st_thicken"), bridge: num("#st_bridge"), bridges: $("#st_bridges").value,
     direction: $("#st_dir").value, min_island: num("#st_island"), threshold: num("#st_threshold") ?? -1,
     invert: $("#st_invert").checked, smooth: num("#st_smooth"), min_speck: num("#st_speck"), mirror: $("#st_mirror").checked,
@@ -3851,16 +3855,28 @@ function stShow() {
   const lines = [
     h("div", { class: "dims" }, h("b", {}, `${r.size_mm[0]} × ${r.size_mm[1]} × ${r.size_mm[2]} mm`), `, about ${r.grams} g of ${$("#st_mat").value}`,
       r.letter_mm ? `, capital letters ${r.letter_mm} mm tall` : ""),
+    st.orig && stMode() === "picture" ? (() => {
+      const g = +(st.orig.cm3 * ({ PETG: 1.27, PLA: 1.24, ABS: 1.04, ASA: 1.07 }[$("#st_mat").value] || 1.25)).toFixed(1);
+      if (Math.abs(g - r.grams) < 0.1) return h("p", { class: "hint", style: "margin:2px 0" }, `The same plastic as your original ${st.orig.name} (${g} g). Press "Use the least plastic" to trim it.`);
+      return h("p", { class: "hint", style: "margin:2px 0" }, g > r.grams ? h("b", { style: "color:var(--ok)" }, `${(g - r.grams).toFixed(1)} g less`) : h("b", {}, `${(r.grams - g).toFixed(1)} g more`),
+        ` than your original ${st.orig.name} (${g} g).`);
+    })()
+    : r.shape !== "rectangle" && r.rect_grams > r.grams
+      ? h("p", { class: "hint", style: "margin:2px 0" }, h("b", { style: "color:var(--ok)" }, `${(r.rect_grams - r.grams).toFixed(1)} g less`), ` than a rectangle with the same border (${r.rect_grams} g)` + (r.ties ? `; ${r.ties} bar(s) join the separate parts.` : "."))
+      : r.shape === "rectangle" ? h("p", { class: "hint", style: "margin:2px 0" }, "To use less plastic, set Plate shape to \"Follow the cuts\" or press \"Use the least plastic\".") : null,
     h("img", { id: "st_preview", src: "data:image/png;base64," + r.preview, alt: "Flat view of the stencil: plate in teal, holes in white, bridges in red" }),
     h("p", { class: "hint" }, r.bridges ? `${r.islands} loose piece(s) held by ${r.bridges} bridge(s), in red.` : "Nothing needed bridges.",
       r.dropped_islands ? ` ${r.dropped_islands} tiny piece(s) cut away.` : "", r.dropped_specks ? ` ${r.dropped_specks} speck(s) ignored.` : "",
       stMode() === "picture" ? ` Threshold ${r.threshold}.` : ""),
     ...r.warnings.map(w => msg("warn", w)),
   ];
-  report.replaceChildren(...lines);
+  report.replaceChildren(...lines.filter(Boolean));
 }
 for (const el of $$("[name=st_mode]")) el.onchange = () => { stModeShow(); stSoon(); };
-for (const id of ["#st_text", "#st_align", "#st_width", "#st_height", "#st_thick", "#st_border", "#st_corner", "#st_thicken", "#st_bridge",
+function stShapeShow() { const sh = $("#st_shape").value; $("#st_cornerbox").hidden = sh !== "rectangle"; $("#st_tiebox").hidden = sh !== "outline"; }
+$("#st_shape").addEventListener("change", stShapeShow);
+$("#st_lean").onclick = () => { $("#st_shape").value = "outline"; $("#st_border").value = 4; stShapeShow(); stMake(); };
+for (const id of ["#st_text", "#st_align", "#st_shape", "#st_tie", "#st_width", "#st_height", "#st_thick", "#st_border", "#st_corner", "#st_thicken", "#st_bridge",
   "#st_bridges", "#st_dir", "#st_island", "#st_threshold", "#st_invert", "#st_smooth", "#st_speck", "#st_mirror", "#st_hang", "#st_page", "#st_printer", "#st_mat"]) {
   $(id).addEventListener(/^(SELECT)$/.test($(id).tagName) || $(id).type === "checkbox" ? "change" : "input", stSoon);
 }
@@ -3873,7 +3889,12 @@ $("#st_file").onchange = async () => {
   if (!res.ok) { $("#st_say").textContent = await errorOf(res); return; }
   const d = await res.json();
   $("#st_say").textContent = "";
-  if (d.kind === "text") {
+  st.orig = null;
+  if (d.stencil) {
+    st.file = f; st.orig = { name: f.name, cm3: d.volume_cm3 }; $("#st_pagebox").hidden = true;
+    $("#st_width").value = d.width_mm; $("#st_height").value = ""; $("#st_thick").value = d.thickness_mm; $("#st_threshold").value = ""; $("#st_invert").checked = false;
+    $("#st_doc").replaceChildren(msg("ok", `Read ${d.holes} hole(s) from ${f.name}: ${d.width_mm} × ${d.height_mm} mm of cuts, ${d.thickness_mm} mm thick. The cuts stay that size; pick a plate shape below or press "Use the least plastic".`));
+  } else if (d.kind === "text") {
     $("#st_text").value = d.text || ""; $("#st_m_text").checked = true; stModeShow();
     $("#st_doc").replaceChildren(msg("ok", `Took the text from ${f.name}. Edit it above if you like.`));
     if (!d.text) $("#st_doc").replaceChildren(msg("warn", `${f.name} has no text in it.`));
