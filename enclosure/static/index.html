@@ -149,6 +149,16 @@
   .lrow .ln small { color: var(--muted); font-weight: 400; }
   .lrow input, .lrow select { padding: 4px 6px; font-size: 12.5px; min-width: 0; }
   .lrow .more { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr auto; gap: 6px; }
+  .oshapes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .oshapes button { padding: 8px 4px; border-radius: 9px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); font-size: 12.5px; display: flex; flex-direction: column; align-items: center; gap: 3px; }
+  .oshapes button svg { width: 30px; height: 30px; fill: var(--muted); }
+  .oshapes button[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--ring); }
+  .oshapes button[aria-pressed="true"] svg { fill: #c0262d; }
+  .colors { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .colors input[type=color] { width: 44px; height: 32px; padding: 2px; border-radius: 8px; }
+  .swatches { display: flex; gap: 4px; }
+  .swatches button { width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--line); padding: 0; }
+  #or_preview { max-width: 340px; width: 100%; display: block; margin: 8px 0; filter: drop-shadow(0 4px 8px rgba(15,23,42,.18)); }
   .fontbar { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin: 8px 0 4px; }
   .fontbar input { width: 170px; padding: 6px 9px; }
   .fchips { display: flex; gap: 5px; flex-wrap: wrap; margin: 4px 0 6px; }
@@ -283,6 +293,7 @@
     <button role="tab" aria-selected="false" data-tab="print">Print <span id="platecount"></span></button>
     <button role="tab" aria-selected="false" data-tab="optimize">Optimize</button>
     <button role="tab" aria-selected="false" data-tab="stencil">Stencil</button>
+    <button role="tab" aria-selected="false" data-tab="ornament">Ornament</button>
     <a class="tablink" href="quote/" title="PrintQuote: price and quote 3D prints, sliced with PrusaSlicer">Print quote</a>
     <button role="tab" aria-selected="false" data-tab="guide">Design guide</button>
   </div>
@@ -1109,6 +1120,64 @@
   </fieldset>
 </form>
 
+<form id="ornform" autocomplete="off" novalidate hidden>
+  <p class="intro">Design a Christmas ornament to print: pick a shape, add a name or a year, and print it in one colour or two. The 3D view and the picture update as you go.</p>
+  <fieldset class="first">
+    <legend>Shape</legend>
+    <div class="oshapes" id="or_shapes" role="group" aria-label="Shape"></div>
+    <div id="or_flake" hidden>
+      <div class="links" style="align-items:center;margin-top:8px"><button class="plain" type="button" id="or_newflake">New snowflake</button><span class="hint" style="margin:0">Each press draws a different one.</span></div>
+      <div class="grid g2">
+        <label class="f">Branches per arm<input id="or_branches" type="number" min="1" max="5" step="1" value="3"></label>
+        <label class="f">Line width (mm)<input id="or_stroke" type="number" min="1" max="8" step="0.2" value="2.6"></label>
+        <label class="f">Centre plate (% of size, 0 = none)<input id="or_center" type="number" min="0" max="70" step="5" value="45"></label>
+      </div>
+    </div>
+  </fieldset>
+  <fieldset>
+    <legend>Words</legend>
+    <div class="fchips" id="or_presets" role="group" aria-label="Ideas"></div>
+    <label class="f">Text (Enter starts a new line)<textarea id="or_text" rows="3" maxlength="300"></textarea></label>
+    <div class="grid g2">
+      <label class="f">Font<select id="or_font"></select></label>
+      <label class="f">Text is<select id="or_style"><option value="raised">Raised (two colours)</option><option value="cut">Cut through</option><option value="none">No text</option></select></label>
+      <div class="f"><span class="lbl">Text size <b id="or_tsv">90 %</b></span><input id="or_tsize" type="range" min="20" max="100" step="1" value="90" aria-label="Text size"></div>
+      <div class="f"><span class="lbl">Move text up or down <b id="or_tyv">0 mm</b></span><input id="or_ty" type="range" min="-30" max="30" step="0.5" value="0" aria-label="Move text"></div>
+      <label class="f">Line up<select id="or_align"><option value="center">Centred</option><option value="left">Left</option><option value="right">Right</option><option value="justify">Same width</option></select></label>
+      <div class="f"><span class="lbl">Line spacing <b id="or_lsv">110 %</b></span><input id="or_lspace" type="range" min="50" max="250" step="5" value="110" aria-label="Line spacing"></div>
+    </div>
+    <div id="or_lines"></div>
+  </fieldset>
+  <fieldset>
+    <legend>Size and colours</legend>
+    <div class="grid g2">
+      <label class="f">Width (mm)<input id="or_size" type="number" min="30" max="250" step="1" value="80"></label>
+      <label class="f">Base thickness (mm)<input id="or_base" type="number" min="0.8" max="8" step="0.2" value="2.4"></label>
+      <label class="f">Raised height (mm)<input id="or_raised" type="number" min="0" max="5" step="0.2" value="1.2"></label>
+      <label class="f">Hang it by<select id="or_hang"><option value="tab">A tab on top</option><option value="hole">A hole in the shape</option><option value="none">Nothing</option></select></label>
+      <label class="f">Hole (mm)<input id="or_hole" type="number" min="2" max="10" step="0.5" value="4"></label>
+      <label class="f">Rim width (mm)<input id="or_rimw" type="number" min="0.8" max="6" step="0.2" value="2"></label>
+    </div>
+    <label class="check"><input type="checkbox" id="or_rim" checked> Raised rim around the edge</label>
+    <div class="colors" style="margin:8px 0">
+      <label class="f" style="margin:0">Ornament<input type="color" id="or_color" value="#c0262d"></label>
+      <label class="f" style="margin:0">Raised parts<input type="color" id="or_accent" value="#f8f4e8"></label>
+      <div class="swatches" id="or_swatches" aria-label="Colour ideas"></div>
+    </div>
+    <div class="grid g2">
+      <label class="f">Printer<select id="or_printer"><option value="bambu-h3c" selected>Bambu H3C (330 x 320)</option><option value="bambu-x1">Bambu X1 / P1 (256 x 256)</option><option value="prusa-mk4">Prusa MK4 / MK3 (250 x 210)</option><option value="prusa-mini">Prusa Mini (180 x 180)</option><option value="ender-3">Ender 3 (220 x 220)</option><option value="prusa-xl">Prusa XL (360 x 360)</option><option value="voron-350">Voron 350</option></select></label>
+      <label class="f">Plastic<select id="or_mat"><option>PLA</option><option>PETG</option><option>ABS</option><option>ASA</option></select></label>
+    </div>
+  </fieldset>
+  <div class="actions"><button class="go" type="button" id="or_go">Make the ornament</button><span class="hint" id="or_say"></span></div>
+  <fieldset id="or_out" hidden>
+    <legend>Download</legend>
+    <div class="links"><button class="go" type="button" id="or_dl_3mf">Two colours (3MF)</button><button class="plain" type="button" id="or_dl_stl">One piece (STL)</button>
+      <button class="plain" type="button" id="or_dl_parts">Base and raised (2 STLs)</button><button class="plain" type="button" id="or_quote">Price it in Print quote</button></div>
+    <div id="or_how"></div>
+  </fieldset>
+</form>
+
 <div id="tour" role="dialog" aria-live="polite" aria-label="Optimize tour" hidden><b class="step" id="tour_n"></b><p id="tour_text"></p>
   <div class="links" style="margin:0"><button class="go" type="button" id="tour_next">Next</button><button class="plain" type="button" id="tour_back">Back</button><button class="plain" type="button" id="tour_end">End tour</button></div></div>
 
@@ -1168,6 +1237,7 @@
   <p class="lead">Describe it, search for it, or open a group below.</p>
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin:0 0 12px;max-width:1060px">
     <a class="card" id="quotecard" href="quote/" style="text-decoration:none;margin:0"><b>Price a 3D print</b><span>PrintQuote: drop in STL, 3MF, OBJ or STEP files and get print time, cost and a PDF quote, sliced with PrusaSlicer.</span></a>
+    <button class="card" type="button" id="orcard" style="margin:0"><b>Design a Christmas ornament</b><span>A ball, star, tree, bell, heart, stocking or snowflake with a name or a year, raised or cut through, in one colour or two.</span></button>
     <button class="card" type="button" id="stcard" style="margin:0"><b>Make a stencil</b><span>Type text, or upload a picture, PDF or Word file, and get a printable stencil. Loose middles of letters get bridges automatically.</span></button>
     <button class="card" type="button" id="optcard" style="margin:0"><b>Optimize a part for printing</b><span>An AI print engineer reviews your STL or STEP and recommends changes, each with the reason. Accept, decline or tweak each one.</span></button>
   </div>
@@ -1763,10 +1833,10 @@ function mesh(b64, color, opacity = 1) {
 }
 function makeView(data) {
   const g = new THREE.Group();
-  g.add(mesh(data.base, 0x14b8a6));
+  g.add(mesh(data.base, data.baseColor ?? 0x14b8a6));
   const lid = data.lid ? mesh(data.lid, 0x94a3b8) : null;
   if (lid) g.add(lid);
-  for (const inl of data.inlays || []) g.add(mesh(inl.mesh, 0x2f6fb3));  // second-colour bodies, in place
+  for (const inl of data.inlays || []) g.add(mesh(inl.mesh, inl.color ?? 0x2f6fb3));  // second-colour bodies, in place
   // Extra printed parts (a battery door, clamp bars, a wall bracket) laid beside the box.
   if (data.extras && data.extras.length) {
     const bb0 = new THREE.Box3().setFromObject(g);
@@ -3702,10 +3772,10 @@ async function bodyFile(cut, target, fmt) {
   const name = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") || "")?.[1] || `part.${fmt}`;
   return new File([await res.blob()], name);
 }
-const TAB_NAMES = { box: "Boxes", shapes: "Boxes", parts: "Parts", custom: "your described part", stencil: "Stencil" };
+const TAB_NAMES = { box: "Boxes", shapes: "Boxes", parts: "Parts", custom: "your described part", stencil: "Stencil", ornament: "Ornament" };
 function sendRefresh() {
   const v = current, cut = v?.cut, stl = v?.stl;
-  const ok = (cut || stl) && ["box", "shapes", "parts", "custom", "stencil"].includes(tab);
+  const ok = (cut || stl) && ["box", "shapes", "parts", "custom", "stencil", "ornament"].includes(tab);
   $("#sendbar").hidden = !ok; $("#sendsay").textContent = "";
   if (!ok) return;
   const from = TAB_NAMES[tab] || "this page", hasLid = !!v.lid && cut?.api !== "part";
@@ -3713,7 +3783,7 @@ function sendRefresh() {
   const run = (btn, work) => busy(btn, "Getting it ready...", async () => { try { say(""); await work(); } catch (e) { say(String(e.message || e)); } });
   const btns = [];
   if (stl) {
-    const file = () => new File([b64blob(stl, "model/stl")], tab === "stencil" ? stName("stl") : "described-part.stl");
+    const file = () => new File([b64blob(stl, "model/stl")], tab === "stencil" ? stName("stl") : tab === "ornament" ? orName("stl") : "described-part.stl");
     btns.push(h("button", { class: "plain", type: "button", onclick: ev => run(ev.target, async () => toOptimize(file(), from)) }, "Optimize it"));
     btns.push(h("button", { class: "plain", type: "button", onclick: ev => run(ev.target, async () => toQuote([file()])) }, "Price it in Print quote"));
   } else {
@@ -4088,11 +4158,150 @@ $("#st_file").onchange = async () => {
 $("#st_dl_stl").onclick = () => st.result && saveBlob(b64blob(st.result.stl, "model/stl"), stName("stl"));
 $("#st_dl_svg").onclick = () => st.result && saveBlob(new Blob([st.result.svg], { type: "image/svg+xml" }), stName("svg"));
 $("#st_quote").onclick = () => st.result && busy($("#st_quote"), "Opening...", () => toQuote([new File([b64blob(st.result.stl, "model/stl")], stName("stl"))]));
+
+// ---------- Christmas ornaments ----------
+const ORN_ICONS = {
+  ball: '<circle cx="16" cy="18" r="11"/><rect x="12.5" y="4" width="7" height="4" rx="1"/>',
+  star: '<path d="M16 3l3.6 8.3 9 .8-6.8 5.9 2 8.8L16 22.2l-7.8 4.6 2-8.8-6.8-5.9 9-.8z"/>',
+  tree: '<path d="M16 2l6 8h-3l6 8h-3l6 8H4l6-8H7l6-8h-3z"/><rect x="14" y="26" width="4" height="4"/>',
+  bell: '<path d="M16 4c-4 0-6 3-6 7 0 6-3 9-6 12h24c-3-3-6-6-6-12 0-4-2-7-6-7z"/><circle cx="16" cy="26.5" r="2.5"/>',
+  heart: '<path d="M16 28S3 20 3 11.5C3 7 6.5 4 10 4c2.6 0 4.6 1.5 6 3.6C17.4 5.5 19.4 4 22 4c3.5 0 7 3 7 7.5C29 20 16 28 16 28z"/>',
+  stocking: '<path d="M8 3h13v4h-1v10l7 3c2 1 2 5 0 7l-3 2H14c-4 0-7-3-7-7V7H8z"/>',
+  snowflake: '<path d="M15 2h2v28h-2z M2.9 8.5l1-1.7 24.2 14-1 1.7z M3.9 25.2l-1-1.7 24.2-14 1 1.7z"/><path d="M12 4l4 3 4-3 M12 28l4-3 4 3" stroke="currentColor" fill="none" stroke-width="2"/>',
+  circle: '<circle cx="16" cy="17" r="12"/>',
+};
+const year = new Date().getFullYear();
+const ORN_PRESETS = [
+  ["Merry Christmas", { text: `Merry\nChristmas\n${year}`, font: "lobster", lines: [] }],
+  ["Name and year", { text: `Your Name\n${year}`, font: "pacifico", lines: [{}, { size: 70 }] }],
+  ["Our first Christmas", { text: `Our First\nChristmas\n${year}`, font: "dancing-script", shape: "heart", lines: [{}, {}, { size: 70 }] }],
+  ["Baby's first Christmas", { text: `Baby's First\nChristmas\n${year}`, font: "dancing-script", shape: "ball", lines: [{ size: 85 }, {}, { size: 70 }] }],
+  ["Noel", { text: "Noel", font: "pacifico", shape: "bell", lines: [] }],
+  ["Joy", { text: "JOY", font: "bungee", shape: "star", lines: [] }],
+  ["A name on a stocking", { text: "Your Name", font: "lobster", shape: "stocking", lines: [] }],
+  ["Just the year", { text: `${year}`, font: "black-ops", shape: "snowflake", lines: [] }],
+];
+const ORN_COLORS = [["#c0262d", "#f8f4e8"], ["#1f6f43", "#f5c542"], ["#1d3f8f", "#e8eef7"], ["#f8f4e8", "#c0262d"], ["#d4af37", "#7a1f1f"], ["#111827", "#d4af37"]];
+const orn = { shape: "ball", lines: [], result: null, seq: 0, timer: 0, ready: false, seed: 7 };
+function orName(ext) { return (($("#or_text").value.split("\n").find(l => l.trim()) || "ornament").trim().slice(0, 30).replace(/[^\w-]+/g, "-").replace(/^-+|-+$/g, "").toLowerCase() || "ornament") + `-${orn.shape}-ornament.${ext}`; }
+const orTexts = () => $("#or_text").value.replace(/^\n+|\n+$/g, "").split("\n");
+function orShapes() {
+  $("#or_shapes").replaceChildren(...Object.entries({ ball: "Ball", star: "Star", tree: "Tree", bell: "Bell", heart: "Heart", stocking: "Stocking", snowflake: "Snowflake", circle: "Circle" }).map(([k, label]) => {
+    const b = h("button", { type: "button", "aria-pressed": String(orn.shape === k) });
+    b.innerHTML = `<svg viewBox="0 0 32 32" aria-hidden="true">${ORN_ICONS[k]}</svg>`;
+    b.append(label);
+    b.onclick = () => { orn.shape = k; orShapes(); orSoon(true); };
+    return b;
+  }));
+  $("#or_flake").hidden = orn.shape !== "snowflake";
+}
+function orFonts() {
+  const sel = $("#or_font"), cur = sel.value || "lobster";
+  const groups = Object.entries(st.cats).map(([c, label]) => h("optgroup", { label }, ...st.fonts.filter(f => f.category === c).map(f => h("option", { value: f.key }, f.label))));
+  if (st.mine.length) groups.push(h("optgroup", { label: "Yours (from Stencil)" }, ...st.mine.map(m => h("option", { value: "mine:" + m.id }, m.name))));
+  sel.replaceChildren(...groups); sel.value = cur;
+}
+function orLineRows() {
+  const texts = orTexts();
+  while (orn.lines.length < texts.length) orn.lines.push({});
+  orn.lines.length = texts.length;
+  if (texts.filter(t => t.trim()).length < 2) { $("#or_lines").replaceChildren(); return; }
+  $("#or_lines").replaceChildren(h("p", { class: "hint", style: "margin:6px 0 2px" }, "Size of each line:"), ...texts.map((t, i) => {
+    if (!t.trim()) return null;
+    const inp = h("input", { type: "number", min: 20, max: 400, step: 5, value: orn.lines[i].size ?? 100, "aria-label": `Line ${i + 1} size, percent`, style: "width:80px;padding:4px 6px" });
+    inp.addEventListener("change", () => { const v = Math.min(400, Math.max(20, +inp.value || 100)); if (v === 100) delete orn.lines[i].size; else orn.lines[i].size = v; orSoon(true); });
+    return h("div", { class: "lrow", style: "grid-template-columns:1fr auto auto" }, h("span", { class: "ln" }, `${i + 1}. ${t.trim().slice(0, 40)}`), inp, h("span", { class: "hint", style: "margin:0" }, "%"));
+  }).filter(Boolean));
+}
+function orOpts() {
+  const v = id => $(id).value === "" ? undefined : +$(id).value;
+  const fontSel = $("#or_font").value;
+  return {
+    shape: orn.shape, size: v("#or_size"), base: v("#or_base"), raised: v("#or_raised"), text: $("#or_text").value,
+    font: fontSel.startsWith("mine:") ? "upload" : fontSel, align: $("#or_align").value, line_spacing: +$("#or_lspace").value / 100,
+    lines: orn.lines.map(x => ({ ...x })), text_style: $("#or_style").value, text_size: +$("#or_tsize").value, text_y: +$("#or_ty").value,
+    rim: $("#or_rim").checked, rim_width: v("#or_rimw"), hang: $("#or_hang").value, hole: v("#or_hole"),
+    seed: orn.seed, branches: v("#or_branches"), stroke: v("#or_stroke"), center: v("#or_center"),
+    color: $("#or_color").value, accent: $("#or_accent").value, printer: $("#or_printer").value, material: $("#or_mat").value,
+  };
+}
+async function orMake() {
+  const my = ++orn.seq, say = $("#or_say");
+  const fd = new FormData();
+  fd.append("opts", JSON.stringify(orOpts()));
+  const fsel = $("#or_font").value;
+  if (fsel.startsWith("mine:")) { const m = st.mine.find(x => "mine:" + x.id === fsel); if (m) fd.append("font_file", new File([m.data], m.file)); }
+  say.textContent = "Making it..."; $("#or_go").disabled = true;
+  try {
+    const res = await fetch("api/ornament", { method: "POST", body: fd });
+    if (my !== orn.seq) return;
+    if (!res.ok) { say.textContent = await errorOf(res); return; }
+    orn.result = await res.json();
+    const col = hx => parseInt(hx.slice(1), 16);
+    views.ornament = makeView({ base: orn.result.base_stl, baseColor: col($("#or_color").value), inlays: orn.result.raised_stl ? [{ mesh: orn.result.raised_stl, color: col($("#or_accent").value) }] : [] });
+    views.ornament.stl = orn.result.stl;
+    say.textContent = ""; $("#or_out").hidden = false;
+    orShow();
+  } catch (e) { if (my === orn.seq) say.textContent = "Couldn't reach the server: " + (e.message || e); }
+  finally { if (my === orn.seq) $("#or_go").disabled = false; }
+}
+function orSoon(now) { clearTimeout(orn.timer); orn.timer = setTimeout(orMake, now ? 50 : 700); }
+function orShow() {
+  if (tab !== "ornament") return;
+  if (views.ornament) { empty(""); showView(views.ornament); } else { showView(null); empty("Your ornament shows here."); }
+  const r = orn.result;
+  if (!r) { report.replaceChildren(); return; }
+  const two = !!r.raised_stl;
+  $("#or_dl_3mf").hidden = !two; $("#or_dl_parts").hidden = !two;
+  $("#or_how").replaceChildren(two ? h("div", { class: "hint" },
+    h("p", { style: "margin:6px 0" }, h("b", {}, "Two colours on a multi-colour printer (Bambu AMS and the like): "), "open the 3MF. It loads as one ornament made of two parts, \"ornament\" and \"raised\"; give \"raised\" your second filament."),
+    h("p", { style: "margin:6px 0" }, h("b", {}, "Two colours on a one-colour printer: "), `print the one-piece STL and change filament at ${r.swap_mm} mm, the start of layer ${r.swap_layer} with 0.2 mm layers (in Bambu Studio or PrusaSlicer, right-click that layer on the layer slider and add a filament change).`))
+    : h("p", { class: "hint" }, "One colour: print the STL flat, as it is. No supports needed."));
+  report.replaceChildren(...[
+    h("div", { class: "dims" }, h("b", {}, `${r.size_mm[0]} × ${r.size_mm[1]} × ${r.size_mm[2]} mm`), `, about ${r.grams} g of ${$("#or_mat").value}`, r.letter_mm ? `, capital letters ${r.letter_mm} mm tall` : ""),
+    h("img", { id: "or_preview", src: "data:image/png;base64," + r.preview, alt: "The ornament in your colours" }),
+    ...r.warnings.map(w => msg("warn", w)),
+  ]);
+}
+function orOpen() {
+  orShow();
+  if (orn.ready) return;
+  orn.ready = true;
+  orShapes();
+  $("#or_text").value = ORN_PRESETS[0][1].text;
+  $("#or_presets").replaceChildren(...ORN_PRESETS.map(([label, p]) => {
+    const b = h("button", { type: "button", "aria-pressed": "false" }, label);
+    b.onclick = () => { $("#or_text").value = p.text; if (p.font) $("#or_font").value = p.font; if (p.shape) { orn.shape = p.shape; orShapes(); } orn.lines = p.lines.map(x => ({ ...x })); orLineRows(); orSoon(true); };
+    return b;
+  }));
+  $("#or_swatches").replaceChildren(...ORN_COLORS.map(([a, b]) => {
+    const btn = h("button", { type: "button", title: `${a} with ${b}`, style: `background:linear-gradient(135deg, ${a} 50%, ${b} 50%)` });
+    btn.onclick = () => { $("#or_color").value = a; $("#or_accent").value = b; orSoon(true); };
+    return btn;
+  }));
+  (async () => { await stFontsLoad(); orFonts(); $("#or_font").value = "lobster"; orLineRows(); orMake(); })();
+}
+$("#or_newflake").onclick = () => { orn.seed = Math.floor(Math.random() * 1e9); orSoon(true); };
+$("#or_text").addEventListener("input", () => { orLineRows(); orSoon(); });
+$("#or_tsize").addEventListener("input", () => { $("#or_tsv").textContent = $("#or_tsize").value + " %"; orSoon(); });
+$("#or_ty").addEventListener("input", () => { $("#or_tyv").textContent = $("#or_ty").value + " mm"; orSoon(); });
+$("#or_lspace").addEventListener("input", () => { $("#or_lsv").textContent = $("#or_lspace").value + " %"; orSoon(); });
+for (const id of ["#or_font", "#or_style", "#or_align", "#or_size", "#or_base", "#or_raised", "#or_hang", "#or_hole", "#or_rimw", "#or_rim", "#or_color", "#or_accent", "#or_printer", "#or_mat", "#or_branches", "#or_stroke", "#or_center"])
+  $(id).addEventListener("change", () => orSoon(true));
+$("#or_go").onclick = () => orMake();
+$("#or_dl_stl").onclick = () => orn.result && saveBlob(b64blob(orn.result.stl, "model/stl"), orName("stl"));
+$("#or_dl_3mf").onclick = () => orn.result?.threemf && saveBlob(b64blob(orn.result.threemf, "model/3mf"), orName("3mf"));
+$("#or_dl_parts").onclick = () => {
+  if (!orn.result?.raised_stl) return;
+  saveBlob(b64blob(orn.result.base_stl, "model/stl"), orName("stl").replace(".stl", "-base.stl"));
+  setTimeout(() => saveBlob(b64blob(orn.result.raised_stl, "model/stl"), orName("stl").replace(".stl", "-raised.stl")), 400);
+};
+$("#or_quote").onclick = () => orn.result && busy($("#or_quote"), "Opening...", () => toQuote([new File([b64blob(orn.result.stl, "model/stl")], orName("stl"))]));
 function selectTab(name) {
   tab = name;
   for (const b of $$("[data-tab]")) b.setAttribute("aria-selected", b.dataset.tab === name && (!b.dataset.shape || b.dataset.shape === shapeKind));
   for (const fs of $$("#shapeform fieldset[data-shape]")) fs.hidden = fs.dataset.shape !== shapeKind;
-  printform.hidden = name !== "print"; $("#optform").hidden = name !== "optimize"; $("#stencilform").hidden = name !== "stencil";
+  printform.hidden = name !== "print"; $("#optform").hidden = name !== "optimize"; $("#stencilform").hidden = name !== "stencil"; $("#ornform").hidden = name !== "ornament";
   if (name !== "optimize" && tourOn()) tourShow(-1);
   const isBox = BOX_TABS.includes(name);
   if (isBox) lastBox = name;
@@ -4114,6 +4323,7 @@ function selectTab(name) {
   else if (name === "parts") { empty(views.parts ? "" : "Pick a part."); showView(views.parts); partReport(); }
   else if (name === "print") { showPlate(); empty(views.print ? "" : "Press Lay it out and slice to see the bed."); showView(views.print); report.replaceChildren(...printNodes); }
   else if (name === "optimize") { optShow(); }
+  else if (name === "ornament") { orOpen(); }
   else if (name === "stencil") { stShow(); stFontsLoad(); if (!st.made && stMode() === "text") stMake(); }
   else if (name === "custom") { empty(views.custom ? "" : "Describe a part on the Make page to see it here."); showView(views.custom); customReport(); }
   else { showView(null); empty("Your bought box's holes come back as STEP and a drilling template PDF."); report.replaceChildren(); }
@@ -4122,6 +4332,7 @@ for (const b of $$("[data-tab]")) b.onclick = () => { if (b.dataset.shape) shape
 $("#boxestab").onclick = () => selectTab(lastBox);
 $("#optcard").onclick = () => selectTab("optimize");
 $("#stcard").onclick = () => selectTab("stencil");
+$("#orcard").onclick = () => selectTab("ornament");
 $("#tobatt").onclick = ev => { ev.preventDefault(); selectTab("parts"); openPart({ kind: "battery_holder", params: {} }); };
 
 // ---------- Start ----------

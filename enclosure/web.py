@@ -862,6 +862,33 @@ def _ai_budget():
     _asked.append(now)
 
 
+@app.get("/api/ornament")
+def ornament_ready():
+    """The shapes and default settings for the Ornament tab."""
+    from dataclasses import asdict
+
+    from . import ornament
+    return {"shapes": ornament.SHAPES, "defaults": asdict(ornament.Ornament())}
+
+
+@app.post("/api/ornament")
+async def ornament_make(opts: str = Form("{}"), font_file: UploadFile | None = File(None)):
+    """An ornament: one-piece STL, base and raised STLs, a two-part 3MF, a picture and the numbers."""
+    from . import ornament
+    try:
+        given = json.loads(opts)
+        if not isinstance(given, dict):
+            raise ValueError
+    except ValueError:
+        raise HTTPException(status_code=400, detail="opts: a JSON object of settings") from None
+    fdata = await font_file.read() if font_file is not None else None
+    try:
+        o = ornament.options(given)
+        return await run_in_threadpool(ornament.make, o, fdata)
+    except ValueError as e:
+        _bad(e)
+
+
 @app.get("/api/stencil")
 def stencil_ready():
     """The fonts and the default settings for the Stencil tab."""

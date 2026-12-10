@@ -541,6 +541,29 @@ enclosure web            # then open http://localhost:8000
 It runs anywhere Docker does (`docker build -t enclosure .`), including a host such as Render;
 a box takes a second or two to build.
 
+### Christmas ornaments
+
+The Ornament tab designs a flat ornament to print (`enclosure/ornament.py`): a ball, star, tree,
+bell, heart, stocking, circle or a generated snowflake, with a name or a year in any of the
+stencil fonts (per-line sizes, line up, spacing), raised for a second colour or cut through (with
+bridges), a raised rim and a hanging tab or hole.
+
+- **Shapes** are polygons in units about one wide, scaled to the width asked for, with their points
+  rounded a little; each has a box its text is fitted into (a stocking's is the cuff). **Snowflakes**
+  are drawn from a seed: six arms with mirrored side branches at 45 or 60 degrees, a tip, sometimes
+  a ring, and a hexagonal centre plate for text. "New snowflake" picks a new seed. Snowflakes get no
+  rim (it would cover their lines).
+- **Text** uses the stencil's layout and fonts, fitted into the shape's text box at "Text size" and
+  moved up or down. It warns when text runs off the shape or into the rim, or comes out under 4 mm.
+- **Out**: one STL with everything joined; the base and the raised parts as two STLs in the same
+  place; a 3MF holding one object made of the two parts (PrusaSlicer's layout: one mesh plus
+  `Metadata/Slic3r_PE_model.config` with the triangle ranges, filament 1 and 2), which PrusaSlicer,
+  OrcaSlicer and Bambu Studio open as one ornament; and the height and layer to change filament at
+  on a one-colour printer. The picture and the 3D view use the colours you pick.
+- `GET /api/ornament`: shapes and defaults. `POST /api/ornament` (multipart `opts` JSON, optional
+  `font_file`): `stl`, `base_stl`, `raised_stl`, `threemf`, `preview`, `size_mm`, `grams`,
+  `letter_mm`, `swap_mm`, `swap_layer`, `warnings`.
+
 ### Stencils
 
 The Stencil tab turns text, a picture or a document into a flat plate with the shapes cut through
