@@ -1,0 +1,590 @@
+"""Stencils: text, a picture or a document turned into a flat plate with the shapes cut through it.
+
+The work is done on a fine pixel grid (about 0.06 to 0.125 mm a pixel), then traced back to outlines:
+
+1. The source becomes a greyscale picture: text is drawn with a font, a picture is read as it is, a
+   PDF page is rendered, and a Word or text document gives its text. Dark parts become the holes
+   (``invert`` swaps that).
+2. It's cropped to what's there, scaled to fit the size asked for, smoothed and thresholded (Otsu's
+   method when no threshold is given). Specks too small to matter are dropped, and cuts can be
+   thickened so thin strokes survive printing.
+3. A border (with rounded corners, and a hanging hole if asked) goes around it.
+4. Islands: any piece of plate that the cuts separate from the border (the middle of an O, A or 4)
+   would fall out. Each gets bridges: thin strips across the cut to the nearest plate, a pair on
+   opposite sides by default, straight up and down unless asked otherwise. Pieces smaller than a
+   limit are cut away instead. This repeats until every piece hangs on to the border.
+5. The plate is traced (contourpy), simplified and extruded (manifold3d) to an STL, and written as
+   an SVG for laser or vinyl cutters.
+
+Everything is in millimetres.
+"""
+
+from __future__ import annotations
+
+import base64
+import io
+import math
+import re
+import zipfile
+from dataclasses import dataclass, fields
+from html import unescape
+from pathlib import Path
+
+import numpy as np
+
+FONT_DIR = Path(__file__).parent / "fonts"
+
+
+def _mpl_font(name: str) -> Path:
+    import matplotlib
+    return Path(matplotlib.__file__).parent / "mpl-data" / "fonts" / "ttf" / name
+
+
+FONTS = {
+    "stencil": ("Stencil (gaps built in)", lambda: FONT_DIR / "StardosStencil-Bold.ttf"),
+    "stencil-sans": ("Stencil sans (gaps built in)", lambda: FONT_DIR / "AllertaStencil-Regular.ttf"),
+    "sans": ("Bold sans (bridges added)", lambda: _mpl_font("DejaVuSans-Bold.ttf")),
+    "serif": ("Bold serif (bridges added)", lambda: _mpl_font("DejaVuSerif-Bold.ttf")),
+    "mono": ("Bold mono (bridges added)", lambda: _mpl_font("DejaVuSansMono-Bold.ttf")),
+}
+PICTURES = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".tif", ".tiff"}
+DOCUMENTS = {".pdf", ".docx", ".txt", ".md"}
+MAX_BYTES = 25 * 1024 * 1024
+MAX_PIXELS = 2400                       # along the longest side of the plate
+NOZZLE_MIN = 0.8                        # cuts or plate strips narrower than this print badly
+
+
+@dataclass
+class Stencil:
+    mode: str = "text"                  # text | picture
+    text: str = "STENCIL"
+    font: str = "sans"
+    align: str = "center"               # left | center | right
+    width: float = 150.0                # the artwork fits inside width x height (mm); 0 height = any
+    height: float = 0.0
+    thickness: float = 1.2
+    border: float = 10.0
+    corner: float = 3.0
+    bridge: float = 1.5                 # bridge width
+    bridges: str = "pair"               # pair | one
+    direction: str = "vertical"         # vertical | horizontal | shortest
+    min_island: float = 3.0             # pieces smaller than this (mm²) are cut away, not bridged
+    threshold: int = -1                 # 0-255; -1 = automatic
+    invert: bool = False
+    smooth: float = 0.15                # blur before thresholding, mm
+    min_speck: float = 0.5              # cut specks smaller than this (mm²) are dropped
+    thicken: float = 0.0                # grow every cut by this much (mm)
+    mirror: bool = False
+    hang: bool = False                  # a hanging hole in a tab at the top
+    page: int = 1                       # PDF page
+    printer: str = "bambu-h3c"
+    material: str = "PETG"
+
+
+LIMITS = {"width": (10, 1000), "height": (0, 1000), "thickness": (0.4, 10), "border": (2, 60), "corner": (0, 40),
+          "bridge": (0.6, 10), "min_island": (0, 500), "threshold": (-1, 255), "smooth": (0, 3), "min_speck": (0, 50),
+          "thicken": (0, 3), "page": (1, 9999)}
+CHOICES = {"mode": ("text", "picture"), "font": tuple(FONTS), "align": ("left", "center", "right"),
+           "bridges": ("pair", "one"), "direction": ("vertical", "horizontal", "shortest")}
+
+
+def options(given: dict | None) -> Stencil:
+    """Options from a request, checked: numbers clamped to their range, choices from their list."""
+    s = Stencil()
+    names = {f.name: f for f in fields(Stencil)}
+    for k, v in (given or {}).items():
+        if k not in names or v is None or v == "":
+            continue
+        cur = getattr(s, k)
+        if isinstance(cur, bool):
+            v = v if isinstance(v, bool) else str(v).lower() in ("1", "true", "yes", "on")
+        elif isinstance(cur, (int, float)):
+            try:
+                v = float(v)
+            except (TypeError, ValueError):
+                raise ValueError(f"{k}: a number") from None
+            if not math.isfinite(v):
+                raise ValueError(f"{k}: a number")
+            lo, hi = LIMITS.get(k, (-1e9, 1e9))
+            v = min(max(v, lo), hi)
+            v = int(round(v)) if isinstance(cur, int) else v
+        elif k in CHOICES:
+            if v not in CHOICES[k]:
+                raise ValueError(f"{k}: one of {', '.join(CHOICES[k])}")
+        else:
+            v = str(v)
+        setattr(s, k, v)
+    s.text = s.text.replace("\r\n", "\n")[:2000]
+    return s
+
+
+# ---------------------------------------------------------------- reading files
+
+def read_document(data: bytes, name: str) -> dict:
+    """What an uploaded file offers: its text (Word, text, PDF with a text layer), whether it can be
+    used as a picture (pictures, PDFs), and how many pages."""
+    ext = Path(name or "").suffix.lower()
+    if len(data) > MAX_BYTES:
+        raise ValueError(f"the file is over {MAX_BYTES // (1024 * 1024)} MB")
+    if ext in PICTURES:
+        _open_picture(data)
+        return {"kind": "picture", "text": None, "pages": 1}
+    if ext in (".txt", ".md"):
+        return {"kind": "text", "text": _decode(data)[:2000], "pages": 1}
+    if ext == ".docx":
+        return {"kind": "text", "text": docx_text(data)[:2000], "pages": 1}
+    if ext == ".pdf":
+        pdf = _pdf(data)
+        try:
+            text = ""
+            for i in range(min(len(pdf), 3)):
+                tp = pdf[i].get_textpage()
+                text += tp.get_text_range() + "\n"
+            return {"kind": "picture", "text": _tidy(text)[:2000] or None, "pages": len(pdf)}
+        finally:
+            pdf.close()
+    if ext == ".svg":
+        raise ValueError("SVG isn't read here; export it as a PNG (any size works) and upload that")
+    raise ValueError("send a picture (PNG, JPG, WEBP, GIF, BMP, TIFF) or a document (PDF, Word .docx, .txt)")
+
+
+def _decode(data: bytes) -> str:
+    for enc in ("utf-8-sig", "utf-16", "latin-1"):
+        try:
+            return _tidy(data.decode(enc))
+        except UnicodeDecodeError:
+            continue
+    return ""
+
+
+def _tidy(text: str) -> str:
+    lines = [ln.rstrip() for ln in text.replace("\r\n", "\n").replace("\r", "\n").split("\n")]
+    out = "\n".join(lines).strip()
+    return re.sub(r"\n{3,}", "\n\n", out)
+
+
+def docx_text(data: bytes) -> str:
+    """The paragraphs of a Word .docx, as plain text."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            xml = z.read("word/document.xml").decode("utf-8", "replace")
+    except (zipfile.BadZipFile, KeyError):
+        raise ValueError("that isn't a Word .docx file (an old .doc won't work: save it as .docx)") from None
+    paras = []
+    for p in re.findall(r"<w:p[ >].*?</w:p>", xml, flags=re.S):
+        p = re.sub(r"<w:tab/>", "\t", p)
+        p = re.sub(r"<w:br/>", "\n", p)
+        paras.append("".join(unescape(t) for t in re.findall(r"<w:t(?: [^>]*)?>(.*?)</w:t>", p, flags=re.S)))
+    return _tidy("\n".join(paras))
+
+
+def _pdf(data: bytes):
+    import pypdfium2 as pdfium
+    try:
+        return pdfium.PdfDocument(data)
+    except Exception:
+        raise ValueError("that PDF couldn't be opened (is it password protected?)") from None
+
+
+def _open_picture(data: bytes):
+    from PIL import Image, ImageOps
+    try:
+        im = Image.open(io.BytesIO(data))
+        im.load()
+    except Exception:
+        raise ValueError("that picture couldn't be read") from None
+    if im.width * im.height > 60_000_000:
+        raise ValueError("that picture is over 60 megapixels; make it smaller first")
+    return ImageOps.exif_transpose(im)
+
+
+# ---------------------------------------------------------------- the source as a grey picture
+
+def _grey_text(s: Stencil):
+    """The text drawn black on white, and the height of a capital H in the picture's pixels."""
+    from PIL import Image, ImageDraw, ImageFont
+    text = s.text.strip("\n")
+    if not text.strip():
+        raise ValueError("type some text")
+    if text.count("\n") > 40:
+        raise ValueError("that's over 40 lines; a stencil that long is better split into several")
+    size = 300
+    font = ImageFont.truetype(str(FONTS[s.font][1]()), size)
+    probe = ImageDraw.Draw(Image.new("L", (10, 10)))
+    spacing = int(size * 0.25)
+    box = probe.multiline_textbbox((0, 0), text, font=font, spacing=spacing, align=s.align)
+    pad = 20
+    box = [int(math.floor(box[0])), int(math.floor(box[1])), int(math.ceil(box[2])), int(math.ceil(box[3]))]
+    w, h = box[2] - box[0] + 2 * pad, box[3] - box[1] + 2 * pad
+    if w * h > 120_000_000:
+        raise ValueError("that's too much text for one stencil")
+    im = Image.new("L", (w, h), 255)
+    ImageDraw.Draw(im).multiline_text((pad - box[0], pad - box[1]), text, font=font, fill=0, spacing=spacing, align=s.align)
+    hb = font.getbbox("H")
+    return im, hb[3] - hb[1]
+
+
+def _grey_picture(data: bytes, name: str, s: Stencil):
+    from PIL import Image
+    ext = Path(name or "").suffix.lower()
+    if ext == ".pdf":
+        pdf = _pdf(data)
+        try:
+            if not 1 <= s.page <= len(pdf):
+                raise ValueError(f"page: the PDF has {len(pdf)} page(s)")
+            page = pdf[s.page - 1]
+            w, h = page.get_size()
+            scale = min(4.0, 3000 / max(w, h, 1))
+            im = page.render(scale=scale).to_pil()
+        finally:
+            pdf.close()
+    elif ext in PICTURES:
+        im = _open_picture(data)
+    else:
+        raise ValueError("use a picture (PNG, JPG, ...) or a PDF page here; a Word or text file gives its text instead")
+    if im.mode in ("RGBA", "LA", "P"):
+        im = im.convert("RGBA")
+        bg = Image.new("RGBA", im.size, (255, 255, 255, 255))
+        im = Image.alpha_composite(bg, im)
+    im = im.convert("L")
+    if max(im.size) > 4000:
+        im.thumbnail((4000, 4000))
+    return im
+
+
+def otsu(a: np.ndarray) -> int:
+    """The grey level that best splits a picture into dark and light (Otsu's method)."""
+    hist = np.bincount(a.ravel(), minlength=256).astype(float)
+    total = hist.sum()
+    if total == 0:
+        return 128
+    w0 = np.cumsum(hist)
+    w1 = total - w0
+    mu = np.cumsum(hist * np.arange(256))
+    with np.errstate(divide="ignore", invalid="ignore"):
+        between = (mu[-1] * w0 - mu * total) ** 2 / (w0 * w1)
+    between[~np.isfinite(between)] = 0
+    best = np.nonzero(between >= between.max() * (1 - 1e-9))[0]
+    return int(round((best.min() + best.max()) / 2))      # a pure black and white picture: halfway, not 0
+
+
+# ---------------------------------------------------------------- making it
+
+def make(s: Stencil, data: bytes | None = None, name: str = "") -> dict:
+    """The stencil: STL, SVG, a flat preview and what was done (islands, bridges, warnings)."""
+    from PIL import Image, ImageDraw, ImageFilter
+    from scipy import ndimage
+
+    from . import plate as platemod
+    cap_px = None
+    if s.mode == "text":
+        grey, cap_px = _grey_text(s)
+    else:
+        if not data:
+            raise ValueError("choose a picture or a PDF")
+        grey = _grey_picture(data, name, s)
+
+    # Crop to what's there, at the source's own resolution.
+    a = np.asarray(grey, dtype=np.uint8)
+    t = otsu(a) if s.threshold < 0 else s.threshold
+    if s.mode == "text":
+        t = 128
+    ink0 = (a > t) if s.invert else (a <= t)          # Otsu's level is the last grey of the dark side
+    if not ink0.any() or ink0.all():
+        raise ValueError("nothing to cut: everything is the same shade at this threshold. Move the threshold or tick Invert")
+    ys, xs = np.nonzero(ink0)
+    y0, y1, x0, x1 = ys.min(), ys.max() + 1, xs.min(), xs.max() + 1
+    grey = grey.crop((int(x0), int(y0), int(x1), int(y1)))
+    src_w, src_h = grey.size
+
+    # Fit the artwork in width x height.
+    scale_mm = s.width / src_w
+    if s.height > 0:
+        scale_mm = min(scale_mm, s.height / src_h)
+    art_w, art_h = src_w * scale_mm, src_h * scale_mm
+    tab = 10.0 if s.hang else 0.0
+    plate_w, plate_h = art_w + 2 * s.border, art_h + 2 * s.border + tab
+    px = max(0.06, max(plate_w, plate_h) / MAX_PIXELS)          # mm per pixel
+    aw, ah = max(1, round(art_w / px)), max(1, round(art_h / px))
+    g = grey.resize((aw, ah), Image.LANCZOS)
+    if s.smooth > 0:
+        g = g.filter(ImageFilter.GaussianBlur(s.smooth / px))
+    a = np.asarray(g, dtype=np.uint8)
+    ink_art = (a > t) if s.invert else (a <= t)
+
+    # Clean the cuts: grow them if asked, drop specks.
+    if s.thicken > 0:
+        r = max(1, round(s.thicken / px))
+        yy, xx = np.ogrid[-r:r + 1, -r:r + 1]
+        ink_art = ndimage.binary_dilation(ink_art, structure=(xx * xx + yy * yy) <= r * r)
+    dropped_specks = 0
+    if s.min_speck > 0:
+        lab, n = ndimage.label(ink_art, structure=np.ones((3, 3)))
+        if n:
+            areas = ndimage.sum(ink_art, lab, index=np.arange(1, n + 1)) * px * px
+            small = np.nonzero(areas < s.min_speck)[0] + 1
+            dropped_specks = int(len(small))
+            if dropped_specks:
+                ink_art[np.isin(lab, small)] = False
+    if not ink_art.any():
+        raise ValueError("everything was too small to cut at this size; make it bigger or lower 'Drop specks'")
+
+    # The plate: border, rounded corners, hanging tab.
+    b = round(s.border / px)
+    tb = round(tab / px)
+    W, H = aw + 2 * b, ah + 2 * b + tb
+    shape_im = Image.new("L", (W, H), 0)
+    ImageDraw.Draw(shape_im).rounded_rectangle((0, 0, W - 1, H - 1), radius=round(s.corner / px), fill=255)
+    plate = np.asarray(shape_im) > 127
+    ink = np.zeros((H, W), bool)
+    ink[tb + b: tb + b + ah, b: b + aw] = ink_art
+    if s.hang:
+        cx, cy, r = W / 2, tb / 2 + b * 0.25, 2.5 / px
+        yy, xx = np.ogrid[:H, :W]
+        ink |= (xx - cx) ** 2 + (yy - cy) ** 2 <= r * r
+    mat = plate & ~ink
+    anchor = (tb + b + ah // 2, max(1, b // 2))                # a pixel of the border, left side, halfway down
+
+    mat, bridges, tied, dropped, stranded = _bridge(mat, anchor, s, px)
+    if s.mirror:
+        mat, plate, ink = mat[:, ::-1], plate[:, ::-1], ink[:, ::-1]
+        bridges = [(y0_, y1_, W - x1_, W - x0_) for (y0_, y1_, x0_, x1_) in bridges]
+
+    cs = _trace(mat, px)
+    if cs.is_empty():
+        raise ValueError("nothing was left of the plate; make the border bigger or the cuts smaller")
+    bx = cs.bounds()
+    cs = cs.translate([-(bx[0] + bx[2]) / 2, -(bx[1] + bx[3]) / 2])     # centred on the origin, like the other parts
+    stl, tri = _extrude(cs, s.thickness)
+    bounds = cs.bounds()
+    size = [round(bounds[2] - bounds[0], 2), round(bounds[3] - bounds[1], 2), s.thickness]
+    grams = round(cs.area() * s.thickness / 1000 * platemod.DENSITY.get(s.material, 1.25), 1)
+
+    warnings = []
+    cut = plate & ~mat
+    thin_cuts = _thin(cut, px)
+    if thin_cuts:
+        warnings.append(f"{thin_cuts} cut(s) are narrower than {NOZZLE_MIN} mm somewhere and may close up when printed. "
+                        "Make it bigger, use \"Thicken cuts\", or pick a bolder font.")
+    thin_plate = _thin_plate(mat, px)
+    if thin_plate > 0.5:
+        warnings.append(f"About {thin_plate:.0f} mm² of plate is in strips under {NOZZLE_MIN} mm wide; those bits will be fragile.")
+    if stranded:
+        warnings.append(f"{stranded} piece(s) couldn't be bridged and will fall out.")
+    bed = platemod.BEDS.get(s.printer)
+    if bed and not ((size[0] <= bed[0] and size[1] <= bed[1]) or (size[1] <= bed[0] and size[0] <= bed[1])):
+        warnings.append(f"At {size[0]:.0f} × {size[1]:.0f} mm it's bigger than the printer's {bed[0]:.0f} × {bed[1]:.0f} mm bed.")
+    letter = None
+    if cap_px:
+        letter = round(cap_px / src_w * art_w, 1) if src_w else None
+        if letter is not None and letter < 8:
+            warnings.append(f"Capital letters come out {letter} mm tall. Under about 8 mm the bridges and gaps crowd the letters; "
+                            "make it wider or use fewer words per line.")
+    return {
+        "stl": base64.b64encode(stl).decode(), "svg": _svg(cs), "preview": _preview(plate, mat, ink, bridges, s.mirror),
+        "size_mm": size, "grams": grams, "triangles": tri, "pixel_mm": round(px, 3), "threshold": int(t),
+        "islands": tied, "bridges": len(bridges), "dropped_islands": dropped, "dropped_specks": dropped_specks,
+        "letter_mm": letter, "warnings": warnings,
+    }
+
+
+def _bridge(mat, anchor, s: Stencil, px: float):
+    """Tie every loose piece of plate to the border with bridges. Returns the plate, the bridges
+    as (y0, y1, x0, x1) pixel boxes, how many pieces got bridges, how many small pieces were cut
+    away and how many stayed loose."""
+    from scipy import ndimage
+    mat = mat.copy()
+    w = max(1, round(s.bridge / px))
+    h2 = w // 2
+    bridges: list[tuple] = []
+    dropped = tied = 0
+    min_px = s.min_island / (px * px)
+    for _ in range(16):
+        lab, n = ndimage.label(mat)
+        main = lab[anchor]
+        if main == 0:
+            raise ValueError("the border is cut through; make it wider")
+        ids = [i for i in range(1, n + 1) if i != main]
+        if not ids:
+            return mat, bridges, tied, dropped, 0
+        areas = ndimage.sum(mat, lab, index=ids)
+        objs = ndimage.find_objects(lab)
+        progress = False
+        for i, area in sorted(zip(ids, areas), key=lambda t: -t[1]):
+            if area < min_px:
+                mat[lab == i] = False
+                dropped += 1
+                progress = True
+                continue
+            sl = objs[i - 1]
+            got = _rays(mat, lab, i, sl, h2)
+            pick = _choose(got, s, sl)
+            tied += bool(pick)
+            for d in pick:
+                y0, y1, x0, x1 = got[d][1]
+                mat[y0:y1, x0:x1] = True
+                bridges.append((y0, y1, x0, x1))
+                progress = True
+        if not progress:
+            break
+    lab, n = ndimage.label(mat)
+    return mat, bridges, tied, dropped, n - 1
+
+
+def _rays(mat, lab, i, sl, h2):
+    """For one piece, the shortest straight bridge out of it in each direction: {dir: (length, box)}.
+    A bridge starts at the piece's edge and crosses the cut to the first other bit of plate."""
+    H, W = mat.shape
+    ys, xs = sl
+    piece = lab[ys, xs] == i
+    out = {}
+    cy, cx = [float(np.mean(v)) for v in np.nonzero(piece)]
+    cy += ys.start
+    cx += xs.start
+    # Up and down: one candidate per column.
+    for d in ("up", "down", "left", "right"):
+        vertical = d in ("up", "down")
+        span = range(xs.start + h2, xs.stop - h2) if vertical else range(ys.start + h2, ys.stop - h2)
+        if len(span) == 0:
+            span = range((xs.start + xs.stop) // 2, (xs.start + xs.stop) // 2 + 1) if vertical else range((ys.start + ys.stop) // 2, (ys.start + ys.stop) // 2 + 1)
+        best = []
+        for c in span:
+            line = (lab[:, c] == i) if vertical else (lab[c, :] == i)
+            idx = np.nonzero(line)[0]
+            if not len(idx):
+                continue
+            if d in ("up", "left"):
+                edge = idx.min()
+                run = (mat[:edge, c] if vertical else mat[c, :edge])[::-1]
+            else:
+                edge = idx.max()
+                run = mat[edge + 1:, c] if vertical else mat[c, edge + 1:]
+            hit = np.nonzero(run)[0]
+            if not len(hit):
+                continue
+            k = int(hit[0])
+            if k == 0:
+                continue
+            best.append((k, c, edge))
+        if not best:
+            continue
+        kmin = min(b[0] for b in best)
+        centre = cx if vertical else cy
+        # Near the shortest, prefer the one nearest the middle of the piece: it looks deliberate.
+        k, c, edge = min((b for b in best if b[0] <= kmin * 1.3 + 3), key=lambda b: abs(b[1] - centre))
+        lo, hi = max(0, c - h2), min(W if vertical else H, c - h2 + max(1, 2 * h2 + 1))
+        if d == "up":
+            box = (edge - k - 1, edge + 1, lo, hi)
+        elif d == "down":
+            box = (edge, edge + k + 2, lo, hi)
+        elif d == "left":
+            box = (lo, hi, edge - k - 1, edge + 1)
+        else:
+            box = (lo, hi, edge, edge + k + 2)
+        box = (max(0, box[0]), min(H, box[1]), max(0, box[2]), min(W, box[3]))
+        out[d] = (k, box)
+    return out
+
+
+def _choose(got: dict, s: Stencil, sl) -> list[str]:
+    pairs = {"vertical": [("up", "down"), ("left", "right")], "horizontal": [("left", "right"), ("up", "down")],
+             "shortest": sorted([("up", "down"), ("left", "right")],
+                                key=lambda p: sum(got[d][0] for d in p) if all(d in got for d in p) else 1e18)}[s.direction]
+    if s.bridges == "pair":
+        for p in pairs:
+            if all(d in got for d in p):
+                return list(p)
+    order = [d for p in pairs for d in p]
+    have = [d for d in order if d in got]
+    if not have:
+        return []
+    if s.direction == "shortest":
+        return [min(have, key=lambda d: got[d][0])]
+    first = [d for d in pairs[0] if d in got]
+    return [min(first, key=lambda d: got[d][0])] if first else [min(have, key=lambda d: got[d][0])]
+
+
+def _thin(cut: np.ndarray, px: float) -> int:
+    """How many separate cuts are narrower than NOZZLE_MIN at their widest point."""
+    from scipy import ndimage
+    lab, n = ndimage.label(cut, structure=np.ones((3, 3)))
+    if not n:
+        return 0
+    dist = ndimage.distance_transform_edt(cut) * px
+    widest = ndimage.maximum(dist, lab, index=np.arange(1, n + 1)) * 2
+    return int((widest < NOZZLE_MIN).sum())
+
+
+def _thin_plate(mat: np.ndarray, px: float) -> float:
+    """Area (mm²) of plate in strips narrower than NOZZLE_MIN."""
+    from scipy import ndimage
+    r = max(1, round(NOZZLE_MIN / 2 / px))
+    yy, xx = np.ogrid[-r:r + 1, -r:r + 1]
+    opened = ndimage.binary_opening(mat, structure=(xx * xx + yy * yy) <= r * r)
+    thin = mat & ~opened
+    lab, n = ndimage.label(thin, structure=np.ones((3, 3)))
+    if not n:
+        return 0.0
+    areas = ndimage.sum(thin, lab, index=np.arange(1, n + 1)) * px * px
+    return float(areas[areas > 1.5].sum())      # sharp corner tips are tiny; real strips are long
+
+
+def _trace(mat: np.ndarray, px: float):
+    """The plate's outline and holes as a manifold CrossSection, in mm, Y up."""
+    import contourpy
+    import manifold3d as mf
+    z = np.pad(mat.astype(float), 1)
+    gen = contourpy.contour_generator(z=z, fill_type=contourpy.FillType.OuterOffset)
+    pts, offs = gen.filled(0.5, 1.5)
+    H = mat.shape[0]
+    loops = []
+    for p, o in zip(pts, offs):
+        for a, b in zip(o[:-1], o[1:]):
+            q = p[a:b]
+            if len(q) < 4:
+                continue
+            xy = np.column_stack([(q[:, 0] - 1) * px, (H - (q[:, 1] - 1)) * px])
+            loops.append(xy)
+    cs = mf.CrossSection(loops, mf.FillRule.EvenOdd)
+    return cs.simplify(px * 0.35)
+
+
+def _extrude(cs, thickness: float):
+    import manifold3d as mf
+    import trimesh
+    m = mf.Manifold.extrude(cs, thickness)
+    mm = m.to_mesh()
+    t = trimesh.Trimesh(np.asarray(mm.vert_properties)[:, :3], np.asarray(mm.tri_verts), process=False)
+    return t.export(file_type="stl"), int(len(t.faces))
+
+
+def _svg(cs) -> str:
+    """The plate as one SVG path (even-odd fill), in millimetres, for laser and vinyl cutters."""
+    polys = cs.to_polygons()
+    x0, y0, x1, y1 = cs.bounds()
+    w, h = x1 - x0, y1 - y0
+    d = []
+    for p in polys:
+        q = np.asarray(p)
+        d.append("M" + " L".join(f"{x - x0:.3f},{y1 - y:.3f}" for x, y in q) + " Z")
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{w:.3f}mm" height="{h:.3f}mm" viewBox="0 0 {w:.3f} {h:.3f}">'
+            f'<path fill="#000" fill-rule="evenodd" d="{" ".join(d)}"/></svg>\n')
+
+
+def _preview(plate, mat, ink, bridges, mirror: bool) -> str:
+    """A flat PNG: plate teal, cuts white, bridges red, outside the plate grey."""
+    from PIL import Image
+    H, W = mat.shape
+    img = np.empty((H, W, 3), np.uint8)
+    img[:] = (226, 232, 240)
+    img[plate] = (255, 255, 255)
+    img[mat] = (20, 184, 166)
+    br = np.zeros((H, W), bool)
+    for y0, y1, x0, x1 in bridges:
+        br[y0:y1, x0:x1] = True
+    img[br & mat] = (239, 68, 68)
+    im = Image.fromarray(img)
+    im.thumbnail((1000, 1000), Image.LANCZOS)
+    buf = io.BytesIO()
+    im.save(buf, format="PNG", optimize=True)
+    return base64.b64encode(buf.getvalue()).decode()

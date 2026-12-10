@@ -862,6 +862,46 @@ def _ai_budget():
     _asked.append(now)
 
 
+@app.get("/api/stencil")
+def stencil_ready():
+    """The fonts and the default settings for the Stencil tab."""
+    from dataclasses import asdict
+
+    from . import stencil
+    return {"fonts": {k: v[0] for k, v in stencil.FONTS.items()}, "defaults": asdict(stencil.Stencil())}
+
+
+@app.post("/api/stencil/read")
+async def stencil_read(file: UploadFile = File(...)):
+    """What an uploaded file offers for a stencil: its text, and whether it works as a picture."""
+    from . import stencil
+    data = await file.read()
+    try:
+        return await run_in_threadpool(stencil.read_document, data, file.filename or "")
+    except ValueError as e:
+        _bad(e)
+
+
+@app.post("/api/stencil")
+async def stencil_make(opts: str = Form("{}"), file: UploadFile | None = File(None)):
+    """A stencil from text, a picture or a PDF page: STL, SVG, a flat preview and what was done."""
+    from . import stencil
+    try:
+        given = json.loads(opts)
+        if not isinstance(given, dict):
+            raise ValueError
+    except ValueError:
+        raise HTTPException(status_code=400, detail="opts: a JSON object of settings") from None
+    data, name = (await file.read(), file.filename or "") if file is not None else (None, "")
+    if data is not None and len(data) > stencil.MAX_BYTES:
+        raise HTTPException(status_code=400, detail=f"the file is over {stencil.MAX_BYTES // (1024 * 1024)} MB")
+    try:
+        s = stencil.options(given)
+        return await run_in_threadpool(stencil.make, s, data, name)
+    except ValueError as e:
+        _bad(e)
+
+
 @app.get("/api/optimize")
 def optimize_ready():
     """What the Optimize page needs to know first: is the AI on, the goals, and is PrusaSlicer here."""

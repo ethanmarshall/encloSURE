@@ -1,0 +1,156 @@
+"""Stencils from text, pictures and documents: bridges, cleanup, outputs and the web endpoints."""
+
+import base64
+import io
+import json
+import zipfile
+
+import numpy as np
+import pytest
+import trimesh
+from fastapi.testclient import TestClient
+from PIL import Image, ImageDraw
+
+from enclosure import stencil as S
+from enclosure.web import app
+
+client = TestClient(app)
+
+
+def mesh(r):
+    return trimesh.load(io.BytesIO(base64.b64decode(r["stl"])), file_type="stl")
+
+
+def png(draw, size=(600, 400), bg=255) -> bytes:
+    im = Image.new("L", size, bg)
+    draw(ImageDraw.Draw(im))
+    buf = io.BytesIO()
+    im.save(buf, "PNG")
+    return buf.getvalue()
+
+
+def test_letters_with_middles_get_bridges():
+    r = S.make(S.options({"text": "OAB", "font": "sans", "width": 100}))
+    assert r["islands"] == 4                     # O, A and B (two)
+    assert r["bridges"] == 8                     # a pair each
+    m = mesh(r)
+    assert m.is_watertight
+    assert m.extents[2] == pytest.approx(1.2)
+    assert m.extents[0] == pytest.approx(120, abs=0.5)        # 100 mm of letters plus two 10 mm borders
+    assert len(m.split()) == 1                   # one piece: nothing falls out
+
+
+def test_stencil_font_needs_no_bridges():
+    r = S.make(S.options({"text": "OAB", "font": "stencil", "width": 100}))
+    assert r["bridges"] == 0
+    assert len(mesh(r).split()) == 1
+
+
+def test_bridge_options():
+    one = S.make(S.options({"text": "O", "width": 60, "bridges": "one"}))
+    assert one["islands"] == 1 and one["bridges"] == 1
+    side = S.make(S.options({"text": "O", "width": 60, "direction": "horizontal", "bridge": 3}))
+    assert side["bridges"] == 2
+    # Bigger loose pieces than the limit are bridged; smaller ones are cut away.
+    away = S.make(S.options({"text": "O", "width": 20, "min_island": 500}))
+    assert away["bridges"] == 0 and away["dropped_islands"] == 1
+
+
+def test_picture_ring_and_invert():
+    data = png(lambda d: d.ellipse((100, 50, 400, 350), outline=0, width=40))
+    r = S.make(S.options({"mode": "picture", "width": 80}), data, "ring.png")
+    assert r["islands"] == 1 and r["bridges"] == 2
+    assert len(mesh(r).split()) == 1
+    inv = S.make(S.options({"mode": "picture", "width": 80, "invert": True}), data, "ring.png")
+    # Inverted: the light inside and outside of the ring are cut, so the ring itself is the loose piece.
+    assert inv["islands"] >= 1 and len(mesh(inv).split()) == 1
+
+
+def test_specks_threshold_and_nothing_to_cut():
+    def draw(d):
+        d.rectangle((100, 100, 300, 200), fill=0)
+        d.rectangle((500, 300, 501, 301), fill=0)      # 0.5 x 0.5 mm at this scale
+    r = S.make(S.options({"mode": "picture", "width": 100}), png(draw), "a.png")
+    assert r["dropped_specks"] == 1
+    assert 100 <= r["threshold"] <= 155                # black and white: halfway
+    assert S.otsu(np.array([[0, 255]], np.uint8)) == 127
+    with pytest.raises(ValueError, match="nothing to cut"):
+        S.make(S.options({"mode": "picture"}), png(lambda d: None), "blank.png")
+    with pytest.raises(ValueError, match="choose a picture"):
+        S.make(S.options({"mode": "picture"}), None, "")
+    with pytest.raises(ValueError, match="type some text"):
+        S.make(S.options({"text": "   "}))
+
+
+def test_hang_hole_mirror_and_corners():
+    plain = S.make(S.options({"text": "HI", "width": 50}))
+    hung = S.make(S.options({"text": "HI", "width": 50, "hang": True, "mirror": True, "corner": 8}))
+    assert hung["size_mm"][1] == pytest.approx(plain["size_mm"][1] + 10, abs=0.3)
+    assert len(mesh(hung).split()) == 1
+
+
+def test_size_warnings():
+    small = S.make(S.options({"text": "TINY LETTERS HERE", "width": 40}))
+    assert any("tall" in w for w in small["warnings"])
+    big = S.make(S.options({"text": "BIG", "width": 400, "printer": "prusa-mini"}))
+    assert any("bigger than the printer" in w for w in big["warnings"])
+
+
+def test_svg_output():
+    r = S.make(S.options({"text": "O", "width": 40}))
+    assert r["svg"].startswith("<svg") and 'fill-rule="evenodd"' in r["svg"]
+    assert 'width="60.' in r["svg"]
+
+
+def test_options_are_checked():
+    s = S.options({"width": 99999, "thickness": -1, "bridge": "2", "invert": "true", "unknown": 3})
+    assert s.width == 1000 and s.thickness == 0.4 and s.bridge == 2.0 and s.invert is True
+    with pytest.raises(ValueError, match="font"):
+        S.options({"font": "comic"})
+    with pytest.raises(ValueError, match="width"):
+        S.options({"width": "wide"})
+
+
+def test_documents(tmp_path):
+    doc = ('<w:document xmlns:w="x"><w:body><w:p><w:r><w:t>KEEP</w:t></w:r><w:r><w:t xml:space="preserve"> OUT &amp; </w:t></w:r></w:p>'
+           '<w:p><w:r><w:t>Line 2</w:t></w:r></w:p></w:body></w:document>')
+    z = io.BytesIO()
+    with zipfile.ZipFile(z, "w") as zf:
+        zf.writestr("word/document.xml", doc)
+    assert S.read_document(z.getvalue(), "sign.docx") == {"kind": "text", "text": "KEEP OUT &\nLine 2", "pages": 1}
+    assert S.read_document("Hi\r\nthere\n\n\n\nend".encode(), "a.txt")["text"] == "Hi\nthere\n\nend"
+    with pytest.raises(ValueError, match=".docx"):
+        S.read_document(b"not a zip", "old.docx")
+    with pytest.raises(ValueError, match="PNG"):
+        S.read_document(b"<svg/>", "logo.svg")
+
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    fig = plt.figure(figsize=(6, 2))
+    fig.text(0.05, 0.3, "DANGER 480V", fontsize=40, weight="bold")
+    p = tmp_path / "sign.pdf"
+    fig.savefig(p)
+    plt.close(fig)
+    info = S.read_document(p.read_bytes(), "sign.pdf")
+    assert info["kind"] == "picture" and "DANGER" in info["text"] and info["pages"] == 1
+    r = S.make(S.options({"mode": "picture", "width": 150}), p.read_bytes(), "sign.pdf")
+    assert r["islands"] >= 4 and len(mesh(r).split()) == 1      # A, R, 4, 8 (two), 0
+    with pytest.raises(ValueError, match="page"):
+        S.make(S.options({"mode": "picture", "page": 3}), p.read_bytes(), "sign.pdf")
+
+
+def test_web():
+    j = client.get("/api/stencil").json()
+    assert "stencil" in j["fonts"] and j["defaults"]["bridge"] == 1.5
+    r = client.post("/api/stencil", data={"opts": json.dumps({"text": "B8", "width": 60})})
+    assert r.status_code == 200, r.text
+    assert r.json()["bridges"] == 8                # two loose middles each in B and 8
+    data = png(lambda d: d.ellipse((100, 50, 400, 350), outline=0, width=40))
+    r = client.post("/api/stencil", data={"opts": json.dumps({"mode": "picture", "width": 60})}, files={"file": ("ring.png", data, "image/png")})
+    assert r.status_code == 200 and r.json()["bridges"] == 2
+    r = client.post("/api/stencil/read", files={"file": ("ring.png", data, "image/png")})
+    assert r.json()["kind"] == "picture"
+    assert client.post("/api/stencil", data={"opts": "[1]"}).status_code == 400
+    assert client.post("/api/stencil", data={"opts": json.dumps({"font": "nope"})}).status_code == 400
+    assert client.post("/api/stencil/read", files={"file": ("x.exe", b"MZ", "application/octet-stream")}).status_code == 400

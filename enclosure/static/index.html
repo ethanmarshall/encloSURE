@@ -138,6 +138,7 @@
   .impact.medium { background: var(--ok-bg); color: var(--ok); }
   .sendbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 8px 12px 0; }
   .sendbar button { padding: 5px 11px; font-size: 12.5px; }
+  #st_preview { width: 100%; max-width: 720px; border: 1px solid var(--line); border-radius: 10px; background: #e2e8f0; display: block; margin: 6px 0; }
   .fbar { display: flex; height: 14px; border-radius: 4px; overflow: hidden; background: var(--pill); min-width: 4px; }
   .fbar span { display: block; height: 100%; }
   .fkey { display: flex; gap: 10px; flex-wrap: wrap; font-size: 11.5px; color: var(--muted); margin: 4px 0; }
@@ -256,6 +257,7 @@
     <button role="tab" aria-selected="false" data-tab="parts">Parts</button>
     <button role="tab" aria-selected="false" data-tab="print">Print <span id="platecount"></span></button>
     <button role="tab" aria-selected="false" data-tab="optimize">Optimize</button>
+    <button role="tab" aria-selected="false" data-tab="stencil">Stencil</button>
     <a class="tablink" href="quote/" title="PrintQuote: price and quote 3D prints, sliced with PrusaSlicer">Print quote</a>
     <button role="tab" aria-selected="false" data-tab="guide">Design guide</button>
   </div>
@@ -1003,6 +1005,64 @@
   </fieldset>
 </form>
 
+<form id="stencilform" autocomplete="off" novalidate hidden>
+  <p class="intro">Turn text, a picture or a document into a stencil you can print. Dark parts of a picture become the holes. Loose middles (the inside of an O, A or 8) get thin bridges so they don't fall out: they show red in the flat picture under the 3D view.</p>
+  <fieldset class="first">
+    <legend>What to cut</legend>
+    <div class="seg" role="radiogroup" aria-label="Source"><input type="radio" name="st_mode" id="st_m_text" value="text" checked><label for="st_m_text">Text</label><input type="radio" name="st_mode" id="st_m_pic" value="picture"><label for="st_m_pic">Picture or document</label></div>
+    <div id="st_textbox">
+      <label class="f">Text (Enter starts a new line)<textarea id="st_text" rows="3" maxlength="2000">STENCIL</textarea></label>
+      <div class="grid g2">
+        <label class="f">Font<select id="st_font"><option value="stencil">Stencil (gaps built in)</option><option value="stencil-sans">Stencil sans (gaps built in)</option><option value="sans" selected>Bold sans (bridges added)</option><option value="serif">Bold serif (bridges added)</option><option value="mono">Bold mono (bridges added)</option></select></label>
+        <label class="f">Lines<select id="st_align"><option value="center">Centred</option><option value="left">Left</option><option value="right">Right</option></select></label>
+      </div>
+    </div>
+    <div id="st_picbox" hidden>
+      <label class="f">Picture (PNG, JPG, ...), PDF, Word .docx or .txt<input type="file" id="st_file" accept="image/*,.pdf,.docx,.txt,.md"></label>
+      <p class="hint">Word and text files give their text (then it switches to Text). A PDF page is used as a picture. Pictures work best with a plain light background; a logo or black and white drawing is ideal.</p>
+      <div class="grid g2">
+        <label class="f" id="st_pagebox" hidden>PDF page<input id="st_page" type="number" min="1" step="1" value="1"></label>
+        <label class="f">Threshold (0 to 255, blank = automatic)<input id="st_threshold" type="number" min="0" max="255" step="1" placeholder="automatic"></label>
+        <label class="f">Smooth edges (mm)<input id="st_smooth" type="number" min="0" max="3" step="0.05" value="0.15"></label>
+        <label class="f">Drop specks under (mm²)<input id="st_speck" type="number" min="0" max="50" step="0.5" value="0.5"></label>
+      </div>
+      <label class="check"><input type="checkbox" id="st_invert"> Invert: light parts become the holes</label>
+    </div>
+    <div id="st_doc"></div>
+  </fieldset>
+  <fieldset>
+    <legend>Size</legend>
+    <div class="grid g2">
+      <label class="f">Artwork width (mm)<input id="st_width" type="number" min="10" max="1000" step="1" value="150"></label>
+      <label class="f">Height limit (mm, blank = none)<input id="st_height" type="number" min="0" max="1000" step="1" placeholder="none"></label>
+      <label class="f">Thickness (mm)<input id="st_thick" type="number" min="0.4" max="10" step="0.2" value="1.2"></label>
+      <label class="f">Border (mm)<input id="st_border" type="number" min="2" max="60" step="1" value="10"></label>
+      <label class="f">Corner radius (mm)<input id="st_corner" type="number" min="0" max="40" step="1" value="3"></label>
+      <label class="f">Thicken cuts (mm)<input id="st_thicken" type="number" min="0" max="3" step="0.1" value="0"></label>
+      <label class="f">Printer<select id="st_printer"><option value="bambu-h3c" selected>Bambu H3C (330 x 320)</option><option value="bambu-x1">Bambu X1 / P1 (256 x 256)</option><option value="prusa-mk4">Prusa MK4 / MK3 (250 x 210)</option><option value="prusa-mini">Prusa Mini (180 x 180)</option><option value="ender-3">Ender 3 (220 x 220)</option><option value="prusa-xl">Prusa XL (360 x 360)</option><option value="voron-350">Voron 350</option></select></label>
+      <label class="f">Plastic<select id="st_mat"><option>PETG</option><option>PLA</option><option>ABS</option><option>ASA</option></select></label>
+    </div>
+    <label class="check"><input type="checkbox" id="st_hang"> Hanging hole at the top</label>
+    <label class="check"><input type="checkbox" id="st_mirror"> Mirror it (to use it face down)</label>
+  </fieldset>
+  <fieldset>
+    <legend>Bridges</legend>
+    <div class="grid g2">
+      <label class="f">Bridge width (mm)<input id="st_bridge" type="number" min="0.6" max="10" step="0.1" value="1.5"></label>
+      <label class="f">Per loose piece<select id="st_bridges"><option value="pair">Two, on opposite sides</option><option value="one">One</option></select></label>
+      <label class="f">Direction<select id="st_dir"><option value="vertical">Up and down</option><option value="horizontal">Side to side</option><option value="shortest">Whichever is shortest</option></select></label>
+      <label class="f">Cut away pieces under (mm²)<input id="st_island" type="number" min="0" max="500" step="0.5" value="3"></label>
+    </div>
+    <p class="hint">Bridges at least 1.2 mm wide print reliably with a 0.4 mm nozzle. Pieces smaller than the last setting are cut away instead of bridged.</p>
+  </fieldset>
+  <div class="actions"><button class="go" type="button" id="st_go">Make the stencil</button><span class="hint" id="st_say"></span></div>
+  <fieldset id="st_out" hidden>
+    <legend>Download</legend>
+    <div class="links"><button class="go" type="button" id="st_dl_stl">Download STL</button><button class="plain" type="button" id="st_dl_svg">Download SVG (laser or vinyl cutter)</button><button class="plain" type="button" id="st_quote">Price it in Print quote</button></div>
+    <p class="hint">Print it flat, as it is. No supports needed.</p>
+  </fieldset>
+</form>
+
 <div id="tour" role="dialog" aria-live="polite" aria-label="Optimize tour" hidden><b class="step" id="tour_n"></b><p id="tour_text"></p>
   <div class="links" style="margin:0"><button class="go" type="button" id="tour_next">Next</button><button class="plain" type="button" id="tour_back">Back</button><button class="plain" type="button" id="tour_end">End tour</button></div></div>
 
@@ -1062,6 +1122,7 @@
   <p class="lead">Describe it, search for it, or open a group below.</p>
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin:0 0 12px;max-width:1060px">
     <a class="card" id="quotecard" href="quote/" style="text-decoration:none;margin:0"><b>Price a 3D print</b><span>PrintQuote: drop in STL, 3MF, OBJ or STEP files and get print time, cost and a PDF quote, sliced with PrusaSlicer.</span></a>
+    <button class="card" type="button" id="stcard" style="margin:0"><b>Make a stencil</b><span>Type text, or upload a picture, PDF or Word file, and get a printable stencil. Loose middles of letters get bridges automatically.</span></button>
     <button class="card" type="button" id="optcard" style="margin:0"><b>Optimize a part for printing</b><span>An AI print engineer reviews your STL or STEP and recommends changes, each with the reason. Accept, decline or tweak each one.</span></button>
   </div>
   <div id="ask">
@@ -3595,10 +3656,10 @@ async function bodyFile(cut, target, fmt) {
   const name = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") || "")?.[1] || `part.${fmt}`;
   return new File([await res.blob()], name);
 }
-const TAB_NAMES = { box: "Boxes", shapes: "Boxes", parts: "Parts", custom: "your described part" };
+const TAB_NAMES = { box: "Boxes", shapes: "Boxes", parts: "Parts", custom: "your described part", stencil: "Stencil" };
 function sendRefresh() {
   const v = current, cut = v?.cut, stl = v?.stl;
-  const ok = (cut || stl) && ["box", "shapes", "parts", "custom"].includes(tab);
+  const ok = (cut || stl) && ["box", "shapes", "parts", "custom", "stencil"].includes(tab);
   $("#sendbar").hidden = !ok; $("#sendsay").textContent = "";
   if (!ok) return;
   const from = TAB_NAMES[tab] || "this page", hasLid = !!v.lid && cut?.api !== "part";
@@ -3606,7 +3667,7 @@ function sendRefresh() {
   const run = (btn, work) => busy(btn, "Getting it ready...", async () => { try { say(""); await work(); } catch (e) { say(String(e.message || e)); } });
   const btns = [];
   if (stl) {
-    const file = () => new File([b64blob(stl, "model/stl")], "described-part.stl");
+    const file = () => new File([b64blob(stl, "model/stl")], tab === "stencil" ? stName("stl") : "described-part.stl");
     btns.push(h("button", { class: "plain", type: "button", onclick: ev => run(ev.target, async () => toOptimize(file(), from)) }, "Optimize it"));
     btns.push(h("button", { class: "plain", type: "button", onclick: ev => run(ev.target, async () => toQuote([file()])) }, "Price it in Print quote"));
   } else {
@@ -3621,11 +3682,103 @@ function sendRefresh() {
   $("#sendbtns").replaceChildren(...btns);
 }
 $("#op_quote").onclick = () => opt.result && busy($("#op_quote"), "Opening...", () => toQuote([new File([b64blob(opt.result.stl, "model/stl")], optName("stl"))]));
+
+// ---------- Stencil: text, a picture or a document cut through a plate ----------
+const st = { file: null, result: null, seq: 0, timer: 0, made: false };
+const stMode = () => $("[name=st_mode]:checked").value;
+function stOpts() {
+  const num = id => $(id).value === "" ? undefined : +$(id).value;
+  return {
+    mode: stMode(), text: $("#st_text").value, font: $("#st_font").value, align: $("#st_align").value,
+    width: num("#st_width"), height: num("#st_height") ?? 0, thickness: num("#st_thick"), border: num("#st_border"),
+    corner: num("#st_corner"), thicken: num("#st_thicken"), bridge: num("#st_bridge"), bridges: $("#st_bridges").value,
+    direction: $("#st_dir").value, min_island: num("#st_island"), threshold: num("#st_threshold") ?? -1,
+    invert: $("#st_invert").checked, smooth: num("#st_smooth"), min_speck: num("#st_speck"), mirror: $("#st_mirror").checked,
+    hang: $("#st_hang").checked, page: num("#st_page") ?? 1, printer: $("#st_printer").value, material: $("#st_mat").value,
+  };
+}
+function stName(ext) {
+  const base = stMode() === "text" ? ($("#st_text").value.trim().split("\n")[0] || "stencil").slice(0, 30) : (st.file?.name || "stencil").replace(/\.[^.]+$/, "");
+  return base.replace(/[^\w-]+/g, "-").replace(/^-+|-+$/g, "").toLowerCase() + "-stencil." + ext;
+}
+function stModeShow() {
+  const pic = stMode() === "picture";
+  $("#st_textbox").hidden = pic; $("#st_picbox").hidden = !pic;
+}
+async function stMake() {
+  const my = ++st.seq, say = $("#st_say");
+  if (stMode() === "picture" && !st.file) { say.textContent = "Choose a picture or a PDF first."; return; }
+  const fd = new FormData();
+  fd.append("opts", JSON.stringify(stOpts()));
+  if (stMode() === "picture") fd.append("file", st.file);
+  say.textContent = "Making it...";
+  $("#st_go").disabled = true;
+  try {
+    const res = await fetch("api/stencil", { method: "POST", body: fd });
+    if (my !== st.seq) return;
+    if (!res.ok) { say.textContent = await errorOf(res); return; }
+    st.result = await res.json(); st.made = true;
+    views.stencil = makeView({ base: st.result.stl }); views.stencil.stl = st.result.stl;
+    say.textContent = "";
+    $("#st_out").hidden = false;
+    stShow();
+  } catch (e) { if (my === st.seq) say.textContent = "Couldn't reach the server: " + (e.message || e); }
+  finally { if (my === st.seq) $("#st_go").disabled = false; }
+}
+function stSoon() { clearTimeout(st.timer); if (st.made || stMode() === "text") st.timer = setTimeout(stMake, 700); }
+function stShow() {
+  if (tab !== "stencil") return;
+  if (views.stencil) { empty(""); showView(views.stencil); } else { showView(null); empty("Your stencil shows here."); }
+  const r = st.result;
+  if (!r) { report.replaceChildren(); return; }
+  const lines = [
+    h("div", { class: "dims" }, h("b", {}, `${r.size_mm[0]} × ${r.size_mm[1]} × ${r.size_mm[2]} mm`), `, about ${r.grams} g of ${$("#st_mat").value}`,
+      r.letter_mm ? `, capital letters ${r.letter_mm} mm tall` : ""),
+    h("img", { id: "st_preview", src: "data:image/png;base64," + r.preview, alt: "Flat view of the stencil: plate in teal, holes in white, bridges in red" }),
+    h("p", { class: "hint" }, r.bridges ? `${r.islands} loose piece(s) held by ${r.bridges} bridge(s), in red.` : "Nothing needed bridges.",
+      r.dropped_islands ? ` ${r.dropped_islands} tiny piece(s) cut away.` : "", r.dropped_specks ? ` ${r.dropped_specks} speck(s) ignored.` : "",
+      stMode() === "picture" ? ` Threshold ${r.threshold}.` : ""),
+    ...r.warnings.map(w => msg("warn", w)),
+  ];
+  report.replaceChildren(...lines);
+}
+for (const el of $$("[name=st_mode]")) el.onchange = () => { stModeShow(); stSoon(); };
+for (const id of ["#st_text", "#st_font", "#st_align", "#st_width", "#st_height", "#st_thick", "#st_border", "#st_corner", "#st_thicken", "#st_bridge",
+  "#st_bridges", "#st_dir", "#st_island", "#st_threshold", "#st_invert", "#st_smooth", "#st_speck", "#st_mirror", "#st_hang", "#st_page", "#st_printer", "#st_mat"]) {
+  $(id).addEventListener(/^(SELECT)$/.test($(id).tagName) || $(id).type === "checkbox" ? "change" : "input", stSoon);
+}
+$("#st_go").onclick = () => stMake();
+$("#st_file").onchange = async () => {
+  const f = $("#st_file").files[0]; if (!f) return;
+  const fd = new FormData(); fd.append("file", f);
+  $("#st_doc").replaceChildren(); $("#st_say").textContent = "Reading it...";
+  const res = await fetch("api/stencil/read", { method: "POST", body: fd });
+  if (!res.ok) { $("#st_say").textContent = await errorOf(res); return; }
+  const d = await res.json();
+  $("#st_say").textContent = "";
+  if (d.kind === "text") {
+    $("#st_text").value = d.text || ""; $("#st_m_text").checked = true; stModeShow();
+    $("#st_doc").replaceChildren(msg("ok", `Took the text from ${f.name}. Edit it above if you like.`));
+    if (!d.text) $("#st_doc").replaceChildren(msg("warn", `${f.name} has no text in it.`));
+  } else {
+    st.file = f;
+    $("#st_pagebox").hidden = !(d.pages > 1); $("#st_page").max = d.pages || 1;
+    if (d.text) {
+      const use = h("button", { class: "plain", type: "button" }, "Use its text instead");
+      use.onclick = () => { $("#st_text").value = d.text; $("#st_m_text").checked = true; stModeShow(); stMake(); };
+      $("#st_doc").replaceChildren(h("div", { class: "links", style: "align-items:center" }, h("span", { class: "hint", style: "margin:0" }, "This PDF has text in it too."), use));
+    }
+  }
+  stMake();
+};
+$("#st_dl_stl").onclick = () => st.result && saveBlob(b64blob(st.result.stl, "model/stl"), stName("stl"));
+$("#st_dl_svg").onclick = () => st.result && saveBlob(new Blob([st.result.svg], { type: "image/svg+xml" }), stName("svg"));
+$("#st_quote").onclick = () => st.result && busy($("#st_quote"), "Opening...", () => toQuote([new File([b64blob(st.result.stl, "model/stl")], stName("stl"))]));
 function selectTab(name) {
   tab = name;
   for (const b of $$("[data-tab]")) b.setAttribute("aria-selected", b.dataset.tab === name && (!b.dataset.shape || b.dataset.shape === shapeKind));
   for (const fs of $$("#shapeform fieldset[data-shape]")) fs.hidden = fs.dataset.shape !== shapeKind;
-  printform.hidden = name !== "print"; $("#optform").hidden = name !== "optimize";
+  printform.hidden = name !== "print"; $("#optform").hidden = name !== "optimize"; $("#stencilform").hidden = name !== "stencil";
   if (name !== "optimize" && tourOn()) tourShow(-1);
   const isBox = BOX_TABS.includes(name);
   if (isBox) lastBox = name;
@@ -3647,12 +3800,14 @@ function selectTab(name) {
   else if (name === "parts") { empty(views.parts ? "" : "Pick a part."); showView(views.parts); partReport(); }
   else if (name === "print") { showPlate(); empty(views.print ? "" : "Press Lay it out and slice to see the bed."); showView(views.print); report.replaceChildren(...printNodes); }
   else if (name === "optimize") { optShow(); }
+  else if (name === "stencil") { stShow(); if (!st.made && stMode() === "text") stMake(); }
   else if (name === "custom") { empty(views.custom ? "" : "Describe a part on the Make page to see it here."); showView(views.custom); customReport(); }
   else { showView(null); empty("Your bought box's holes come back as STEP and a drilling template PDF."); report.replaceChildren(); }
 }
 for (const b of $$("[data-tab]")) b.onclick = () => { if (b.dataset.shape) shapeKind = b.dataset.shape; selectTab(b.dataset.tab); };
 $("#boxestab").onclick = () => selectTab(lastBox);
 $("#optcard").onclick = () => selectTab("optimize");
+$("#stcard").onclick = () => selectTab("stencil");
 $("#tobatt").onclick = ev => { ev.preventDefault(); selectTab("parts"); openPart({ kind: "battery_holder", params: {} }); };
 
 // ---------- Start ----------

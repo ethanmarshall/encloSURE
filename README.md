@@ -541,6 +541,35 @@ enclosure web            # then open http://localhost:8000
 It runs anywhere Docker does (`docker build -t enclosure .`), including a host such as Render;
 a box takes a second or two to build.
 
+### Stencils
+
+The Stencil tab turns text, a picture or a document into a flat plate with the shapes cut through
+it (`enclosure/stencil.py`).
+
+- **Sources.** Typed text in one of five fonts: two real stencil fonts with their gaps built in
+  (Stardos Stencil Bold and Allerta Stencil, SIL Open Font License, in `enclosure/fonts/` with their
+  licenses) and bold DejaVu sans, serif and mono, which get bridges. Pictures (PNG, JPG, WEBP, GIF,
+  BMP, TIFF; transparency counts as white), a PDF page (rendered with pdfium), or the text of a
+  Word .docx, .txt or a PDF's text layer, which fills the text box.
+- **How.** The source is cropped to what's there, scaled to fit the width (and height limit),
+  smoothed and thresholded on a grid of 0.06 to 0.125 mm pixels. Dark becomes the holes (or light,
+  with Invert); the automatic threshold is Otsu's, taking the middle when a picture is pure black
+  and white. Specks are dropped and cuts can be thickened. A border with rounded corners goes round
+  it, with an optional hanging hole in a tab at the top.
+- **Bridges.** Every piece of plate the cuts separate from the border (the middle of an O, A, 4 or
+  8) gets bridges across the cut to the nearest plate: a pair on opposite sides or one, up and down,
+  side to side or whichever is shortest, near the middle of the piece. Pieces under a set area are
+  cut away instead. It repeats until everything hangs on to the border, and reports any piece it
+  couldn't tie in. The flat preview shows bridges in red.
+- **Out.** The plate is traced (contourpy), simplified and extruded (manifold3d): STL, and an SVG
+  (even-odd path in millimetres) for laser and vinyl cutters. Warnings cover cuts narrower than
+  0.8 mm, fragile strips of plate, capital letters under 8 mm and a plate bigger than the printer.
+  "Price it in Print quote" and "Send it on" work as for boxes and parts.
+- `GET /api/stencil`: fonts and defaults. `POST /api/stencil/read` (multipart `file`): its text,
+  whether it works as a picture, its pages. `POST /api/stencil` (multipart `opts` as JSON, optional
+  `file`): `stl`, `svg`, `preview` (PNG), `size_mm`, `grams`, `islands`, `bridges`,
+  `dropped_islands`, `dropped_specks`, `letter_mm`, `threshold`, `warnings`.
+
 ### Optimize a part for printing
 
 The Optimize tab takes an STL, OBJ, 3MF or STEP file and reviews it for FDM printing. An AI model
