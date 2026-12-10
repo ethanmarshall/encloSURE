@@ -543,26 +543,37 @@ a box takes a second or two to build.
 
 ### Christmas ornaments
 
-The Ornament tab designs a flat ornament to print (`enclosure/ornament.py`): a ball, star, tree,
-bell, heart, stocking, circle or a generated snowflake, with a name or a year in any of the
-stencil fonts (per-line sizes, line up, spacing), raised for a second colour or cut through (with
-bridges), a raised rim and a hanging tab or hole.
+The Ornament tab designs a flat ornament to print in as many colours as the printer holds
+(`enclosure/ornament.py`): a ball, star, tree, bell, heart, stocking, circle or a generated
+snowflake, with a name or a year in any of the stencil fonts (per-line sizes, line up, spacing),
+raised or cut through (with bridges), decorations, sprinkles, a raised rim and a hanging tab or hole.
 
+- **Parts and colours.** Every part has its own colour: the body; *inlays* of another colour
+  through the body's whole thickness (a ball's cap, a tree's trunk and the star on top, a bell's
+  clapper, a stocking's cuff, heel and toe, a snowflake's centre and tips); and *raised* parts on
+  top (each line of text, the rim, bands, an inner star or heart, baubles in three colours,
+  garland, stripes, a dotted ring, and sprinkles of dots, stars or little snowflakes in three
+  colours, scattered where nothing else is). Overlapping raised parts are settled by priority (text,
+  then sprinkles, then decorations, then the rim), so no two colours claim the same spot. Parts of
+  one colour merge into one body per filament, filament 1 being the body's colour. Palettes recolour
+  everything at once; it warns when the colours outnumber "Your printer holds".
 - **Shapes** are polygons in units about one wide, scaled to the width asked for, with their points
   rounded a little; each has a box its text is fitted into (a stocking's is the cuff). **Snowflakes**
   are drawn from a seed: six arms with mirrored side branches at 45 or 60 degrees, a tip, sometimes
-  a ring, and a hexagonal centre plate for text. "New snowflake" picks a new seed. Snowflakes get no
-  rim (it would cover their lines).
-- **Text** uses the stencil's layout and fonts, fitted into the shape's text box at "Text size" and
-  moved up or down. It warns when text runs off the shape or into the rim, or comes out under 4 mm.
-- **Out**: one STL with everything joined; the base and the raised parts as two STLs in the same
-  place; a 3MF holding one object made of the two parts (PrusaSlicer's layout: one mesh plus
-  `Metadata/Slic3r_PE_model.config` with the triangle ranges, filament 1 and 2), which PrusaSlicer,
-  OrcaSlicer and Bambu Studio open as one ornament; and the height and layer to change filament at
-  on a one-colour printer. The picture and the 3D view use the colours you pick.
-- `GET /api/ornament`: shapes and defaults. `POST /api/ornament` (multipart `opts` JSON, optional
-  `font_file`): `stl`, `base_stl`, `raised_stl`, `threemf`, `preview`, `size_mm`, `grams`,
-  `letter_mm`, `swap_mm`, `swap_layer`, `warnings`.
+  a ring, and a hexagonal centre plate for text. "New snowflake" picks a new seed.
+- **Text** uses the stencil's layout and fonts (each line drawn on its own too, for its colour),
+  fitted into the shape's text box at "Text size" and moved up or down. It warns when text runs off
+  the shape or into the rim, or comes out under 4 mm.
+- **Out**: the live preview gets one STL per colour and a picture. Downloads are made when asked
+  for: a 3MF holding one object with a part per filament (PrusaSlicer's layout: one mesh plus
+  `Metadata/Slic3r_PE_model.config` with each part's triangles, name and filament number), a ZIP of
+  one STL per filament with a README, and one joined STL. With one colour below and one on top it
+  also gives the layer to change filament at on a one-colour printer.
+- `GET /api/ornament`: shapes and defaults. `POST /api/ornament` (multipart `opts` JSON with
+  `colors` {part: "#rrggbb"}, `decos` {key: true/false}, `sprinkles`, `slots`, ...; optional
+  `font_file`): `bodies` [{filament, color, parts, stl}], `parts`, `decos`, `preview`, `size_mm`,
+  `grams`, `filaments`, `letter_mm`, `swap_mm`, `swap_layer`, `warnings`.
+  `POST /api/ornament/file` (the same plus `format`: 3mf, zip or stl): the file.
 
 ### Stencils
 

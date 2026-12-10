@@ -411,9 +411,10 @@ def layout(s: Stencil, measure) -> list[dict]:
     return rows
 
 
-def _grey_text(s: Stencil, upload: bytes | None = None):
+def _grey_text(s: Stencil, upload: bytes | None = None, per_line: bool = False):
     """The text drawn black on white, the height of a capital H in the picture's pixels (smallest
-    line), and any characters the fonts don't have."""
+    line), and any characters the fonts don't have. With *per_line*, also each line drawn on its own
+    (same size and place), as (line number, picture) pairs, for giving lines their own colours."""
     from PIL import Image, ImageDraw
     text = s.text.strip("\n")
     if not text.strip():
@@ -455,17 +456,24 @@ def _grey_text(s: Stencil, upload: bytes | None = None):
         raise ValueError("that's too much text for one stencil, or a line has been moved very far")
     im = Image.new("L", (w, h), 255)
     d = ImageDraw.Draw(im)
-    for r in rows:
+    singles = []
+    for i, r in enumerate(rows):
         if not r["text"].strip():
             continue
         f, _ = font_at(r["font"], r["size"])
-        px_, py_ = (r["x"] - x0) * LAYOUT_PX + pad, (r["baseline"] - y0) * LAYOUT_PX + pad
-        if not s.letter_spacing:
-            d.text((px_, py_), r["text"], font=f, fill=0, anchor="ls")
-        else:
-            for c in r["text"]:
-                d.text((px_, py_), c, font=f, fill=0, anchor="ls")
-                px_ += d.textlength(c, font=f) + s.letter_spacing * r["size"] * LAYOUT_PX
+        one = Image.new("L", (w, h), 255) if per_line else None
+        for dd in (d, ImageDraw.Draw(one)) if per_line else (d,):
+            px_, py_ = (r["x"] - x0) * LAYOUT_PX + pad, (r["baseline"] - y0) * LAYOUT_PX + pad
+            if not s.letter_spacing:
+                dd.text((px_, py_), r["text"], font=f, fill=0, anchor="ls")
+            else:
+                for c in r["text"]:
+                    dd.text((px_, py_), c, font=f, fill=0, anchor="ls")
+                    px_ += dd.textlength(c, font=f) + s.letter_spacing * r["size"] * LAYOUT_PX
+        if per_line:
+            singles.append((i, one))
+    if per_line:
+        return im, min(caps) if caps else None, sorted(missing), singles
     return im, min(caps) if caps else None, sorted(missing)
 
 

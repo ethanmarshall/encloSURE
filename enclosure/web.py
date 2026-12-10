@@ -889,6 +889,27 @@ async def ornament_make(opts: str = Form("{}"), font_file: UploadFile | None = F
         _bad(e)
 
 
+@app.post("/api/ornament/file")
+async def ornament_file(opts: str = Form("{}"), format: str = Form("3mf"), font_file: UploadFile | None = File(None)):
+    """An ornament download: the 3MF (a part per filament), one joined STL, or a ZIP of an STL per filament."""
+    from . import ornament
+    if format not in ("3mf", "stl", "zip"):
+        raise HTTPException(status_code=400, detail="format: 3mf, stl or zip")
+    try:
+        given = json.loads(opts)
+        if not isinstance(given, dict):
+            raise ValueError
+    except ValueError:
+        raise HTTPException(status_code=400, detail="opts: a JSON object of settings") from None
+    fdata = await font_file.read() if font_file is not None else None
+    try:
+        r = await run_in_threadpool(ornament.make, ornament.options(given), fdata, True)
+    except ValueError as e:
+        _bad(e)
+    kind = {"3mf": "model/3mf", "stl": "model/stl", "zip": "application/zip"}[format]
+    return Response(r["files"][format], media_type=kind, headers={"Content-Disposition": f'attachment; filename="ornament.{format}"'})
+
+
 @app.get("/api/stencil")
 def stencil_ready():
     """The fonts and the default settings for the Stencil tab."""

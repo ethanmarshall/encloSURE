@@ -1,11 +1,20 @@
 """Christmas ornaments: a flat shape (ball, star, tree, bell, heart, stocking, circle or a generated
-snowflake) with raised or cut-through text, an optional raised rim and a hanging tab.
+snowflake) with raised or cut-through text, decorations, an optional raised rim and a hanging tab,
+in as many colours as the printer has filaments.
 
 It's drawn on a fine pixel grid like the stencils (stencil.py), and reuses their text layout, fonts,
-bridges and tracing. The base and the raised parts (text and rim) come out as separate bodies too,
-so a multi-colour printer can print them in two colours, plus one STL with both joined, a 3MF with
-the two as parts of one object, and the height to change filament at on a one-colour printer.
-Everything is in millimetres.
+bridges and tracing. Every part has its own colour:
+
+- the body, and *inlays*: regions of the body in another colour through its whole thickness (a
+  ball's cap, a tree's trunk and the star on top, a stocking's cuff, heel and toe, a snowflake's
+  centre and tips);
+- *raised* parts on top: the rim, decorations (bands, an inner outline, baubles, garland, stripes,
+  a dotted ring, sprinkles of dots, stars or snowflakes) and each line of text.
+
+Raised parts that overlap are settled by priority (text over sprinkles over decorations over the
+rim), so no two colours claim the same spot. Parts of the same colour are merged into one body per
+filament, which goes in a 3MF as the parts of one object (filament 1, 2, ...), in a ZIP as one STL
+each, and joined into one STL. Everything is in millimetres.
 """
 
 from __future__ import annotations
@@ -23,6 +32,27 @@ from . import stencil as S
 
 SHAPES = {"ball": "Ball", "star": "Star", "tree": "Tree", "bell": "Bell", "heart": "Heart",
           "stocking": "Stocking", "snowflake": "Snowflake", "circle": "Circle"}
+# Each shape's decorations: key, label, inlay (through the body) or raised, on by default.
+DECOS = {
+    "ball": [("cap", "Cap", "inlay", True), ("bands", "Bands", "raised", True)],
+    "star": [("inner", "Inner star", "raised", True)],
+    "tree": [("trunk", "Trunk", "inlay", True), ("topper", "Star on top", "inlay", True), ("baubles", "Baubles", "raised", True),
+             ("garland", "Garland", "raised", False)],
+    "bell": [("clapper", "Clapper", "inlay", True), ("band", "Band", "raised", True)],
+    "heart": [("inner", "Inner heart", "raised", True)],
+    "stocking": [("cuff", "Cuff", "inlay", True), ("heel", "Heel and toe", "inlay", True), ("stripes", "Stripes", "raised", False)],
+    "circle": [("ring", "Dotted ring", "raised", False)],
+    "snowflake": [("centre", "Centre", "inlay", True), ("tips", "Tips", "inlay", True)],
+}
+BODY = {"tree": "#1f6f43", "star": "#f5c542", "snowflake": "#e8f1fb", "stocking": "#c0262d"}
+COLOURS = {"ornament": "#c0262d", "rim": "#f8f4e8", "text": "#f8f4e8", "cap": "#d4af37", "bands": "#f8f4e8",
+           "inner": "#c0262d", "trunk": "#6b3e1f", "topper": "#f5c542", "bauble 1": "#c0262d", "bauble 2": "#f5c542",
+           "bauble 3": "#1d4ed8", "garland": "#f8f4e8", "clapper": "#d4af37", "band": "#1f6f43", "cuff": "#f8f4e8",
+           "heel": "#f8f4e8", "stripes": "#f8f4e8", "ring": "#f5c542", "centre": "#1d4ed8", "tips": "#1d4ed8",
+           "sprinkle 1": "#f8f4e8", "sprinkle 2": "#f5c542", "sprinkle 3": "#1f6f43"}
+LABELS = {"ornament": "Ornament", "rim": "Rim", "cap": "Cap", "bands": "Bands", "inner": "Inner outline", "trunk": "Trunk",
+          "topper": "Star on top", "garland": "Garland", "clapper": "Clapper", "band": "Band", "cuff": "Cuff",
+          "heel": "Heel and toe", "stripes": "Stripes", "ring": "Dotted ring", "centre": "Centre", "tips": "Tips"}
 
 
 def _year() -> int:
@@ -53,17 +83,22 @@ class Ornament:
     stroke: float = 2.6                 # snowflake line width
     center: float = 45.0                # snowflake centre plate, % of its radius (0 = none)
     bridge: float = 1.2                 # for cut-through text
-    color: str = "#c0262d"              # for the pictures only
-    accent: str = "#f8f4e8"
+    decos: dict = field(default_factory=dict)     # decoration key -> on/off (missing: its default)
+    sprinkles: str = "none"             # none | dots | stars | snowflakes
+    sprinkle_count: int = 24
+    colors: dict = field(default_factory=dict)    # part -> "#rrggbb" ("ornament", "rim", "line 1", "cap", "bauble 2", ...)
+    slots: int = 9                      # filaments the printer can hold
+    color: str = ""                     # older requests: the body colour
+    accent: str = ""                    # older requests: the rim and text colour
     printer: str = "bambu-h3c"
     material: str = "PLA"
 
 
 LIMITS = {"size": (30, 250), "base": (0.8, 8), "raised": (0, 5), "line_spacing": (0.5, 3), "letter_spacing": (-0.2, 1),
           "text_size": (20, 100), "text_y": (-100, 100), "rim_width": (0.8, 6), "hole": (2, 10), "seed": (0, 10**9),
-          "branches": (1, 5), "stroke": (1.0, 8), "center": (0, 70), "bridge": (0.6, 5)}
+          "branches": (1, 5), "stroke": (1.0, 8), "center": (0, 70), "bridge": (0.6, 5), "sprinkle_count": (1, 80), "slots": (1, 16)}
 CHOICES = {"shape": tuple(SHAPES), "align": ("left", "center", "right", "justify"), "text_style": ("raised", "cut", "none"),
-           "hang": ("tab", "hole", "none"), "font": tuple(S.FONTS) + ("upload",)}
+           "hang": ("tab", "hole", "none"), "font": tuple(S.FONTS) + ("upload",), "sprinkles": ("none", "dots", "stars", "snowflakes")}
 
 
 def options(given: dict | None) -> Ornament:
@@ -76,6 +111,19 @@ def options(given: dict | None) -> Ornament:
             continue
         if k == "lines":
             o.lines = S._line_specs(v)
+            continue
+        if k == "decos":
+            if not isinstance(v, dict):
+                raise ValueError("decos: an object of decoration: true or false")
+            o.decos = {str(a): bool(b) for a, b in list(v.items())[:30]}
+            continue
+        if k == "colors":
+            if not isinstance(v, dict):
+                raise ValueError("colors: an object of part: \"#rrggbb\"")
+            for a, b in list(v.items())[:80]:
+                if not re.fullmatch(r"#[0-9a-fA-F]{6}", str(b)):
+                    raise ValueError(f"colors: {a} needs a colour like #c0262d")
+            o.colors = {str(a)[:40]: str(b).lower() for a, b in list(v.items())[:80]}
             continue
         cur = getattr(o, k)
         if isinstance(cur, bool):
@@ -94,7 +142,7 @@ def options(given: dict | None) -> Ornament:
             if v not in CHOICES[k]:
                 raise ValueError(f"{k}: one of {', '.join(CHOICES[k])}")
         elif k in ("color", "accent"):
-            if not re.fullmatch(r"#[0-9a-fA-F]{6}", str(v)):
+            if v and not re.fullmatch(r"#[0-9a-fA-F]{6}", str(v)):
                 raise ValueError(f"{k}: a colour like #c0262d")
         else:
             v = str(v)
@@ -108,6 +156,50 @@ def options(given: dict | None) -> Ornament:
 def _circle(cx, cy, r, n=180):
     a = np.linspace(0, 2 * math.pi, n, endpoint=False)
     return list(zip(cx + r * np.cos(a), cy + r * np.sin(a)))
+
+
+def _wave(yc, half, amp=0.012, freq=30, x0=-0.6, x1=0.6):
+    xs = np.linspace(x0, x1, 120)
+    top = [(x, yc + half + amp * math.sin(x * freq)) for x in xs]
+    bot = [(x, yc - half + amp * math.sin(x * freq)) for x in xs[::-1]]
+    return top + bot
+
+
+def _star(cx, cy, r, inner=0.45, n=5):
+    return [(cx + (r if k % 2 == 0 else r * inner) * math.cos(math.radians(90 + 180 / n * k)),
+             cy + (r if k % 2 == 0 else r * inner) * math.sin(math.radians(90 + 180 / n * k))) for k in range(2 * n)]
+
+
+def _decor(name: str) -> dict:
+    """Each decoration's geometry in the shape's units: {"polys": [...]} areas, {"lines": [...]}
+    strokes (width as a share of the size), {"dots": [(x, y, r), ...]} or {"outline": scale}."""
+    if name == "ball":
+        return {"cap": {"polys": [[(-0.13, 0.44), (0.13, 0.44), (0.13, 0.565), (-0.13, 0.565)]]},
+                "bands": {"polys": [_wave(0.36, 0.022), _wave(-0.36, 0.022)]}}
+    if name == "star":
+        return {"inner": {"outline": 0.62}}
+    if name == "heart":
+        return {"inner": {"outline": 0.78}}
+    if name == "tree":
+        b = [(0.17, 0.33), (-0.17, 0.33), (0.29, 0.07), (-0.29, 0.07), (0.41, -0.31), (-0.41, -0.31),
+             (0.0, 0.47), (-0.1, 0.17), (0.12, 0.2), (0.02, 0.0), (-0.2, -0.05), (0.21, -0.06)]
+        return {"trunk": {"polys": [[(-0.08, -0.36), (0.08, -0.36), (0.08, -0.52), (-0.08, -0.52)]]},
+                "topper": {"polys": [_star(0, 0.66, 0.11)]},
+                "baubles": {"dots": [(x, y, 0.034) for x, y in b]},
+                "garland": {"lines": [[(-0.21, 0.36), (0.2, 0.29)], [(-0.33, 0.12), (0.33, 0.03)], [(-0.45, -0.17), (0.44, -0.27)]], "width": 0.018}}
+    if name == "bell":
+        return {"clapper": {"polys": [_circle(0, -0.45, 0.08, 60)]}, "band": {"polys": [[(-0.6, -0.3), (0.6, -0.3), (0.6, -0.355), (-0.6, -0.355)]]}}
+    if name == "stocking":
+        stripes = []
+        for k in range(-3, 5):
+            y = 0.25 - k * 0.1
+            stripes.append([(-0.4, y), (0.4, y - 0.2), (0.4, y - 0.245), (-0.4, y - 0.045)])
+        return {"cuff": {"polys": [[(-0.28, 0.32), (0.19, 0.32), (0.19, 0.5), (-0.28, 0.5)]]},
+                "heel": {"polys": [_circle(-0.17, -0.39, 0.13, 60), _circle(0.48, -0.33, 0.14, 60)]},
+                "stripes": {"polys": stripes}}
+    if name == "circle":
+        return {"ring": {"dots": [(0.41 * math.cos(a), 0.41 * math.sin(a), 0.018) for a in np.linspace(0, 2 * math.pi, 28, endpoint=False)]}}
+    return {}
 
 
 def _shape(name: str):
@@ -204,14 +296,43 @@ def _snowflake(o: Ornament, img, cx: float, cy: float, R: float, px: float) -> N
 
 # ---------------------------------------------------------------- making it
 
-def make(o: Ornament, font_data: bytes | None = None) -> dict:
+def decos_for(o: Ornament) -> dict:
+    """Which of the shape's decorations are on."""
+    return {k: o.decos.get(k, on) for k, _, _, on in DECOS.get(o.shape, [])}
+
+
+def colour_of(o: Ornament, part: str) -> str:
+    c = o.colors.get(part)
+    if c:
+        return c
+    if part == "ornament":
+        return o.color or BODY.get(o.shape, COLOURS["ornament"])
+    if part.startswith("line "):
+        if o.shape == "stocking" and decos_for(o).get("cuff"):      # the name sits on a cream cuff
+            return o.colors.get("text") or "#c0262d"
+        return o.colors.get("text") or o.accent or COLOURS["text"]
+    if part == "rim" and o.accent:
+        return o.accent
+    if part == "inner" and o.shape == "heart":
+        return "#f8f4e8"
+    return COLOURS.get(part, "#f8f4e8")
+
+
+def make(o: Ornament, font_data: bytes | None = None, files: bool = False) -> dict:
+    """The ornament: one STL per colour (for the 3D view), a picture, the parts and their colours,
+    the filaments it needs and warnings. With *files*, also the downloads: one joined STL, the 3MF
+    with a part per filament, and a ZIP of one STL per filament."""
     from PIL import Image, ImageDraw
     from scipy import ndimage
 
     from . import plate as platemod
     warnings: list[str] = []
+    on = decos_for(o)
     px = max(0.05, o.size * 1.5 / 2000)                    # mm per pixel
     pad = round((o.hole + 9) / px)
+    inlay: dict[str, np.ndarray] = {}                         # part -> mask through the body
+    raised_deco: dict[str, np.ndarray] = {}                   # part -> raised mask
+    outlines: dict[str, float] = {}
     if o.shape == "snowflake":
         W = H = round(o.size / px) + 2 * pad
         img = Image.new("L", (W, H), 0)
@@ -222,24 +343,76 @@ def make(o: Ornament, font_data: bytes | None = None) -> dict:
         rc = R * o.center / 100
         tbox = (cx, cy, 1.3 * rc, 0.95 * rc) if o.center > 0 else None
         corner = 0.0
+        yy, xx = np.ogrid[:H, :W]
+        rr = np.hypot(xx - cx, yy - cy)
+        if on.get("centre") and o.center > 0:
+            hexm = Image.new("L", (W, H), 0)
+            ImageDraw.Draw(hexm).polygon([(cx + rc * math.cos(math.radians(30 + 60 * k)), cy - rc * math.sin(math.radians(30 + 60 * k))) for k in range(6)], fill=255)
+            inlay["centre"] = np.asarray(hexm) > 127
+        if on.get("tips"):
+            inlay["tips"] = shape & (rr > 0.84 * R)
+        to_px = None
     else:
         polys, (bx, by, bw, bh), corner = _shape(o.shape)
+        deco = _decor(o.shape)
+        if o.shape == "tree" and on.get("topper"):
+            polys = polys + deco["topper"]["polys"]
         allp = np.vstack([np.asarray(p) for p in polys])
         x0, y0 = allp.min(axis=0)
         x1, y1 = allp.max(axis=0)
         k = o.size / (x1 - x0) / px                          # pixels per unit
         W, H = round((x1 - x0) * k) + 2 * pad, round((y1 - y0) * k) + 2 * pad
         to_px = lambda x, y: ((x - x0) * k + pad, (y1 - y) * k + pad)
-        img = Image.new("L", (W, H), 0)
-        d = ImageDraw.Draw(img)
-        for p in polys:
-            d.polygon([to_px(x, y) for x, y in p], fill=255)
-        shape = np.asarray(img) > 127
+
+        def raster(ps):
+            im = Image.new("L", (W, H), 0)
+            dd = ImageDraw.Draw(im)
+            for p in ps:
+                dd.polygon([to_px(x, y) for x, y in p], fill=255)
+            return np.asarray(im) > 127
+        shape = raster(polys)
         bcx, bcy = to_px(bx, by)
         tbox = (bcx, bcy, bw * k, bh * k)
+        for key, g in deco.items():
+            if not on.get(key):
+                continue
+            kind = next(kd for kk, _, kd, _ in DECOS[o.shape] if kk == key)
+            if "polys" in g:
+                m = raster(g["polys"])
+            elif "dots" in g:
+                im = Image.new("L", (W, H), 0)
+                dd = ImageDraw.Draw(im)
+                for x, y, r in g["dots"]:
+                    (u, v), rp = to_px(x, y), max(r * k, 1.0 / px)
+                    dd.ellipse((u - rp, v - rp, u + rp, v + rp), fill=255)
+                m = np.asarray(im) > 127
+                if key == "baubles":                         # three colours, in turn
+                    lab, n = ndimage.label(m)
+                    for c in range(3):
+                        raised_deco[f"bauble {c + 1}"] = np.isin(lab, np.arange(1 + c, n + 1, 3))
+                    continue
+            elif "lines" in g:
+                im = Image.new("L", (W, H), 0)
+                dd = ImageDraw.Draw(im)
+                wpx = max(2, round(max(g["width"] * k, 1.4 / px)))
+                for a, b in g["lines"]:
+                    dd.line([to_px(*a), to_px(*b)], fill=255, width=wpx)
+                m = np.asarray(im) > 127
+            elif "outline" in g:
+                outlines[key] = g["outline"]
+                continue
+            (inlay if kind == "inlay" else raised_deco)[key] = m
     if corner > 0:                                           # round the points a little
         r = corner / px
         shape = ndimage.distance_transform_edt(~(ndimage.distance_transform_edt(shape) > r)) <= r
+    for key, scale in outlines.items():                      # an inner outline: the shape shrunk, as a line
+        cyx = np.array(ndimage.center_of_mass(shape))
+        yy_, xx_ = np.mgrid[0:H, 0:W]
+        sy = np.clip(np.round(cyx[0] + (yy_ - cyx[0]) / scale).astype(int), 0, H - 1)
+        sx = np.clip(np.round(cyx[1] + (xx_ - cyx[1]) / scale).astype(int), 0, W - 1)
+        small = shape[sy, sx]
+        lw = max(1.6, o.size * 0.022) / px
+        raised_deco[key] = small & (ndimage.distance_transform_edt(small) <= lw)
 
     holes = np.zeros_like(shape)
     yy, xx = np.ogrid[:H, :W]
@@ -264,9 +437,12 @@ def make(o: Ornament, font_data: bytes | None = None) -> dict:
             shape = shape | ((xx - mid) ** 2 + (yy - cyt) ** 2 <= rt * rt) | ((np.abs(xx - mid) <= rt) & (yy >= cyt) & (yy <= top + rt))
             holes |= (xx - mid) ** 2 + (yy - cyt) ** 2 <= rh * rh
     plate_area = shape & ~holes
+    inside_mm = ndimage.distance_transform_edt(plate_area) * px
+    inner = inside_mm > (o.rim_width + 0.6 if o.rim and o.shape != "snowflake" else 0.8)
 
-    # Text, laid out by the stencil's layout and fitted into the shape's text box.
+    # Text, laid out by the stencil's layout and fitted into the shape's text box, a mask per line.
     ink = np.zeros_like(shape)
+    line_ink: dict[str, np.ndarray] = {}
     letter = None
     if o.text_style != "none" and o.text.strip():
         if tbox is None:
@@ -274,35 +450,78 @@ def make(o: Ornament, font_data: bytes | None = None) -> dict:
         else:
             st = S.Stencil(text=o.text, font=o.font, align=o.align, line_spacing=o.line_spacing,
                            letter_spacing=o.letter_spacing, lines=o.lines)
-            grey, cap_px, missing = S._grey_text(st, font_data)
+            grey, cap_px, missing, singles = S._grey_text(st, font_data, per_line=True)
             if missing:
                 warnings.append(f"This font has no {' '.join(missing[:12])}; pick another font or retype them.")
             a = np.asarray(grey) < 128
             ys, xs = np.nonzero(a)
-            grey = grey.crop((int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1))
+            box = (int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1)
+            gw, gh = box[2] - box[0], box[3] - box[1]
             tcx, tcy, tw, th = tbox
             f = o.text_size / 100
-            sc = min(tw * f / grey.width, th * f / grey.height)
-            nw, nh = max(1, round(grey.width * sc)), max(1, round(grey.height * sc))
-            g = np.asarray(grey.resize((nw, nh), Image.LANCZOS)) < 128
+            sc = min(tw * f / gw, th * f / gh)
+            nw, nh = max(1, round(gw * sc)), max(1, round(gh * sc))
             left = int(round(tcx - nw / 2))
             topy = int(round(tcy - nh / 2 - o.text_y / px))
-            ys0, xs0 = max(0, topy), max(0, left)
-            ys1, xs1 = min(H, topy + nh), min(W, left + nw)
-            if ys1 > ys0 and xs1 > xs0:
-                ink[ys0:ys1, xs0:xs1] = g[ys0 - topy: ys1 - topy, xs0 - left: xs1 - left]
+            ys0, xs0, ys1, xs1 = max(0, topy), max(0, left), min(H, topy + nh), min(W, left + nw)
+
+            def place(im):
+                g = np.asarray(im.crop(box).resize((nw, nh), Image.LANCZOS)) < 128
+                out = np.zeros_like(shape)
+                if ys1 > ys0 and xs1 > xs0:
+                    out[ys0:ys1, xs0:xs1] = g[ys0 - topy: ys1 - topy, xs0 - left: xs1 - left]
+                return out
+            ink = place(grey)
+            for n_, one in singles:
+                line_ink[f"line {n_ + 1}"] = place(one)
             if cap_px:
                 letter = round(cap_px * sc * px, 1)
                 if letter < 4:
                     warnings.append(f"Capital letters come out {letter} mm tall; under about 4 mm they lose detail. Use fewer words or a bigger ornament.")
-            inner = ndimage.distance_transform_edt(plate_area) * px > (o.rim_width + 0.6 if o.rim else 0.8)
             if (ink & ~inner).sum() * px * px > 1.0:
                 warnings.append("Some of the text runs off the ornament (or into the rim). Make the text smaller or move it.")
             ink &= inner
+            for kk in line_ink:
+                line_ink[kk] &= inner
 
-    # The two parts: the plate, and what's raised on it.
+    # Sprinkles: little dots, stars or snowflakes scattered where nothing else is.
+    if o.sprinkles != "none" and o.shape != "snowflake":
+        taken = ndimage.distance_transform_edt(~(ink | np.any(list(raised_deco.values()) or [np.zeros_like(shape)], axis=0))) * px
+        free = inner & (taken > 2.0)
+        for v in inlay.values():
+            free &= ndimage.distance_transform_edt(~v) * px > 1.5
+        rng = np.random.default_rng(int(o.seed) + 1)
+        rs = max(1.4, o.size * 0.022)
+        room = ndimage.distance_transform_edt(free) * px
+        cand = np.argwhere(room > rs + 0.8)
+        placed: list = []
+        ims = [Image.new("L", (W, H), 0) for _ in range(3)]
+        tries = 0
+        while len(placed) < o.sprinkle_count and len(cand) and tries < o.sprinkle_count * 40:
+            tries += 1
+            yv, xv = cand[rng.integers(len(cand))]
+            if any((yv - a_) ** 2 + (xv - b_) ** 2 < ((2 * rs + 2.5) / px) ** 2 for a_, b_ in placed):
+                continue
+            placed.append((yv, xv))
+            dd = ImageDraw.Draw(ims[len(placed) % 3])
+            r = rs / px
+            if o.sprinkles == "dots":
+                dd.ellipse((xv - r, yv - r, xv + r, yv + r), fill=255)
+            elif o.sprinkles == "stars":
+                dd.polygon([(xv + (r if q % 2 == 0 else r * 0.45) * math.cos(math.radians(90 + 36 * q)),
+                             yv - (r if q % 2 == 0 else r * 0.45) * math.sin(math.radians(90 + 36 * q))) for q in range(10)], fill=255)
+            else:
+                w_ = max(2, round(1.1 / px))
+                for q in range(3):
+                    an = math.radians(90 + 60 * q)
+                    dd.line([(xv - r * math.cos(an), yv + r * math.sin(an)), (xv + r * math.cos(an), yv - r * math.sin(an))], fill=255, width=w_)
+        for c in range(3):
+            m = np.asarray(ims[c]) > 127
+            if m.any():
+                raised_deco[f"sprinkle {c + 1}"] = m
+
+    # The body, and the inlays cut into it.
     base = plate_area.copy()
-    raised = np.zeros_like(shape)
     if o.text_style == "cut" and ink.any():
         base &= ~ink
         ys_, xs_ = np.nonzero(base)
@@ -310,48 +529,121 @@ def make(o: Ornament, font_data: bytes | None = None) -> dict:
         base, _, tied, dropped, stranded = S._bridge(base, (int(ys_[k_]), int(xs_[k_])), S.Stencil(bridge=o.bridge, min_island=1.0), px)
         if stranded:
             warnings.append(f"{stranded} piece(s) of the letters couldn't be bridged and will fall out.")
-    elif o.text_style == "raised":
-        raised |= ink
-    if o.rim and o.raised > 0 and o.shape != "snowflake":       # a rim would cover a snowflake's thin lines
-        raised |= plate_area & (ndimage.distance_transform_edt(plate_area) * px <= o.rim_width)
-    raised &= base
-    if o.raised <= 0:
-        raised[:] = False
     if o.shape == "snowflake" and o.stroke < 1.6:
         warnings.append(f"Snowflake lines {o.stroke} mm wide are fragile; 2 mm or more is sturdier.")
 
+    taken = np.zeros_like(shape)
+    parts: list[tuple[str, str, np.ndarray]] = []             # (part, layer, mask)
+    for key, m in inlay.items():
+        m = m & base & ~taken
+        taken |= m
+        parts.append((key, "inlay", m))
+    parts.insert(0, ("ornament", "body", base & ~taken))
+    # Raised parts: text first (it wins), then sprinkles, decorations, the rim.
+    if o.raised > 0:
+        order: list[tuple[str, np.ndarray]] = []
+        if o.text_style == "raised":
+            order += list(line_ink.items())
+        order += [(k_, v) for k_, v in raised_deco.items() if k_.startswith("sprinkle")]
+        order += [(k_, v) for k_, v in raised_deco.items() if not k_.startswith("sprinkle")]
+        if o.rim and o.shape != "snowflake":
+            order.append(("rim", plate_area & (inside_mm <= o.rim_width)))
+        up = np.zeros_like(shape)
+        for key, m in order:
+            m = m & base & ~up
+            up |= m
+            parts.append((key, "raised", m))
+    parts = [(k_, layer, m) for k_, layer, m in parts if m.sum() * px * px > 0.3 or k_ == "ornament"]
+
+    # One body per colour, in the order colours first appear (the body's colour is filament 1).
     import manifold3d as mf
-    cs_base = S._trace(base, px)
-    if cs_base.is_empty():
+    colours: list[str] = []
+    for k_, _, _ in parts:
+        c = colour_of(o, k_)
+        if c not in colours:
+            colours.append(c)
+    base_cs = S._trace(base, px)
+    if base_cs.is_empty():
         raise ValueError("nothing was left of the ornament")
-    bx0, by0, bx1, by1 = cs_base.bounds()
+    bx0, by0, bx1, by1 = base_cs.bounds()
     shift = [-(bx0 + bx1) / 2, -(by0 + by1) / 2]
-    cs_base = cs_base.translate(shift)
-    m_base = mf.Manifold.extrude(cs_base, o.base)
-    m_raised = None
-    if raised.any():
-        cs_r = S._trace(raised, px).translate(shift)
-        if not cs_r.is_empty():
-            m_raised = mf.Manifold.extrude(cs_r, o.raised).translate([0, 0, o.base])
-    whole = m_base + m_raised if m_raised is not None else m_base
+    bodies = []
+    for c in colours:
+        flat = np.zeros_like(shape)
+        top = np.zeros_like(shape)
+        names = []
+        for k_, layer, m in parts:
+            if colour_of(o, k_) != c:
+                continue
+            names.append(k_)
+            (top if layer == "raised" else flat).__ior__(m)
+        solid = None
+        if flat.any():
+            cs = S._trace(flat, px).translate(shift)
+            if not cs.is_empty():
+                solid = mf.Manifold.extrude(cs, o.base)
+        if top.any():
+            cs = S._trace(top, px).translate(shift)
+            if not cs.is_empty():
+                t_ = mf.Manifold.extrude(cs, o.raised).translate([0, 0, o.base])
+                solid = t_ if solid is None else solid + t_
+        if solid is not None and not solid.is_empty():
+            bodies.append({"color": c, "parts": names, "solid": solid})
     density = platemod.DENSITY.get(o.material, 1.25)
+    # The one-piece file: the whole body, and everything raised, as two layers (joining the colours
+    # one by one can leave pinches where two meet at a single corner).
+    whole = mf.Manifold.extrude(base_cs.translate(shift), o.base)
+    up_all = np.zeros_like(shape)
+    for _, layer, m in parts:
+        if layer == "raised":
+            up_all |= m
+    if up_all.any():
+        cs = S._trace(up_all, px).translate(shift)
+        if not cs.is_empty():
+            whole = whole + mf.Manifold.extrude(cs, o.raised).translate([0, 0, o.base])
     grams = round(whole.volume() / 1000 * density, 1)
-    size = [round(bx1 - bx0, 2), round(by1 - by0, 2), round(o.base + (o.raised if m_raised is not None else 0), 2)]
+    has_top = any(layer == "raised" for _, layer, _ in parts)
+    size = [round(bx1 - bx0, 2), round(by1 - by0, 2), round(o.base + (o.raised if has_top else 0), 2)]
     bed = platemod.BEDS.get(o.printer)
     if bed and (size[0] > bed[0] or size[1] > bed[1]) and (size[1] > bed[0] or size[0] > bed[1]):
         warnings.append(f"At {size[0]:.0f} × {size[1]:.0f} mm it's bigger than the printer's bed.")
-    stl_base, stl_raised = _stl(m_base), _stl(m_raised) if m_raised is not None else None
-    layer = 0.2
-    return {
-        "stl": base64.b64encode(_stl(whole)).decode(),
-        "base_stl": base64.b64encode(stl_base).decode(),
-        "raised_stl": base64.b64encode(stl_raised).decode() if stl_raised else None,
-        "threemf": base64.b64encode(_threemf([("ornament", m_base)] + ([("raised", m_raised)] if m_raised is not None else []))).decode(),
-        "preview": _preview(shape, holes, base, raised, o),
-        "size_mm": size, "grams": grams, "letter_mm": letter, "warnings": warnings,
-        "swap_mm": round(o.base, 2) if m_raised is not None else None,
-        "swap_layer": int(round(o.base / layer)) + 1 if m_raised is not None else None,
+    if len(bodies) > o.slots:
+        warnings.append(f"This uses {len(bodies)} colours, but the printer holds {o.slots}. Give some parts the same colour.")
+    flat_cols = {colour_of(o, k_) for k_, layer, _ in parts if layer != "raised"}
+    top_cols = {colour_of(o, k_) for k_, layer, _ in parts if layer == "raised"}
+    swap = None
+    if len(flat_cols) == 1 and len(top_cols) == 1 and flat_cols != top_cols:
+        swap = {"mm": round(o.base, 2), "layer": int(round(o.base / 0.2)) + 1}
+    label = lambda k_: LABELS.get(k_) or k_.capitalize()
+    out = {
+        "bodies": [{"filament": i + 1, "color": b_["color"], "parts": [label(n) for n in b_["parts"]],
+                    "stl": base64.b64encode(_stl(b_["solid"])).decode()} for i, b_ in enumerate(bodies)],
+        "parts": [{"key": k_, "label": label(k_), "layer": layer, "color": colour_of(o, k_)} for k_, layer, _ in parts],
+        "decos": [{"key": k_, "label": lb, "kind": kd, "on": on.get(k_, False)} for k_, lb, kd, _ in DECOS.get(o.shape, [])],
+        "preview": _preview(shape, holes, parts, o, colour_of),
+        "size_mm": size, "grams": grams, "letter_mm": letter, "warnings": warnings, "filaments": len(bodies),
+        "swap_mm": swap["mm"] if swap else None, "swap_layer": swap["layer"] if swap else None,
     }
+    if files:
+        out["files"] = {
+            "stl": _stl(whole),
+            "3mf": _threemf([(f"Filament {i + 1} {b_['color']} ({', '.join(label(n) for n in b_['parts'])})", b_["solid"]) for i, b_ in enumerate(bodies)]),
+            "zip": _zip(bodies, label, o),
+        }
+    return out
+
+
+def _zip(bodies, label, o: Ornament) -> bytes:
+    buf = io.BytesIO()
+    lines = ["Christmas ornament, one STL per filament. They share one origin, so load them all at once",
+             "and say yes to loading them as one object with several parts; then give each part its filament.", ""]
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for i, b_ in enumerate(bodies):
+            name = f"filament-{i + 1}-{b_['color'].lstrip('#')}.stl"
+            z.writestr(name, _stl(b_["solid"]))
+            lines.append(f"Filament {i + 1}: {b_['color']}  ({', '.join(label(n) for n in b_['parts'])})  -> {name}")
+        z.writestr("README.txt", "\n".join(lines) + "\n")
+    return buf.getvalue()
 
 
 def _stl(m) -> bytes:
@@ -402,19 +694,26 @@ def _threemf(parts: list) -> bytes:
     return buf.getvalue()
 
 
-def _preview(shape, holes, base, raised, o: Ornament) -> str:
-    """A flat PNG in the chosen colours, with a soft shadow on the raised parts."""
+def _preview(shape, holes, parts, o: Ornament, colour_of) -> str:
+    """A flat PNG in the chosen colours, with a soft shadow beside the raised parts."""
     from PIL import Image
     from scipy import ndimage
     H, W = shape.shape
-    hexrgb = lambda h: tuple(int(h[i:i + 2], 16) for i in (1, 3, 5))
-    img = np.empty((H, W, 4), np.uint8)
-    img[:] = (0, 0, 0, 0)
-    img[base] = (*hexrgb(o.color), 255)
-    shade = ndimage.shift(raised.astype(float), (3, 3), order=0) > 0.5
-    img[base & shade & ~raised] = (np.array(hexrgb(o.color)) * 0.7).astype(np.uint8).tolist() + [255]
-    img[raised] = (*hexrgb(o.accent), 255)
-    ys, xs = np.nonzero(base)
+    rgb = lambda h: np.array([int(h[i:i + 2], 16) for i in (1, 3, 5)], np.uint8)
+    img = np.zeros((H, W, 4), np.uint8)
+    for k_, layer, m in parts:
+        if layer != "raised":
+            img[m] = (*rgb(colour_of(o, k_)), 255)
+    up = np.zeros((H, W), bool)
+    for k_, layer, m in parts:
+        if layer == "raised":
+            up |= m
+    shade = (ndimage.shift(up.astype(float), (3, 3), order=0) > 0.5) & ~up & (img[..., 3] > 0)
+    img[shade, :3] = (img[shade, :3] * 0.7).astype(np.uint8)
+    for k_, layer, m in parts:
+        if layer == "raised":
+            img[m] = (*rgb(colour_of(o, k_)), 255)
+    ys, xs = np.nonzero(img[..., 3])
     im = Image.fromarray(img[ys.min(): ys.max() + 1, xs.min(): xs.max() + 1], "RGBA")
     im.thumbnail((700, 700), Image.LANCZOS)
     buf = io.BytesIO()
