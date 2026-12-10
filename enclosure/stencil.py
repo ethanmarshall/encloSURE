@@ -26,7 +26,7 @@ import io
 import math
 import re
 import zipfile
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, field, fields
 from html import unescape
 from pathlib import Path
 
@@ -80,7 +80,10 @@ class Stencil:
     mode: str = "text"                  # text | picture
     text: str = "STENCIL"
     font: str = "sans"
-    align: str = "center"               # left | center | right
+    align: str = "center"               # left | center | right | justify (every line scaled to the same width)
+    line_spacing: float = 1.2           # times the line size, from one line's bottom to the next line's top
+    letter_spacing: float = 0.0         # extra space between letters, as a fraction of the line size
+    lines: list = field(default_factory=list)   # per line: size (% of normal), align, font, dx, dy (moves, % of normal size)
     width: float = 150.0                # the artwork fits inside width x height (mm); 0 height = any
     height: float = 0.0
     thickness: float = 1.2
@@ -106,8 +109,8 @@ class Stencil:
 
 LIMITS = {"width": (10, 1000), "height": (0, 1000), "thickness": (0.4, 10), "border": (2, 60), "corner": (0, 40),
           "bridge": (0.6, 10), "min_island": (0, 500), "threshold": (-1, 255), "smooth": (0, 3), "min_speck": (0, 50),
-          "thicken": (0, 3), "page": (1, 9999), "tie": (2, 30)}
-CHOICES = {"shape": ("rectangle", "rounded", "outline"), "mode": ("text", "picture"), "font": tuple(FONTS) + ("upload",), "align": ("left", "center", "right"),
+          "thicken": (0, 3), "page": (1, 9999), "tie": (2, 30), "line_spacing": (0.5, 3.0), "letter_spacing": (-0.2, 1.0)}
+CHOICES = {"shape": ("rectangle", "rounded", "outline"), "mode": ("text", "picture"), "font": tuple(FONTS) + ("upload",), "align": ("left", "center", "right", "justify"),
            "bridges": ("pair", "one"), "direction": ("vertical", "horizontal", "shortest")}
 
 
@@ -117,6 +120,9 @@ def options(given: dict | None) -> Stencil:
     names = {f.name: f for f in fields(Stencil)}
     for k, v in (given or {}).items():
         if k not in names or v is None or v == "":
+            continue
+        if k == "lines":
+            s.lines = _line_specs(v)
             continue
         cur = getattr(s, k)
         if isinstance(cur, bool):
@@ -139,6 +145,30 @@ def options(given: dict | None) -> Stencil:
         setattr(s, k, v)
     s.text = s.text.replace("\r\n", "\n")[:2000]
     return s
+
+
+def _line_specs(v) -> list[dict]:
+    """Per-line settings from a request, checked. Missing values mean "as the whole text"."""
+    if not isinstance(v, list):
+        raise ValueError("lines: a list of per-line settings")
+    out = []
+    for i, d in enumerate(v[:41]):
+        d = d if isinstance(d, dict) else {}
+        spec = {}
+        for k, lo, hi in (("size", 20, 400), ("dx", -5000, 5000), ("dy", -5000, 5000)):
+            if d.get(k) not in (None, ""):
+                try:
+                    x = float(d[k])
+                except (TypeError, ValueError):
+                    raise ValueError(f"lines {i + 1}: {k} must be a number") from None
+                if math.isfinite(x):
+                    spec[k] = min(max(x, lo), hi)
+        if d.get("align") in ("left", "center", "right", "justify"):
+            spec["align"] = d["align"]
+        if d.get("font") in tuple(FONTS) + ("upload",):
+            spec["font"] = d["font"]
+        out.append(spec)
+    return out
 
 
 # ---------------------------------------------------------------- reading files
@@ -314,11 +344,11 @@ def font_info(data: bytes) -> dict:
             "has_letters": all(ord(c) in f.getBestCmap() for c in "AZaz09")}
 
 
-def _load_font(s: Stencil, size: int, upload: bytes | None):
-    """The PIL font for the stencil, at a bold weight if it's a variable font, and its character map."""
+def _load_font(key: str, size: int, upload: bytes | None):
+    """The PIL font *key* at *size* pixels, at a bold weight if it's a variable font, and its character map."""
     from fontTools.ttLib import TTFont
     from PIL import ImageFont
-    if s.font == "upload":
+    if key == "upload":
         if not upload:
             raise ValueError("upload a font first, or pick one of the fonts")
         data = font_file(upload)
@@ -326,7 +356,7 @@ def _load_font(s: Stencil, size: int, upload: bytes | None):
         cmap = TTFont(io.BytesIO(data)).getBestCmap()
         weight = None
     else:
-        meta = FONTS[s.font]
+        meta = FONTS[key]
         path = meta["path"]()
         font = ImageFont.truetype(str(path), size)
         cmap = TTFont(str(path)).getBestCmap()
@@ -345,30 +375,98 @@ def _load_font(s: Stencil, size: int, upload: bytes | None):
     return font, cmap
 
 
+ASCENT, DESCENT = 0.8, 0.2     # how far a line reaches above and below its baseline, as a fraction of its size
+LAYOUT_PX = 3                  # pixels per layout unit when drawing; a normal line is 100 units
+
+
+def layout(s: Stencil, measure) -> list[dict]:
+    """Where each line goes, in layout units (a line at 100 % is 100 units tall). *measure(text, font,
+    size, letter_spacing)* gives a line's width in the same units. The page's preview runs the same
+    steps, so dragging a line there lands it in the same place here.
+
+    Lines stack baseline to baseline: the previous line's descent plus this line's ascent, times the
+    line spacing. Each line is aligned in the width of the widest line ("justify" scales a line's size
+    so it is exactly that wide), then moved by its dx, dy."""
+    texts = s.text.strip("\n").split("\n")
+    specs = [(s.lines[i] if i < len(s.lines) else {}) for i in range(len(texts))]
+    rows = []
+    for t, sp in zip(texts, specs):
+        font = sp.get("font") or s.font
+        size = float(sp.get("size", 100.0))
+        rows.append({"text": t, "font": font, "size": size, "align": sp.get("align") or s.align,
+                     "dx": float(sp.get("dx", 0.0)), "dy": float(sp.get("dy", 0.0))})
+    for r in rows:
+        r["width"] = measure(r["text"], r["font"], r["size"], s.letter_spacing) if r["text"].strip() else 0.0
+    wide = max([r["width"] for r in rows if r["align"] != "justify"] or [r["width"] for r in rows] or [0.0])
+    for r in rows:
+        if r["align"] == "justify" and r["width"] > 0 and wide > 0:
+            r["size"] = min(max(r["size"] * wide / r["width"], 20.0), 400.0)
+            r["width"] = measure(r["text"], r["font"], r["size"], s.letter_spacing)
+    y, prev = 0.0, None
+    for r in rows:
+        y = 0.0 if prev is None else y + s.line_spacing * (DESCENT * prev["size"] + ASCENT * r["size"])
+        x = {"left": 0.0, "right": wide - r["width"], "center": (wide - r["width"]) / 2}.get(r["align"], 0.0)
+        r["x"], r["baseline"] = x + r["dx"], y + r["dy"]
+        prev = r
+    return rows
+
+
 def _grey_text(s: Stencil, upload: bytes | None = None):
-    """The text drawn black on white, the height of a capital H in the picture's pixels, and any
-    characters the font doesn't have."""
+    """The text drawn black on white, the height of a capital H in the picture's pixels (smallest
+    line), and any characters the fonts don't have."""
     from PIL import Image, ImageDraw
     text = s.text.strip("\n")
     if not text.strip():
         raise ValueError("type some text")
     if text.count("\n") > 40:
         raise ValueError("that's over 40 lines; a stencil that long is better split into several")
-    size = 300
-    font, cmap = _load_font(s, size, upload)
-    missing = sorted({c for c in text if not c.isspace() and ord(c) not in cmap})
-    probe = ImageDraw.Draw(Image.new("L", (10, 10)))
-    spacing = int(size * 0.25)
-    box = probe.multiline_textbbox((0, 0), text, font=font, spacing=spacing, align=s.align)
+    cache: dict = {}
+
+    def font_at(key, size):
+        k = (key, round(size * LAYOUT_PX))
+        if k not in cache:
+            cache[k] = _load_font(key, max(4, k[1]), upload)
+        return cache[k]
+
+    probe = ImageDraw.Draw(Image.new("L", (8, 8)))
+
+    def measure(t, key, size, ls):
+        f, _ = font_at(key, size)
+        if not ls:
+            return probe.textlength(t, font=f) / LAYOUT_PX
+        return (sum(probe.textlength(c, font=f) for c in t) + ls * size * LAYOUT_PX * (len(t) - 1)) / LAYOUT_PX
+
+    rows = layout(s, measure)
+    missing, caps = set(), []
+    boxes = []
+    for r in rows:
+        if not r["text"].strip():
+            continue
+        f, cmap = font_at(r["font"], r["size"])
+        missing |= {c for c in r["text"] if not c.isspace() and ord(c) not in cmap}
+        hb = f.getbbox("H") if ord("H") in cmap else f.getbbox(next(c for c in r["text"] if not c.isspace()))
+        caps.append(hb[3] - hb[1])
+        boxes.append((r["x"], r["baseline"] - 1.3 * r["size"], r["x"] + r["width"] + r["size"], r["baseline"] + 0.6 * r["size"]))
+    x0, y0 = min(b[0] for b in boxes), min(b[1] for b in boxes)
+    x1, y1 = max(b[2] for b in boxes), max(b[3] for b in boxes)
     pad = 20
-    box = [int(math.floor(box[0])), int(math.floor(box[1])), int(math.ceil(box[2])), int(math.ceil(box[3]))]
-    w, h = box[2] - box[0] + 2 * pad, box[3] - box[1] + 2 * pad
+    w, h = int((x1 - x0) * LAYOUT_PX) + 2 * pad, int((y1 - y0) * LAYOUT_PX) + 2 * pad
     if w * h > 120_000_000:
-        raise ValueError("that's too much text for one stencil")
+        raise ValueError("that's too much text for one stencil, or a line has been moved very far")
     im = Image.new("L", (w, h), 255)
-    ImageDraw.Draw(im).multiline_text((pad - box[0], pad - box[1]), text, font=font, fill=0, spacing=spacing, align=s.align)
-    hb = font.getbbox("H") if ord("H") in cmap else font.getbbox(next((c for c in text if not c.isspace()), "H"))
-    return im, hb[3] - hb[1], missing
+    d = ImageDraw.Draw(im)
+    for r in rows:
+        if not r["text"].strip():
+            continue
+        f, _ = font_at(r["font"], r["size"])
+        px_, py_ = (r["x"] - x0) * LAYOUT_PX + pad, (r["baseline"] - y0) * LAYOUT_PX + pad
+        if not s.letter_spacing:
+            d.text((px_, py_), r["text"], font=f, fill=0, anchor="ls")
+        else:
+            for c in r["text"]:
+                d.text((px_, py_), c, font=f, fill=0, anchor="ls")
+                px_ += d.textlength(c, font=f) + s.letter_spacing * r["size"] * LAYOUT_PX
+    return im, min(caps) if caps else None, sorted(missing)
 
 
 def _grey_picture(data: bytes, name: str, s: Stencil):

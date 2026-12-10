@@ -275,3 +275,61 @@ def test_web_reads_a_stencil_model():
                     files={"file": ("hi.stl", stl, "model/stl")})
     assert r.status_code == 200, r.text
     assert r.json()["grams"] < r.json()["rect_grams"]
+
+
+# ---------------------------------------------------------------- layout
+
+def _rows(**kw):
+    s = S.options(kw)
+    from PIL import Image, ImageDraw
+    probe = ImageDraw.Draw(Image.new("L", (8, 8)))
+
+    def measure(t, key, size, ls):
+        f, _ = S._load_font(key, round(size * S.LAYOUT_PX), None)
+        return probe.textlength(t, font=f) / S.LAYOUT_PX + (ls * size * (len(t) - 1) if ls else 0)
+    return S.layout(s, measure)
+
+
+def test_layout_stacks_lines_by_size():
+    rows = _rows(text="AAAA\nbb\nAAAA", lines=[{}, {"size": 50}, {}])
+    assert [r["size"] for r in rows] == [100, 50, 100]
+    # Baseline to baseline: (previous descent + this ascent) x 1.2.
+    assert rows[1]["baseline"] == pytest.approx(1.2 * (0.2 * 100 + 0.8 * 50))
+    assert rows[2]["baseline"] - rows[1]["baseline"] == pytest.approx(1.2 * (0.2 * 50 + 0.8 * 100))
+    # Centred in the widest line.
+    wide = max(r["width"] for r in rows)
+    assert rows[1]["x"] + rows[1]["width"] / 2 == pytest.approx(wide / 2)
+
+
+def test_layout_alignment_justify_and_moves():
+    left = _rows(text="WIDE LINE\nhi", align="left")
+    assert left[1]["x"] == 0
+    right = _rows(text="WIDE LINE\nhi", align="right")
+    assert right[1]["x"] + right[1]["width"] == pytest.approx(right[0]["width"])
+    same = _rows(text="WIDE LINE\nHELLO", align="justify")
+    assert same[1]["width"] == pytest.approx(same[0]["width"], rel=0.03) and same[1]["size"] > 100
+    per_line = _rows(text="WIDE LINE\nhi", align="left", lines=[{}, {"align": "right"}])
+    assert per_line[1]["x"] + per_line[1]["width"] == pytest.approx(per_line[0]["width"])
+    moved = _rows(text="WIDE LINE\nhi", lines=[{}, {"dx": 25, "dy": -10}])
+    plain = _rows(text="WIDE LINE\nhi")
+    assert moved[1]["x"] == pytest.approx(plain[1]["x"] + 25) and moved[1]["baseline"] == pytest.approx(plain[1]["baseline"] - 10)
+
+
+def test_layout_changes_the_stencil():
+    base = S.make(S.options({"text": "AB\nCD", "width": 60}))
+    spaced = S.make(S.options({"text": "AB\nCD", "width": 60, "line_spacing": 2.0}))
+    assert spaced["size_mm"][1] > base["size_mm"][1] + 10
+    loose = S.make(S.options({"text": "AB\nCD", "width": 60, "height": 0, "letter_spacing": 0.5}))
+    assert loose["size_mm"][1] < base["size_mm"][1]          # wider letters at the same width means shorter
+    mixed = S.make(S.options({"text": "AB\nCD", "width": 60, "lines": [{}, {"size": 50, "font": "lobster"}]}))
+    assert mixed["size_mm"][1] < base["size_mm"][1]
+    assert mixed["letter_mm"] < base["letter_mm"]             # the smaller line is reported
+
+
+def test_line_settings_are_checked():
+    s = S.options({"lines": [{"size": 9999, "align": "diagonal", "font": "comic", "dx": "3"}, "junk", {"dy": 1e9}]})
+    assert s.lines == [{"size": 400, "dx": 3.0}, {}, {"dy": 5000}]
+    with pytest.raises(ValueError, match="lines"):
+        S.options({"lines": "everything big"})
+    with pytest.raises(ValueError, match="size"):
+        S.options({"lines": [{"size": "big"}]})

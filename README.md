@@ -564,6 +564,15 @@ it (`enclosure/stencil.py`).
   with Invert); the automatic threshold is Otsu's, taking the middle when a picture is pure black
   and white. Specks are dropped and cuts can be thickened. A border with rounded corners goes round
   it, with an optional hanging hole in a tab at the top.
+- **Layout.** Every line has its own size (20 to 400 %), alignment and font, and can be moved.
+  The whole text has an alignment (left, centred, right, or "same width", which sizes each line
+  to the widest), line spacing and letter spacing. `stencil.layout()` places the lines in units
+  where a 100 % line is 100 tall: baseline to baseline is (previous line's descent, 0.2 of its size,
+  plus this line's ascent, 0.8 of its size) times the line spacing, then each line is aligned in the
+  widest and moved by its `dx`, `dy`. The page runs the same steps on a canvas with the same fonts,
+  so the live preview shows instantly where everything goes; lines are dragged there (snapping to
+  the centre and back to their row) or nudged with the arrow keys. Sent as `lines`
+  (`[{size, align, font, dx, dy}]`), `line_spacing` and `letter_spacing`.
 - **Plate shape.** A rectangle (with rounded corners), a rounded outline (the convex hull of the
   cuts plus the border) or one that follows the cuts: the cuts grown by the border, closed so small
   gaps between letters fill in, and smoothed so the edge doesn't ripple round every letter (it never

@@ -138,6 +138,17 @@
   .impact.medium { background: var(--ok-bg); color: var(--ok); }
   .sendbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 8px 12px 0; }
   .sendbar button { padding: 5px 11px; font-size: 12.5px; }
+  #st_canvas { display: block; width: 100%; border: 1px solid var(--line); border-radius: 10px; background: #fff; margin: 6px 0 8px; cursor: grab; touch-action: none; }
+  #st_canvas:focus-visible { outline: 3px solid var(--ring); }
+  #st_canvas.dragging { cursor: grabbing; }
+  .layoutbox .lbl { display: block; font-size: 12.5px; color: var(--muted); margin-bottom: 4px; }
+  .layoutbox input[type=range] { width: 100%; accent-color: var(--accent); }
+  .lrow { display: grid; grid-template-columns: 1fr 78px 104px; gap: 6px; align-items: center; padding: 6px 8px; border: 1px solid var(--line); border-radius: 9px; margin: 5px 0; background: var(--panel); }
+  .lrow.sel { border-color: var(--accent); box-shadow: 0 0 0 2px var(--ring); }
+  .lrow .ln { font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+  .lrow .ln small { color: var(--muted); font-weight: 400; }
+  .lrow input, .lrow select { padding: 4px 6px; font-size: 12.5px; min-width: 0; }
+  .lrow .more { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr auto; gap: 6px; }
   .fontbar { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin: 8px 0 4px; }
   .fontbar input { width: 170px; padding: 6px 9px; }
   .fchips { display: flex; gap: 5px; flex-wrap: wrap; margin: 4px 0 6px; }
@@ -1036,7 +1047,18 @@
           <span class="hint" id="st_fontsay" style="margin:0"></span></div>
         <p class="hint">Stencil fonts have their gaps built in. Every other font gets bridges added where a piece would fall out. Uploaded fonts stay in this browser for next time.</p>
       </div>
-      <label class="f">Lines<select id="st_align"><option value="center">Centred</option><option value="left">Left</option><option value="right">Right</option></select></label>
+      <div class="layoutbox">
+        <div class="fontbar" style="margin-top:10px"><b style="font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)">Layout</b>
+          <span class="hint" style="margin:0">Drag a line to move it; it snaps to the centre. Arrow keys nudge it.</span></div>
+        <canvas id="st_canvas" tabindex="0" aria-label="Text layout preview: drag a line to move it"></canvas>
+        <div class="grid g2">
+          <label class="f">Line up<select id="st_align"><option value="center">Centred</option><option value="left">Left</option><option value="right">Right</option><option value="justify">Same width (sizes each line to the widest)</option></select></label>
+          <div class="f"><span class="lbl">Line spacing <b id="st_lsv">120 %</b></span><input id="st_lspace" type="range" min="50" max="300" step="5" value="120" aria-label="Line spacing"></div>
+          <div class="f"><span class="lbl">Letter spacing <b id="st_tsv">0 %</b></span><input id="st_tspace" type="range" min="-20" max="100" step="1" value="0" aria-label="Letter spacing"></div>
+          <div class="f" style="align-self:end"><button class="plain" type="button" id="st_resetall">Reset every line</button></div>
+        </div>
+        <div id="st_lines"></div>
+      </div>
     </div>
     <div id="st_picbox" hidden>
       <label class="f">Picture (PNG, JPG, ...), PDF, Word .docx, .txt, or a stencil you already have (STL, 3MF, OBJ)<input type="file" id="st_file" accept="image/*,.pdf,.docx,.txt,.md,.stl,.3mf,.obj"></label>
@@ -3714,6 +3736,8 @@ function stOpts() {
   const num = id => $(id).value === "" ? undefined : +$(id).value;
   return {
     mode: stMode(), text: $("#st_text").value, font: stMine() ? "upload" : st.font, align: $("#st_align").value,
+    line_spacing: +$("#st_lspace").value / 100, letter_spacing: +$("#st_tspace").value / 100,
+    lines: (stLinesSync(), st.lines.map(sp => ({ ...sp }))),
     width: num("#st_width"), height: num("#st_height") ?? 0, thickness: num("#st_thick"), border: num("#st_border"),
     shape: $("#st_shape").value, tie: num("#st_tie"),
     corner: num("#st_corner"), thicken: num("#st_thicken"), bridge: num("#st_bridge"), bridges: $("#st_bridges").value,
@@ -3757,10 +3781,10 @@ async function stFontsLoad() {
   st.fonts = d.fonts; st.cats = d.categories;
   // @font-face for each bundled font: the browser only downloads the ones it shows.
   $("#st_fontfaces")?.remove();
-  document.head.append(h("style", { id: "st_fontfaces" }, d.fonts.map(f => `@font-face{font-family:"st-${f.key}";src:url("api/stencil/font/${f.key}") format("truetype");font-display:swap}`).join("\n")));
+  document.head.append(h("style", { id: "st_fontfaces" }, d.fonts.map(f => `@font-face{font-family:"st-${f.key}";src:url("api/stencil/font/${f.key}") format("truetype");font-display:swap${f.weight ? ";font-weight:100 1000" : ""}}`).join("\n")));
   st.mine = await fontsMine();
   st.mine.forEach(fontFace);
-  stFontCats(); stFontGrid();
+  stFontCats(); stFontGrid(); stLineRows(); stRedraw();
 }
 function stFontCats() {
   const cats = [["all", "All"], ...Object.entries(st.cats), ["mine", "Yours"]];
@@ -3777,7 +3801,7 @@ function stSample() {
 function stFontGrid() {
   const q = $("#st_fsearch").value.trim().toLowerCase(), sample = stSample();
   const items = [];
-  const pick = (key, label) => { st.font = key; $("#st_fontname").textContent = label; stFontGrid(); stMake(); };
+  const pick = (key, label) => { st.font = key; $("#st_fontname").textContent = label; stFontGrid(); stRedraw(); stMake(); };
   if (st.cat === "all" || st.cat === "mine") for (const m of st.mine) {
     if (q && !m.name.toLowerCase().includes(q)) continue;
     const key = "mine:" + m.id, rm = h("button", { class: "rm", type: "button", title: `Remove ${m.name} from this browser`, "aria-label": `Remove ${m.name}` }, "×");
@@ -3790,7 +3814,7 @@ function stFontGrid() {
   if (st.cat !== "mine") for (const f of st.fonts) {
     if (st.cat !== "all" && f.category !== st.cat) continue;
     if (q && !f.label.toLowerCase().includes(q)) continue;
-    const style = `font-family:"st-${f.key}",sans-serif` + (f.weight ? `;font-variation-settings:"wght" ${f.weight}` : "");
+    const style = `font-family:"st-${f.key}",sans-serif` + (f.weight ? `;font-weight:${f.weight}` : "");
     const b = h("div", { class: "fopt", role: "option", tabindex: "0", "aria-selected": String(st.font === f.key), title: `${f.label} (${f.license})` },
       h("span", { class: "smp", style }, sample), h("span", { class: "nm" }, f.label + (f.category === "stencil" ? " · stencil" : "")));
     b.onclick = () => pick(f.key, f.label); b.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(f.key, f.label); } };
@@ -3813,10 +3837,161 @@ $("#st_fontfile").onchange = async () => {
   try { await fontsPut(rec); } catch { say.textContent = "Couldn't keep it in this browser, but it's used for now."; }
   st.mine.push(rec); fontFace(rec);
   st.font = "mine:" + rec.id; $("#st_fontname").textContent = rec.name;
+  try { await rec.face?.load(); } catch {}
+  stRedraw();
   st.cat = "mine"; stFontCats(); stFontGrid();
   say.textContent = `Added ${rec.name}` + (info.has_letters ? "." : ": it's missing some letters or numbers, so check the preview.");
   stMake();
 };
+
+// ---------- Text layout: per-line size, alignment, font and position, with a live preview ----------
+// The same rules as stencil.layout() on the server: a line at 100 % is 100 units; lines stack baseline
+// to baseline by (previous descent + this ascent) x line spacing; each is aligned in the widest line.
+const ASC = 0.8, DESC = 0.2, CK = 3;
+st.lines = []; st.sel = -1;
+const stTexts = () => $("#st_text").value.replace(/^\n+|\n+$/g, "").split("\n");
+function stLinesSync() {
+  const n = stTexts().length;
+  while (st.lines.length < n) st.lines.push({});
+  st.lines.length = n;
+}
+function fontMeta(key) { return st.fonts.find(f => f.key === key); }
+function cssFont(key, px) {
+  if (key === "upload") { const m = stMine(); return `${px}px "stmine-${m?.id}", sans-serif`; }
+  const m = fontMeta(key);
+  return `${m?.weight || 400} ${px}px "st-${key}", sans-serif`;
+}
+function lineFont(i) { const f = st.lines[i]?.font; return f || (stMine() ? "upload" : st.font); }
+const mctx = document.createElement("canvas").getContext("2d");
+function measureLine(t, key, size, ls) {
+  mctx.font = cssFont(key, size * CK);
+  if (!ls) return mctx.measureText(t).width / CK;
+  let w = 0;
+  for (const c of t) w += mctx.measureText(c).width;
+  return w / CK + ls * size * (t.length - 1);
+}
+function stLayout() {
+  stLinesSync();
+  const texts = stTexts(), align = $("#st_align").value, lsp = +$("#st_lspace").value / 100, ls = +$("#st_tspace").value / 100;
+  const rows = texts.map((t, i) => ({ i, text: t, font: lineFont(i), size: +(st.lines[i].size ?? 100), align: st.lines[i].align || align, dx: +(st.lines[i].dx || 0), dy: +(st.lines[i].dy || 0) }));
+  for (const r of rows) r.width = r.text.trim() ? measureLine(r.text, r.font, r.size, ls) : 0;
+  const norm = rows.filter(r => r.align !== "justify").map(r => r.width);
+  const wide = Math.max(0, ...(norm.length ? norm : rows.map(r => r.width)));
+  for (const r of rows) if (r.align === "justify" && r.width > 0 && wide > 0) {
+    r.size = Math.min(Math.max(r.size * wide / r.width, 20), 400); r.width = measureLine(r.text, r.font, r.size, ls);
+  }
+  let y = 0, prev = null;
+  for (const r of rows) {
+    y = prev ? y + lsp * (DESC * prev.size + ASC * r.size) : 0;
+    const x = { left: 0, right: wide - r.width, center: (wide - r.width) / 2 }[r.align] ?? 0;
+    r.x0 = x; r.y0 = y; r.x = x + r.dx; r.baseline = y + r.dy;
+    prev = r;
+  }
+  return { rows, wide, ls };
+}
+function stDraw(guide) {
+  const cv = $("#st_canvas"); if (!cv || stMode() !== "text" || tab !== "stencil") return;
+  const L = stLayout(), rows = L.rows.filter(r => r.text.trim());
+  if (!rows.length) { cv.getContext("2d").clearRect(0, 0, cv.width, cv.height); return; }
+  let x0 = Math.min(0, ...rows.map(r => r.x)), x1 = Math.max(L.wide, ...rows.map(r => r.x + r.width));
+  let y0 = Math.min(...rows.map(r => r.baseline - ASC * r.size)), y1 = Math.max(...rows.map(r => r.baseline + DESC * r.size));
+  const m = 0.12 * Math.max(x1 - x0, y1 - y0); x0 -= m; x1 += m; y0 -= m; y1 += m;
+  const cssW = cv.clientWidth || 360, maxH = 340;
+  let scale = cssW / (x1 - x0); if ((y1 - y0) * scale > maxH) scale = maxH / (y1 - y0);
+  const cssH = Math.round((y1 - y0) * scale), dpr = devicePixelRatio || 1;
+  cv.style.height = cssH + "px"; cv.width = Math.round(cssW * dpr); cv.height = Math.round(cssH * dpr);
+  const c = cv.getContext("2d");
+  c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, cssW, cssH);
+  const ox = (cssW - (x1 - x0) * scale) / 2;
+  const X = v => ox + (v - x0) * scale, Y = v => (v - y0) * scale;
+  st.view = { X, Y, scale, rows, wide: L.wide };
+  // the centre line, and the snap guide while dragging
+  c.strokeStyle = guide === "x" ? "#14b8a6" : "#e2e8f0"; c.setLineDash([4, 4]); c.lineWidth = 1;
+  c.beginPath(); c.moveTo(X(L.wide / 2), 0); c.lineTo(X(L.wide / 2), cssH); c.stroke(); c.setLineDash([]);
+  for (const r of rows) {
+    if (r.i === st.sel) { c.fillStyle = "rgba(20,184,166,.12)"; c.fillRect(X(r.x) - 3, Y(r.baseline - ASC * r.size) - 2, r.width * scale + 6, r.size * scale + 4); }
+    c.fillStyle = "#0f172a"; c.textBaseline = "alphabetic";
+    c.font = cssFont(r.font, r.size * scale);
+    if (!L.ls) c.fillText(r.text, X(r.x), Y(r.baseline));
+    else { let px = X(r.x); for (const ch of r.text) { c.fillText(ch, px, Y(r.baseline)); px += c.measureText(ch).width + L.ls * r.size * scale; } }
+  }
+}
+async function stRedraw() {
+  stDraw();
+  const used = [...new Set(stLayout().rows.filter(r => r.text.trim()).map(r => cssFont(r.font, 40)))];
+  try { await Promise.all(used.map(f => document.fonts.load(f))); } catch {}
+  stDraw();
+}
+function stLineRows() {
+  stLinesSync();
+  const texts = stTexts(), box = $("#st_lines"), fonts = st.fonts;
+  const rows = [];
+  texts.forEach((t, i) => {
+    if (!t.trim()) return;
+    const sp = st.lines[i];
+    const size = h("input", { type: "number", min: 20, max: 400, step: 5, value: sp.size ?? 100, "aria-label": `Line ${i + 1} size, percent`, title: "Size (%)" });
+    const al = h("select", { "aria-label": `Line ${i + 1} alignment` }, ...[["", "Line up as above"], ["left", "Left"], ["center", "Centred"], ["right", "Right"], ["justify", "Same width"]].map(([v, l]) => h("option", { value: v, selected: (sp.align || "") === v }, l)));
+    const fo = h("select", { "aria-label": `Line ${i + 1} font` }, h("option", { value: "" }, "Font as above"), ...fonts.map(f => h("option", { value: f.key, selected: sp.font === f.key }, f.label)));
+    const moved = (sp.dx || sp.dy) ? h("button", { class: "plain", type: "button", style: "padding:3px 8px;font-size:12px" }, "Put back") : null;
+    const row = h("div", { class: "lrow" + (st.sel === i ? " sel" : "") },
+      h("span", { class: "ln", title: t }, `${i + 1}. `, t.trim().slice(0, 40), (sp.dx || sp.dy) ? h("small", {}, " (moved)") : ""),
+      h("label", { style: "display:flex;align-items:center;gap:3px;font-size:12px;color:var(--muted)" }, size, "%"), al,
+      h("div", { class: "more" }, fo, moved));
+    const changed = () => { stLineRows(); stRedraw(); stSoon(); };
+    size.addEventListener("change", () => { sp.size = Math.min(400, Math.max(20, +size.value || 100)); if (sp.size === 100) delete sp.size; changed(); });
+    al.onchange = () => { if (al.value) sp.align = al.value; else delete sp.align; changed(); };
+    fo.onchange = () => { if (fo.value) sp.font = fo.value; else delete sp.font; changed(); };
+    if (moved) moved.onclick = () => { delete sp.dx; delete sp.dy; changed(); };
+    row.querySelector(".ln").onclick = () => { st.sel = st.sel === i ? -1 : i; stLineRows(); stDraw(); $("#st_canvas").focus(); };
+    rows.push(row);
+  });
+  box.replaceChildren(...rows);
+}
+// Dragging a line in the preview moves it (dx, dy in layout units); it snaps to the centre and back to its row.
+(function () {
+  const cv = $("#st_canvas");
+  let drag = null;
+  const hit = (ev) => {
+    const v = st.view; if (!v) return null;
+    const r0 = cv.getBoundingClientRect(), px = ev.clientX - r0.left, py = ev.clientY - r0.top;
+    return [...v.rows].reverse().find(r => px >= v.X(r.x) - 4 && px <= v.X(r.x + r.width) + 4 && py >= v.Y(r.baseline - ASC * r.size) - 4 && py <= v.Y(r.baseline + DESC * r.size) + 4);
+  };
+  cv.addEventListener("pointerdown", ev => {
+    const r = hit(ev); if (!r) { st.sel = -1; stLineRows(); stDraw(); return; }
+    st.sel = r.i; drag = { r, x: ev.clientX, y: ev.clientY, dx: r.dx, dy: r.dy, moved: false };
+    cv.setPointerCapture(ev.pointerId); cv.classList.add("dragging"); stLineRows(); stDraw();
+  });
+  cv.addEventListener("pointermove", ev => {
+    if (!drag) { cv.style.cursor = hit(ev) ? "grab" : "default"; return; }
+    const v = st.view, sp = st.lines[drag.r.i];
+    let dx = drag.dx + (ev.clientX - drag.x) / v.scale, dy = drag.dy + (ev.clientY - drag.y) / v.scale;
+    let guide = null;
+    const centre = drag.r.x0 + dx + drag.r.width / 2, snap = 7 / v.scale;
+    if (Math.abs(centre - v.wide / 2) < snap) { dx = v.wide / 2 - drag.r.width / 2 - drag.r.x0; guide = "x"; }
+    if (Math.abs(dx) < snap && guide !== "x") dx = 0;
+    if (Math.abs(dy) < snap) dy = 0;
+    sp.dx = Math.round(dx * 10) / 10; sp.dy = Math.round(dy * 10) / 10;
+    if (!sp.dx) delete sp.dx; if (!sp.dy) delete sp.dy;
+    drag.moved = true; stDraw(guide);
+  });
+  const end = () => { if (!drag) return; const m = drag.moved; drag = null; cv.classList.remove("dragging"); stDraw(); if (m) { stLineRows(); stMake(); } };
+  cv.addEventListener("pointerup", end); cv.addEventListener("pointercancel", end);
+  cv.addEventListener("keydown", ev => {
+    if (st.sel < 0 || !["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(ev.key)) return;
+    ev.preventDefault();
+    const sp = st.lines[st.sel], step = ev.shiftKey ? 10 : 1;
+    if (ev.key === "ArrowLeft") sp.dx = (sp.dx || 0) - step; if (ev.key === "ArrowRight") sp.dx = (sp.dx || 0) + step;
+    if (ev.key === "ArrowUp") sp.dy = (sp.dy || 0) - step; if (ev.key === "ArrowDown") sp.dy = (sp.dy || 0) + step;
+    stDraw(); stLineRows(); stSoon();
+  });
+  new ResizeObserver(() => stDraw()).observe(cv);
+  document.fonts.addEventListener?.("loadingdone", () => stDraw());
+})();
+$("#st_lspace").addEventListener("input", () => { $("#st_lsv").textContent = $("#st_lspace").value + " %"; stDraw(); stSoon(); });
+$("#st_tspace").addEventListener("input", () => { $("#st_tsv").textContent = $("#st_tspace").value + " %"; stDraw(); stSoon(); });
+$("#st_resetall").onclick = () => { st.lines = st.lines.map(() => ({})); $("#st_lspace").value = 120; $("#st_tspace").value = 0; $("#st_lsv").textContent = "120 %"; $("#st_tsv").textContent = "0 %"; stLineRows(); stRedraw(); stMake(); };
+$("#st_align").addEventListener("change", () => stRedraw());
+$("#st_text").addEventListener("input", () => { stLineRows(); stRedraw(); });
 function stName(ext) {
   const base = stMode() === "text" ? ($("#st_text").value.trim().split("\n")[0] || "stencil").slice(0, 30) : (st.file?.name || "stencil").replace(/\.[^.]+$/, "");
   return base.replace(/[^\w-]+/g, "-").replace(/^-+|-+$/g, "").toLowerCase() + "-stencil." + ext;
@@ -3824,6 +3999,7 @@ function stName(ext) {
 function stModeShow() {
   const pic = stMode() === "picture";
   $("#st_textbox").hidden = pic; $("#st_picbox").hidden = !pic;
+  if (!pic) requestAnimationFrame(() => stRedraw());
 }
 async function stMake() {
   const my = ++st.seq, say = $("#st_say");
