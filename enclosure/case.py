@@ -358,6 +358,18 @@ def _num(d: dict, key: str, default: float = 0.0) -> float:
         raise ValueError(f"sections: '{key}' should be a number") from None
 
 
+LEDGE_DROP = 0.6      # a label ledge's top edge sits this far below the top of the walls, clear of the lid
+
+
+def _ledge(width: float, tape: float):
+    """A label ledge along X, as a prism: a face sloping at 45 degrees, facing up and toward you, a
+    little wider than the tape, and a 45-degree underside back to the wall, so it prints without
+    supports. Its back is on y = 0 and its top edge on z = 0; it reaches toward -y."""
+    h = (tape + 1.0) / math.sqrt(2)
+    prof = Polygon((0, 0), (-h, -h), (0, -2 * h), align=None)
+    return Plane.YZ * prof, h
+
+
 def plan_sections(sections: list, wall: float = RIB) -> dict:  # noqa: C901
     """Lay the sections side by side along the length. Each gets the full width; the widest thing
     sets the width. A space for a thing is turned whichever way makes the case most nearly square
@@ -428,6 +440,9 @@ def plan_sections(sections: list, wall: float = RIB) -> dict:  # noqa: C901
             d["scoop"] = _num(d, "scoop")
             if not 0 <= d["scoop"] <= 30:
                 raise ValueError(f"section {i + 1} ({d['name']}): a scoop radius up to 30 mm, or 0 for none")
+            d["tape"] = _num(d, "tape")
+            if not (d["tape"] == 0 or 6 <= d["tape"] <= 24):
+                raise ValueError(f"section {i + 1} ({d['name']}): label tape 6 to 24 mm wide, or 0 for no label ledges")
         d["len"], d["dep"] = _num(d, "len"), _num(d, "dep")
         if not (0 <= d["len"] <= 400 and 0 <= d["dep"] <= 400):
             raise ValueError(f"section {i + 1} ({d['name']}): a section up to 400 mm long and deep")
@@ -877,7 +892,7 @@ def build(c: Case) -> dict:
             else:
                 # Columns along the length, each split across the depth.
                 left, cols = e["count"], e["rows"]
-                sizes_, scooped = [], 0.0
+                sizes_, scooped, boxes = [], 0.0, []
                 for r_ in range(cols):
                     n_here = min(e["per_row"], left)
                     left -= n_here
@@ -893,6 +908,9 @@ def build(c: Case) -> dict:
                         if ribbed:
                             lid += rib(xr, xr + e["cell_len"], yk - tw, yk)
                     sizes_.append((n_here, cw))
+                    for k in range(n_here):
+                        (X0, Y0), (X1, Y1) = pt(xr, ya + k * (cw + tw)), pt(xr + e["cell_len"], ya + k * (cw + tw) + cw)
+                        boxes.append((min(X0, X1), max(X0, X1), min(Y0, Y1), max(Y0, Y1)))
                     if e.get("scoop"):
                         # A curved ramp where each compartment's floor meets its front wall (the one nearer the
                         # latches), so a fingertip slides small parts up and out instead of chasing them into a corner.
@@ -906,6 +924,20 @@ def build(c: Case) -> dict:
                             ramp -= Pos(0, sr, sr) * (Rot(0, 90, 0) * Cylinder(sr, X1 - X0 + 2, align=(Align.CENTER, Align.CENTER, Align.CENTER)))
                             tray += Pos((X0 + X1) / 2, Y0 - 0.01, fl - 0.01) * ramp
                             scooped = sr
+                ledges, tape = 0, e.get("tape") or 0.0
+                if tape:
+                    # A ledge across the top of each compartment's back wall, sloping 45 degrees toward you,
+                    # for a strip of label tape: you read it looking down into the open case.
+                    zt = fl + wall_h - LEDGE_DROP
+                    for (X0, X1, Y0, Y1) in boxes:
+                        prof, hh = _ledge(X1 - X0, tape)
+                        # The ledge sits at the top of the back, the scoop at the bottom of the front: they only
+                        # meet if the compartment is too short or too shallow for both.
+                        if 2 * hh > wall_h - 1.5 or hh > (Y1 - Y0) * 0.6 or hh + (scooped or 0.0) > (Y1 - Y0) - 2:
+                            checks.append(f"{e['name']}: no label ledge for {tape:g} mm tape, the compartments are too small for it")
+                            break
+                        tray += Pos(X0, Y1 + 0.05, zt) * extrude(prof, amount=X1 - X0)
+                        ledges += 1
                 if ribbed:                        # and over the walls round the compartments, where they are not the case's own
                     if ya > 0.01:
                         lid += rib(max(0.0, xa - tw), min(PL, xb + tw), ya - tw, ya)
@@ -925,6 +957,10 @@ def build(c: Case) -> dict:
                     said.append(f"{e['name']}: {e['count']} compartments, {a_} along the length by {b_} across, each {dims(round(e['cell_len'], 1), round(sizes_[0][1], 1))} mm"
                                 + ("" if same else f" (the last column has {sizes_[-1][0]}, each {sizes_[-1][1]:.1f} mm)") + f" and {wall_h:g} mm deep"
                                 + (f"; each has a scoop of {scooped:g} mm radius where its floor meets its front wall, to slide small parts out with a fingertip" if scooped else ""))
+                if ledges:
+                    hh = _ledge(1, tape)[1]
+                    said.append(f"{e['name']}: a label ledge across the top of the back wall of {'its compartment' if e['count'] == 1 else 'each compartment'}, "
+                                f"sloping 45 degrees toward you, {math.sqrt(2) * hh:.0f} mm across for {tape:g} mm label tape; it reaches {hh:.1f} mm into the compartment")
             last_end[band] = xb
         # Finger notches: the wall in front of a thing cut down for some of its length, so a finger in the
         # compartment in front can get under the thing's edge or its lid.
