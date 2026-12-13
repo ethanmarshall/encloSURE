@@ -189,6 +189,12 @@
   .fontgrid .fopt .smp { display: block; font-size: 21px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .fontgrid .fopt .nm { display: block; font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
   .fontgrid .fopt .rm { position: absolute; top: 3px; right: 4px; border: none; background: none; color: var(--muted); font-size: 14px; padding: 0 4px; cursor: pointer; }
+  .fpcur { display: flex; flex-direction: column; align-items: flex-start; width: 100%; text-align: left; padding: 6px 10px; border-radius: 8px;
+    border: 1px solid var(--line); background: var(--panel); color: var(--ink); min-width: 0; }
+  .fpcur .smp { font-size: 20px; line-height: 1.25; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .fpcur .nm { font-size: 11px; color: var(--muted); }
+  .fpbox { grid-column: 1 / -1; margin: 6px 0 8px; }
+  .fpbox input[type=search] { width: 100%; margin-bottom: 4px; }
   .fontgrid .empty { grid-column: 1 / -1; padding: 12px; font-size: 12.5px; color: var(--muted); }
   label.filebtn { display: inline-flex; align-items: center; cursor: pointer; padding: 6px 12px; border-radius: 9px; border: 1px solid var(--line); background: var(--panel); font-size: 13px; }
   label.filebtn:hover { background: var(--soft); }
@@ -920,8 +926,8 @@
     </details>
     <details class="opt" id="cs_textopt"><summary>Text on the lid</summary>
     <label class="f">Text (each line on its own line)<textarea name="cs_lt" rows="2" style="width:100%;font:inherit;border:1px solid var(--line);border-radius:5px;padding:6px;background:var(--bg);color:var(--ink)" placeholder="HEAT-SET INSERTS"></textarea></label>
+    <label class="f">Font<select name="cs_lf" data-def="poppins"><option value="poppins">Poppins</option></select></label>
     <div class="grid">
-      <label class="f">Font<select name="cs_lf" data-def="poppins"><option value="poppins">Poppins</option></select></label>
       <label class="f">Letters are<select name="cs_ls"><option value="inlay">Inlaid, flush (a second colour)</option><option value="engraved">Engraved into the lid</option></select></label>
       <label class="f">Letter height (0: fit the lid)<span class="unit" data-unit="mm"><input name="cs_lsz" type="number" min="0" max="60" step="0.5" value="0"></span></label>
       <label class="f">Depth<span class="unit" data-unit="mm"><input name="cs_ld" type="number" min="0.2" max="2" step="0.2" value="0.6"></span></label>
@@ -2952,14 +2958,67 @@ function caseBody() {
     sections: secRows().length ? secRows() : null, section_wall: len(e.cs_swall), sections_front: e.cs_sfront.checked,
     lid_text: e.cs_lt.value, lid_font: e.cs_lf.value, lid_text_style: e.cs_ls.value, lid_text_size: len(e.cs_lsz), lid_text_depth: len(e.cs_ld) };
 }
+// A font picker that shows each font: a button in the chosen font, opening a grid of tiles with the
+// sample text in every font, a search box and category chips. The <select> stays, hidden, holding the value.
+function fontPicker(sel, { sample, mine = false }) {
+  if (sel._fp) { sel._fp.refresh(); return sel._fp; }
+  const cur = h("button", { type: "button", class: "fpcur", "aria-expanded": "false", "aria-label": "Font: open the font list" });
+  const search = h("input", { type: "search", placeholder: "Search fonts", "aria-label": "Search fonts", autocomplete: "off" });
+  const chips = h("div", { class: "fchips", role: "group", "aria-label": "Kinds of font" });
+  const grid = h("div", { class: "fontgrid", role: "listbox", "aria-label": "Fonts" });
+  const box = h("div", { class: "fpbox", hidden: true }, search, chips, grid);
+  let cat = "all";
+  const meta = key => st.fonts.find(f => f.key === key);
+  const label = key => key.startsWith("mine:") ? (st.mine.find(m => "mine:" + m.id === key)?.name || "Your font") : (meta(key)?.label || key);
+  const style = key => key.startsWith("mine:") ? `font-family:"stmine-${key.slice(5)}",sans-serif`
+    : `font-family:"st-${key}",sans-serif` + (meta(key)?.weight ? `;font-weight:${meta(key).weight}` : "");
+  const pick = key => {
+    if (![...sel.options].some(o => o.value === key)) sel.append(h("option", { value: key }, label(key)));
+    sel.value = key; box.hidden = true; cur.setAttribute("aria-expanded", "false");
+    sel.dispatchEvent(new Event("change", { bubbles: true })); refresh();
+  };
+  function draw() {
+    const q = search.value.trim().toLowerCase(), text = sample();
+    const cats = [["all", "All"], ...Object.entries(st.cats).map(([k, l]) => [k, l.replace(" (gaps built in)", "")]), ...(mine && st.mine.length ? [["mine", "Yours"]] : [])];
+    chips.replaceChildren(...cats.map(([k, l]) => { const b = h("button", { type: "button", "aria-pressed": String(cat === k) }, l); b.onclick = () => { cat = k; draw(); }; return b; }));
+    const tile = (key, name, sub) => {
+      const t = h("div", { class: "fopt", role: "option", tabindex: "0", "aria-selected": String(sel.value === key), title: name },
+        h("span", { class: "smp", style: style(key) }, text), h("span", { class: "nm" }, name + (sub ? " · " + sub : "")));
+      t.onclick = () => pick(key);
+      t.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(key); } };
+      return t;
+    };
+    const items = [];
+    if (mine && (cat === "all" || cat === "mine")) for (const m of st.mine) if (!q || m.name.toLowerCase().includes(q)) items.push(tile("mine:" + m.id, m.name, "yours"));
+    if (cat !== "mine") for (const f of st.fonts) if ((cat === "all" || f.category === cat) && (!q || f.label.toLowerCase().includes(q)))
+      items.push(tile(f.key, f.label, f.category === "stencil" ? "stencil" : ""));
+    grid.replaceChildren(...(items.length ? items : [h("div", { class: "empty" }, "No font matches that.")]));
+  }
+  function refresh() {
+    cur.replaceChildren(h("span", { class: "smp", style: style(sel.value) }, sample()), h("span", { class: "nm" }, label(sel.value) + "  ▾  tap to see them all"));
+    if (!box.hidden) draw();
+  }
+  cur.onclick = () => { box.hidden = !box.hidden; cur.setAttribute("aria-expanded", String(!box.hidden)); if (!box.hidden) draw(); };
+  search.addEventListener("input", draw);
+  sel.addEventListener("change", refresh);
+  sel.hidden = true;
+  sel.after(cur);
+  (sel.closest(".grid") || sel.closest("label") || sel).after(box);
+  sel._fp = { refresh, draw };
+  refresh();
+  return sel._fp;
+}
 // The lid's font list is the stencil fonts, loaded the first time it's needed.
+const csSample = () => (shapeform.elements.cs_lt.value.split("\n").find(l => l.trim()) || "").trim().slice(0, 22) || "Heat-set inserts";
 async function csFonts(want) {
   const sel = shapeform.elements.cs_lf, cur = want || sel.value || "poppins";
   await stFontsLoad();
   if (st.fonts.length && sel.options.length < 2)
     sel.replaceChildren(...Object.entries(st.cats).map(([c, label]) => h("optgroup", { label }, ...st.fonts.filter(f => f.category === c).map(f => h("option", { value: f.key }, f.label)))));
   sel.value = cur;
+  if (st.fonts.length) fontPicker(sel, { sample: csSample });
 }
+shapeform.elements.cs_lt.addEventListener("input", () => shapeform.elements.cs_lf._fp?.refresh());
 $("#cs_textopt").addEventListener("toggle", () => { if ($("#cs_textopt").open) csFonts(); });
 function applyCase(b) {
   const e = shapeform.elements, L = (k, v) => { if (v != null) { e[k].value = show(v); e[k].dataset.mm = String(v); } };
@@ -4315,6 +4374,7 @@ const orn = { shape: "ball", lines: [], result: null, seq: 0, timer: 0, ready: f
   fil: [], assign: {}, touched: false, pal: ORN_PALETTES[0][1], picking: -1 };
 function orName(ext) { return (($("#or_text").value.split("\n").find(l => l.trim()) || "ornament").trim().slice(0, 30).replace(/[^\w-]+/g, "-").replace(/^-+|-+$/g, "").toLowerCase() || "ornament") + `-${orn.shape}-ornament.${ext}`; }
 const orTexts = () => $("#or_text").value.replace(/^\n+|\n+$/g, "").split("\n");
+$("#or_text").addEventListener("input", () => $("#or_font")._fp?.refresh());
 function orShapes() {
   $("#or_shapes").replaceChildren(...Object.entries(ORN_SHAPES).map(([k, label]) => {
     const b = h("button", { type: "button", "aria-pressed": String(orn.shape === k) });
@@ -4342,6 +4402,7 @@ function orFonts() {
   const groups = Object.entries(st.cats).map(([c, label]) => h("optgroup", { label }, ...st.fonts.filter(f => f.category === c).map(f => h("option", { value: f.key }, f.label))));
   if (st.mine.length) groups.push(h("optgroup", { label: "Yours (from Stencil)" }, ...st.mine.map(m => h("option", { value: "mine:" + m.id }, m.name))));
   sel.replaceChildren(...groups); sel.value = cur;
+  fontPicker(sel, { sample: () => (orTexts().find(t => t.trim()) || "").trim().slice(0, 22) || "Merry Christmas", mine: true });
 }
 function orLineRows() {
   const texts = orTexts();
@@ -4522,7 +4583,7 @@ function orOpen() {
   $("#or_text").value = ORN_PRESETS[0][1].text;
   $("#or_presets").replaceChildren(...ORN_PRESETS.map(([label, p]) => {
     const b = h("button", { type: "button", "aria-pressed": "false" }, label);
-    b.onclick = () => { $("#or_text").value = p.text; if (p.font) $("#or_font").value = p.font; if (p.shape) { orn.shape = p.shape; orShapes(); } orn.lines = p.lines.map(x => ({ ...x })); orLineRows(); orSoon(true); };
+    b.onclick = () => { $("#or_text").value = p.text; if (p.font) { $("#or_font").value = p.font; $("#or_font")._fp?.refresh(); } if (p.shape) { orn.shape = p.shape; orShapes(); } orn.lines = p.lines.map(x => ({ ...x })); orLineRows(); orSoon(true); };
     return b;
   }));
   $("#or_swatches").replaceChildren(...ORN_PALETTES.map(([name, pal]) => {
