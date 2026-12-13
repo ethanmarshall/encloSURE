@@ -918,9 +918,13 @@ def build(c: Case) -> dict:
                     lid_ribs_over.append(e["name"])
                 same = len({round(cw, 1) for _, cw in sizes_}) == 1
                 a_, b_ = (e["per_row"], cols) if swap else (cols, e["per_row"])
-                said.append(f"{e['name']}: {e['count']} compartments, {a_} along the length by {b_} across, each {dims(round(e['cell_len'], 1), round(sizes_[0][1], 1))} mm"
-                            + ("" if same else f" (the last column has {sizes_[-1][0]}, each {sizes_[-1][1]:.1f} mm)") + f" and {wall_h:g} mm deep"
-                            + (f"; each has a scoop of {scooped:g} mm radius where its floor meets its front wall, to slide small parts out with a fingertip" if scooped else ""))
+                if e["count"] == 1:
+                    said.append(f"{e['name']}: one compartment {dims(round(e['cell_len'], 1), round(sizes_[0][1], 1))} mm and {wall_h:g} mm deep"
+                                + (f", with a scoop of {scooped:g} mm radius where its floor meets its front wall" if scooped else ""))
+                else:
+                    said.append(f"{e['name']}: {e['count']} compartments, {a_} along the length by {b_} across, each {dims(round(e['cell_len'], 1), round(sizes_[0][1], 1))} mm"
+                                + ("" if same else f" (the last column has {sizes_[-1][0]}, each {sizes_[-1][1]:.1f} mm)") + f" and {wall_h:g} mm deep"
+                                + (f"; each has a scoop of {scooped:g} mm radius where its floor meets its front wall, to slide small parts out with a fingertip" if scooped else ""))
             last_end[band] = xb
         # Finger notches: the wall in front of a thing cut down for some of its length, so a finger in the
         # compartment in front can get under the thing's edge or its lid.
