@@ -690,7 +690,8 @@ def hinged_case(body: dict):
                 enc = lambda sh: base64.b64encode(_stl(sh)).decode()  # noqa: E731
                 return _keep(key, {"notes": m["notes"], "checks": m["checks"], "base": enc(m["base"]), "lid": enc(m["lid"]),
                         "mounted": [{"name": f"latch_tab_{i + 1}", "host": "lid", "mesh": enc(t)} for i, t in enumerate(m["tabs"])]
-                        + [{"name": f"bin_{i + 1}", "host": "base", "mesh": enc(t)} for i, t in enumerate(m["insert_placed"])],
+                        + [{"name": f"bin_{i + 1}", "host": "base", "mesh": enc(t)} for i, t in enumerate(m["insert_placed"])]
+                        + ([{"name": "lid_text", "host": "lid", "color": "#f4f4f0", "mesh": enc(m["lid_text"])}] if m.get("lid_text") is not None else []),
                         "inserts": [{"name": i["name"], "count": i["count"], "size": i["size"]} for i in m["inserts"]],
                         "inner": m["inner"], "outer": m["outer"],
                         "test_pieces": [{"name": t["name"], "size": t["size"]} for t in m["test_pieces"]]})

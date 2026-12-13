@@ -86,6 +86,13 @@ class Case:
     sections_front: bool = False   # the first row along the front by the latches, not the back by the hinges
     insert_pockets: str = ""
     pocket_depth: float = 0.0   # 0: as deep as the case allows, up to 15 mm
+    # Text on the lid's top: lines, a font from the stencil fonts, and either "inlay" (letters flush with
+    # the top as their own part, for a second filament) or "engraved" (cut into the top).
+    lid_text: str = ""
+    lid_font: str = "poppins"
+    lid_text_size: float = 0.0  # letter (capital) height in mm; 0 fits it to the lid
+    lid_text_style: str = "inlay"
+    lid_text_depth: float = 0.6
 
     def check(self) -> None:
         L, W, H = self.size
@@ -121,6 +128,19 @@ class Case:
                 raise ValueError(f"Gridfinity bins need an inside height of at least {14 + GRID_ROOM:g} mm (the shortest bin is 14 mm)")
             if not 0 <= int(self.grid_height) <= top or int(self.grid_height) == 1:
                 raise ValueError(f"Gridfinity bin height: 2 to {top} units in this case (7 mm each), or 0 for the tallest that fits")
+        if str(self.lid_text or "").strip():
+            from .stencil import FONTS
+            lines = [t for t in str(self.lid_text).splitlines()]
+            if len(lines) > 6 or any(len(t) > 40 for t in lines):
+                raise ValueError("text on the lid: up to 6 lines of up to 40 characters")
+            if self.lid_font not in FONTS:
+                raise ValueError(f"text on the lid: no font called '{self.lid_font}'")
+            if self.lid_text_style not in ("inlay", "engraved"):
+                raise ValueError("text on the lid: inlay or engraved")
+            if not (self.lid_text_size == 0 or 3 <= self.lid_text_size <= 60):
+                raise ValueError("text on the lid: letters 3 to 60 mm tall, or 0 to fit the lid")
+            if not 0.2 <= self.lid_text_depth <= min(2.0, self.floor - 0.8):
+                raise ValueError(f"text on the lid: 0.2 to {min(2.0, self.floor - 0.8):g} mm deep (the lid's top is {self.floor:g} mm thick)")
         ic, ir = int(self.insert_cols), int(self.insert_rows)
         if (ic > 0) != (ir > 0):
             raise ValueError("inserts: set the cells both ways (along the length and across the width), or neither")
@@ -312,6 +332,60 @@ def pocket_tray(L: float, W: float, height: float, pockets: list, depth: float):
         x += a + gap
         row_h = max(row_h, b)
     return body.clean(), len(items), notches
+
+
+def _cad_font(key: str) -> tuple[str, float]:
+    """A font file build123d can use for the stencil font *key* (a variable font is pinned to its bold
+    weight first) and its capital height as a share of the em."""
+    import tempfile
+    from fontTools.ttLib import TTFont
+    from .stencil import FONTS
+    meta = FONTS[key]
+    path = Path(meta["path"]())
+    font = TTFont(str(path))
+    weight = meta.get("weight")
+    if weight and "fvar" in font:
+        out = Path(tempfile.gettempdir()) / f"enclosure-font-{key}-{weight}.ttf"
+        if not out.exists():
+            from fontTools.varLib import instancer
+            axes = {a.axisTag: (min(max(weight, a.minValue), a.maxValue) if a.axisTag == "wght" else a.defaultValue) for a in font["fvar"].axes}
+            instancer.instantiateVariableFont(font, axes).save(str(out))
+        path = out
+    os2 = font["OS/2"] if "OS/2" in font else None
+    cap = (getattr(os2, "sCapHeight", 0) or 0) / font["head"].unitsPerEm if os2 else 0
+    return str(path), cap if 0.4 < cap < 1 else 0.7
+
+
+def lid_text(text: str, font: str, size: float, room: tuple[float, float], depth: float):
+    """The letters for a lid as a solid in XY, from z = -depth to z = 0, centred on the origin, reading
+    with +Y up. Fitted to `room` (width, height) when size is 0. Returns (solid, capital height)."""
+    from build123d import Sketch, Text
+    lines = [t for t in str(text).splitlines()]
+    while lines and not lines[-1].strip():
+        lines.pop()
+    path, cap = _cad_font(font)
+    pitch = 1.45                                      # line pitch, in capital heights
+
+    def make(h):
+        em = h / cap
+        sk = Sketch()
+        for k, t in enumerate(lines):
+            if t.strip():
+                sk += Pos(0, ((len(lines) - 1) / 2 - k) * h * pitch) * Text(t, em, font_path=path, align=(Align.CENTER, Align.CENTER))
+        return sk
+
+    h = size or 10.0
+    sk = make(h)
+    bb = sk.bounding_box()
+    if not size:                                      # fit: as big as the room allows, at most 16 mm letters
+        h = min(16.0, h * min(room[0] / bb.size.X, room[1] / bb.size.Y))
+        sk = make(h)
+        bb = sk.bounding_box()
+    elif bb.size.X > room[0] + 0.01 or bb.size.Y > room[1] + 0.01:
+        raise ValueError(f"the text on the lid is {bb.size.X:.0f} x {bb.size.Y:.0f} mm, more than the lid's {room[0]:.0f} x {room[1]:.0f} mm: "
+                         "smaller letters, or 0 to fit")
+    sk = Pos(-(bb.min.X + bb.max.X) / 2, -(bb.min.Y + bb.max.Y) / 2) * sk
+    return Pos(0, 0, -depth) * extrude(sk, amount=depth), h
 
 
 def tab(catch: float = CATCH_MIN):
@@ -1065,6 +1139,25 @@ def build(c: Case) -> dict:
         if room - th > 3:
             notes.append(f"things may stand up to {room - th + depth:.1f} mm tall before they touch the lid; the tray leaves {room - th:.1f} mm above it")
 
+    letters = None
+    if str(c.lid_text or "").strip():
+        # Text on the lid's top. The lid prints top down, so the letters are in its first layers: cut in for
+        # engraved, or cut in and filled by a part of their own (another filament) for an inlay.
+        room = (oL - 2 * (ch + 5), oW - 2 * (ch + 5))
+        dep = float(c.lid_text_depth)
+        shape_, cap_h = lid_text(c.lid_text, c.lid_font, float(c.lid_text_size), room, dep)
+        cutter, _ = lid_text(c.lid_text, c.lid_font, cap_h, (1e4, 1e4), dep + 0.3)
+        lid -= Pos(0, 0, top + 0.3) * cutter
+        from .stencil import FONTS
+        fname = FONTS[c.lid_font]["label"]
+        if c.lid_text_style == "inlay":
+            letters = Pos(0, 0, top) * shape_
+            notes.append(f"text on the lid in {fname}, {cap_h:.1f} mm capitals, inlaid {dep:g} mm deep and flush with the top: its own part "
+                         "(case_lid_text.stl, and case_lid_with_text.3mf holds both) to print in a second filament")
+        else:
+            notes.append(f"text on the lid in {fname}, {cap_h:.1f} mm capitals, engraved {dep:g} mm into the top")
+        if cap_h < 4:
+            checks.append(f"the letters on the lid are only {cap_h:.1f} mm tall: fewer words, or fewer lines, read better")
     out_h = top
     notes.insert(0, f"hinged case: inside {L:g} x {W:g} x {H:g} mm ({H - c.lid_depth:g} in the tray to the parting line, "
                     f"{c.lid_depth:g} in the lid), outside {oL:g} x {oW + HINGE_E + HINGE_R + POST_D:.1f} x {out_h:g} mm with "
@@ -1093,12 +1186,40 @@ def build(c: Case) -> dict:
     return {"test_pieces": test_pieces, "base": tray.clean(), "lid": lid.clean(), "tab": one, "tabs": mounted, "n_tabs": n_l, "n_hinges": n_h, "notes": notes,
             "inserts": inserts, "insert_placed": insert_placed,
             "checks": checks, "inner": [L, W, H], "outer": [round(oL, 2), round(oW + HINGE_E + HINGE_R + POST_D, 2), round(out_h, 2)],
-            "parting": Hs, "top": top}
+            "parting": Hs, "top": top, "lid_text": letters}
 
 
 def _slug(name: str) -> str:
     import re
     return re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_") or "holes"
+
+
+def two_part_3mf(parts: list, name: str) -> bytes:
+    """A 3MF of one object made of build123d shapes, a part (and filament) each."""
+    import tempfile
+    import numpy as np
+    import trimesh
+    from build123d import export_stl
+    from .ornament import _threemf
+
+    class _M:
+        def __init__(self, t):
+            self.vert_properties, self.tri_verts = np.asarray(t.vertices, np.float32), np.asarray(t.faces, np.uint32)
+
+    class _S:
+        def __init__(self, t):
+            self.t = t
+
+        def to_mesh(self):
+            return _M(self.t)
+
+    got = []
+    with tempfile.TemporaryDirectory() as d:
+        for i, (nm, sh) in enumerate(parts):
+            f = Path(d) / f"{i}.stl"
+            export_stl(sh, str(f))
+            got.append((nm, _S(trimesh.load(str(f)))))
+    return _threemf(got, name)
 
 
 def write(c: Case, folder) -> dict:
@@ -1112,13 +1233,19 @@ def write(c: Case, folder) -> dict:
     export_stl(m["base"], str(folder / "case_tray.stl"))
     export_stl(Pos(0, 0, m["top"]) * (Rot(180, 0, 0) * m["lid"]), str(folder / "case_lid.stl"))  # top down, on the bed
     export_stl(m["tab"], str(folder / "case_latch_tab.stl"))
+    if m.get("lid_text") is not None:
+        flip = lambda sh: Pos(0, 0, m["top"]) * (Rot(180, 0, 0) * sh)      # noqa: E731
+        export_stl(flip(m["lid_text"]), str(folder / "case_lid_text.stl"))
+        export_step(m["lid_text"], str(folder / "case_lid_text.step"))
+        (folder / "case_lid_with_text.3mf").write_bytes(two_part_3mf([("Lid", flip(m["lid"])), ("Lid text", flip(m["lid_text"]))], "Case lid"))
     for i in m["inserts"]:
         export_stl(i["shape"], str(folder / f"case_{i['name']}.stl"))
         export_step(i["shape"], str(folder / f"case_{i['name']}.step"))
     for t in m["test_pieces"]:
         export_stl(t["shape"], str(folder / f"test_piece_{_slug(t['name'])}.stl"))
     from build123d import Compound
-    export_step(Compound(children=[m["base"], m["lid"], *m["tabs"], *m["insert_placed"]]), str(folder / "case_assembly.step"))
+    export_step(Compound(children=[m["base"], m["lid"], *m["tabs"], *m["insert_placed"]] + ([m["lid_text"]] if m.get("lid_text") is not None else [])),
+                str(folder / "case_assembly.step"))
     tests_say = "".join(f"\nPrint test_piece_{_slug(t['name'])}.stl first ({t['size'][0]:g} x {t['size'][1]:g} x {t['size'][2]:g} mm): it is the top of the "
                         f"{t['name']} block, to try the holes and the slot before printing the tray." for t in m["test_pieces"])
     text = "# Hinged case\n\n" + "\n".join(f"- {n}" for n in m["notes"]) + \

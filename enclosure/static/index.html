@@ -918,6 +918,16 @@
     <label class="f">Walls between sections and compartments<span class="unit" data-unit="mm"><input name="cs_swall" type="number" min="0.8" max="6" step="0.1" value="1.2"></span></label>
     <p class="hint">Just list things and the layout is worked out: in one row or two, whichever is more compact, always with the hinges on a long side. To lay it out yourself, use "Start a new row": the first row runs along the back by the hinges, and each new row sits in front of the last, nearer the latches. In a row, things with a set size keep it, compartments take as many columns as the case's length allows, and an open space takes whatever is left. A block of holes is solid to the top of the tray, with the holes and the slot cut down into its top.</p>
     </details>
+    <details class="opt" id="cs_textopt"><summary>Text on the lid</summary>
+    <label class="f">Text (each line on its own line)<textarea name="cs_lt" rows="2" style="width:100%;font:inherit;border:1px solid var(--line);border-radius:5px;padding:6px;background:var(--bg);color:var(--ink)" placeholder="HEAT-SET INSERTS"></textarea></label>
+    <div class="grid">
+      <label class="f">Font<select name="cs_lf" data-def="poppins"><option value="poppins">Poppins</option></select></label>
+      <label class="f">Letters are<select name="cs_ls"><option value="inlay">Inlaid, flush (a second colour)</option><option value="engraved">Engraved into the lid</option></select></label>
+      <label class="f">Letter height (0: fit the lid)<span class="unit" data-unit="mm"><input name="cs_lsz" type="number" min="0" max="60" step="0.5" value="0"></span></label>
+      <label class="f">Depth<span class="unit" data-unit="mm"><input name="cs_ld" type="number" min="0.2" max="2" step="0.2" value="0.6"></span></label>
+    </div>
+    <p class="hint">The lid prints top down, so the letters are in its first layers and come out crisp. Inlaid letters are a separate part, flush with the top: the download has case_lid_with_text.3mf with the lid and the letters as two parts, so each gets its own filament.</p>
+    </details>
     <details class="opt"><summary>Fixed dividers</summary>
     <div class="grid g2">
       <label class="f">Dividers across the length<input name="cs_dx" type="number" min="0" max="12" step="1" value="0"></label>
@@ -1905,7 +1915,7 @@ function makeView(data) {
   // Screw-on parts (bar handles, knobs) shown where they go; the ones on the lid lift with it.
   const onLid = [];
   for (const mt of data.mounted || []) {
-    const m = mesh(mt.mesh, 0x9bbf8a); m.userData.noPick = true; g.add(m);
+    const m = mesh(mt.mesh, mt.color ? parseInt(mt.color.slice(1), 16) : 0x9bbf8a); m.userData.noPick = true; g.add(m);
     if (mt.host === "lid" && lid) onLid.push(m);
   }
   const bb = new THREE.Box3().setFromObject(g);
@@ -2939,13 +2949,27 @@ function caseBody() {
     insert_bins: e.cs_ibins.value.trim(), insert_fill: e.cs_ifill.checked, insert_scoop: e.cs_iscoop.checked, insert_label: e.cs_ilabel.checked,
     insert_pockets: e.cs_pk.value.trim(), pocket_depth: len(e.cs_pkd),
     grid_cols: n("cs_gc"), grid_rows: n("cs_gr"), grid_height: n("cs_gh"), grid_bins: e.cs_gbins.value.trim(), grid_fill: e.cs_gfill.checked,
-    sections: secRows().length ? secRows() : null, section_wall: len(e.cs_swall), sections_front: e.cs_sfront.checked };
+    sections: secRows().length ? secRows() : null, section_wall: len(e.cs_swall), sections_front: e.cs_sfront.checked,
+    lid_text: e.cs_lt.value, lid_font: e.cs_lf.value, lid_text_style: e.cs_ls.value, lid_text_size: len(e.cs_lsz), lid_text_depth: len(e.cs_ld) };
 }
+// The lid's font list is the stencil fonts, loaded the first time it's needed.
+async function csFonts(want) {
+  const sel = shapeform.elements.cs_lf, cur = want || sel.value || "poppins";
+  await stFontsLoad();
+  if (st.fonts.length && sel.options.length < 2)
+    sel.replaceChildren(...Object.entries(st.cats).map(([c, label]) => h("optgroup", { label }, ...st.fonts.filter(f => f.category === c).map(f => h("option", { value: f.key }, f.label)))));
+  sel.value = cur;
+}
+$("#cs_textopt").addEventListener("toggle", () => { if ($("#cs_textopt").open) csFonts(); });
 function applyCase(b) {
   const e = shapeform.elements, L = (k, v) => { if (v != null) { e[k].value = show(v); e[k].dataset.mm = String(v); } };
   L("cs_l", b.size?.[0]); L("cs_w", b.size?.[1]); L("cs_h", b.size?.[2]); L("cs_lid", b.lid_depth); L("cs_wall", b.wall); L("cs_floor", b.floor);
   L("cs_r", b.corner_radius); L("cs_iw", b.insert_wall); L("cs_pkd", b.pocket_depth); if (b.insert_pockets != null) e.cs_pk.value = b.insert_pockets;
   setSecRows(b.sections); L("cs_swall", b.section_wall); e.cs_sfront.checked = !!b.sections_front;
+  if (b.lid_text != null) { e.cs_lt.value = b.lid_text; if (b.lid_text.trim()) $("#cs_textopt").open = true; }
+  if (b.lid_font) csFonts(b.lid_font);
+  if (b.lid_text_style) e.cs_ls.value = b.lid_text_style;
+  L("cs_lsz", b.lid_text_size); L("cs_ld", b.lid_text_depth);
   for (const [k, f] of [["cs_hinges", "hinges"], ["cs_latches", "latches"], ["cs_dx", "dividers_x"], ["cs_dy", "dividers_y"], ["cs_ic", "insert_cols"],
                         ["cs_ir", "insert_rows"], ["cs_il", "insert_layers"], ["cs_ibins", "insert_bins"],
                         ["cs_gc", "grid_cols"], ["cs_gr", "grid_rows"], ["cs_gh", "grid_height"], ["cs_gbins", "grid_bins"]]) if (b[f] != null) e[k].value = b[f];

@@ -19,3 +19,29 @@ def test_label_ledges_need_room_and_a_sane_tape():
         case.plan_sections([{"kind": "cells", "name": "x", "count": 2, "x": 25, "y": 25, "tape": 3}])
     m = case.build(case.Case(size=(60, 40, 30), sections=[{"kind": "cells", "name": "bits", "count": 2, "x": 10, "y": 10, "tape": 18}]))
     assert any("too small" in c for c in m["checks"])
+
+
+def test_lid_text_inlay_and_engraved(tmp_path):
+    import zipfile
+    sec = [{"kind": "cells", "name": "bits", "count": 4, "x": 25, "y": 25}]
+    plain = case.build(case.Case(size=(80, 60, 30), sections=sec))
+    inl = case.write(case.Case(size=(80, 60, 30), sections=sec, lid_text="M3\nINSERTS", lid_font="poppins"), tmp_path / "a")
+    eng = case.build(case.Case(size=(80, 60, 30), sections=sec, lid_text="M3", lid_text_style="engraved", lid_font="montserrat"))
+    assert inl["lid_text"] is not None and eng["lid_text"] is None
+    assert inl["lid"].volume < plain["lid"].volume and eng["lid"].volume < plain["lid"].volume
+    t = inl["lid_text"].bounding_box()
+    assert t.max.Z == pytest.approx(inl["top"], abs=0.01) and t.size.Z == pytest.approx(0.6, abs=0.01)     # flush, 0.6 deep
+    assert abs(inl["lid"].volume + inl["lid_text"].volume - plain["lid"].volume) < 1.0                        # the letters fill their pocket
+    assert (tmp_path / "a" / "case_lid_text.stl").exists()
+    with zipfile.ZipFile(tmp_path / "a" / "case_lid_with_text.3mf") as z:
+        cfg = z.read("Metadata/Slic3r_PE_model.config").decode()
+    assert 'value="Lid text"' in cfg and 'key="extruder" value="2"' in cfg
+    assert any("Montserrat" in n and "engraved" in n for n in eng["notes"])
+
+
+def test_lid_text_checks():
+    sec = [{"kind": "cells", "name": "bits", "count": 4, "x": 25, "y": 25}]
+    with pytest.raises(ValueError, match="no font"):
+        case.build(case.Case(size=(80, 60, 30), sections=sec, lid_text="A", lid_font="nope"))
+    with pytest.raises(ValueError, match="more than the lid"):
+        case.build(case.Case(size=(80, 60, 30), sections=sec, lid_text="A VERY LONG LINE OF TEXT", lid_text_size=20))

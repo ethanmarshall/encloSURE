@@ -978,7 +978,7 @@ def _stl(m) -> bytes:
     return t.export(file_type="stl")
 
 
-def _threemf(parts: list) -> bytes:
+def _threemf(parts: list, name: str = "Ornament") -> bytes:
     """A 3MF holding one object made of the parts, in the layout PrusaSlicer writes (one mesh, with
     Metadata/Slic3r_PE_model.config saying which triangles belong to which part and which filament
     each uses). PrusaSlicer, OrcaSlicer and Bambu Studio open it as one ornament with the parts
@@ -999,14 +999,14 @@ def _threemf(parts: list) -> bytes:
     model = ('<?xml version="1.0" encoding="UTF-8"?>\n<model unit="millimeter" xml:lang="en-US" '
              'xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">'
              '<metadata name="Application">EncloSURE ornament</metadata><resources>'
-             f'<object id="1" type="model" name="Ornament"><mesh><vertices>{vx}</vertices><triangles>{tx}</triangles></mesh></object>'
+             f'<object id="1" type="model" name="{name}"><mesh><vertices>{vx}</vertices><triangles>{tx}</triangles></mesh></object>'
              '</resources><build><item objectid="1"/></build></model>')
     vols = "".join(
         f'<volume firstid="{a}" lastid="{b}"><metadata type="volume" key="name" value="{name}"/>'
         f'<metadata type="volume" key="volume_type" value="ModelPart"/><metadata type="volume" key="extruder" value="{k}"/></volume>'
         for k, (name, a, b) in enumerate(ranges, start=1))
     config = ('<?xml version="1.0" encoding="UTF-8"?>\n<config><object id="1" instances_count="1">'
-              '<metadata type="object" key="name" value="Ornament"/>' + vols + '</object></config>')
+              f'<metadata type="object" key="name" value="{name}"/>' + vols + '</object></config>')
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("[Content_Types].xml", '<?xml version="1.0" encoding="UTF-8"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
