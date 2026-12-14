@@ -34,6 +34,38 @@ MAX_SIDE = 1000.0  # mm: keeps one request from tying up the server
 
 app = FastAPI(title="EncloSURE")
 
+_STARTED = __import__("time").time()
+
+
+def _version() -> dict:
+    """Which version is running, the commit it came from (where there's a git checkout, as on the Mac), and
+    when this server started: the page shows it and tells you when a newer one is up."""
+    import re
+    import subprocess
+    root = Path(__file__).resolve().parent.parent
+    ver = ""
+    try:
+        ver = re.search(r'^version = "([^"]+)"', (root / "pyproject.toml").read_text(), re.M).group(1)
+    except Exception:  # noqa: BLE001
+        try:
+            from importlib.metadata import version as _v
+            ver = _v("enclosure")
+        except Exception:  # noqa: BLE001
+            pass
+    commit = subject = ""
+    try:
+        out = subprocess.run(["git", "-C", str(root), "log", "-1", "--format=%h%x09%s"], capture_output=True, text=True, timeout=3)
+        if out.returncode == 0 and "\t" in out.stdout:
+            commit, subject = out.stdout.strip().split("\t", 1)
+    except Exception:  # noqa: BLE001
+        pass
+    return {"version": ver, "commit": commit, "subject": subject, "started": _STARTED}
+
+
+@app.get("/api/version")
+def api_version():
+    return _version()
+
 
 @app.middleware("http")
 async def _password(request, call_next):

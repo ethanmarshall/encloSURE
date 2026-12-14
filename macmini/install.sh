@@ -11,6 +11,7 @@
 # Run it again any time to update; macmini/uninstall.sh takes it all off.
 set -euo pipefail
 
+main() {
 APP="$HOME/EncloSURE"
 PORT="${ENCLOSURE_PORT:-8000}"
 LABEL="com.ethanmarshall.enclosure"
@@ -118,3 +119,7 @@ if curl -fs "http://localhost:$PORT/" >/dev/null; then
 else
   echo "It didn't answer yet: see $LOGS/server.log"
 fi
+}
+
+# The whole script is read before any of it runs, so nothing it starts can swallow the rest of it from a pipe.
+main "$@" </dev/null
