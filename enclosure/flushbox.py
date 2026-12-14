@@ -23,6 +23,8 @@ underside. The lid is built closed, in place; files lay each part as it prints.
 from __future__ import annotations
 
 import math
+
+import numpy as np
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -79,6 +81,7 @@ class FlushBox:
     pattern: str = "square"              # ammo rings: square | staggered | auto (whichever of those holds more) | max (most rounds)
     cells: tuple = (2, 4)                # compartment tray: across, along
     scoop: bool = True                   # compartment and open bins: a rounded front inside
+    layers: int = 1                      # trays stacked one above another in the same footprint
     open_grid: tuple = (2, 4)            # open bins: grid cells across, along
     open_bins: str = ""                  # bigger open bins, "cells across x along: how many"
     lid_text: str = ""
@@ -89,16 +92,28 @@ class FlushBox:
 
     def dims(self) -> tuple[float, float, float]:
         """Outside width, outside length (hinge included) and the base's height to the seam."""
+        if not 1 <= int(self.layers) <= 4:
+            raise ValueError("layers: 1 to 4")
+        stacked = self.bins == "ammo" and int(self.layers) > 1
+        need = stack_depth(*cartridge(self)[2:], int(self.layers)) if stacked else 0.0
         if self.size in SIZES:
             if int(self.tier) not in TIERS:
                 raise ValueError("tier: 1 to 4")
             W, L = SIZES[self.size]
-            return W, L, TIERS[int(self.tier)]
+            if not stacked:
+                return W, L, TIERS[int(self.tier)]
+            # Stacked trays set the height: the first tier (from the one asked for up) deep enough, or just deep enough.
+            for t in sorted(TIERS):
+                if t >= int(self.tier) and TIERS[t] - FLOOR >= need - 1e-6:
+                    return W, L, TIERS[t]
+            return W, L, float(math.ceil(need)) + FLOOR
         if self.size != "custom":
             raise ValueError(f"size: {', '.join(SIZES)} or custom")
         cw, cl, ch = (float(v) for v in self.inside)
-        if not (20 <= cw <= 380 and 20 <= cl <= 380 and 8 <= ch <= 200):
-            raise ValueError("inside: 20 to 380 mm wide and long, 8 to 200 mm deep")
+        if not (20 <= cw <= 380 and 20 <= cl <= 380 and 8 <= ch <= 300):
+            raise ValueError("inside: 20 to 380 mm wide and long, 8 to 300 mm deep")
+        if stacked and ch < need - 1e-6:
+            raise ValueError(f"{int(self.layers)} layers of these rounds need {math.ceil(need)} mm inside depth; this box has {ch:g}")
         return cw + 2 * WALL, cl + FRONT + BACK + HINGE_OUT, ch + FLOOR
 
     def check(self) -> None:
@@ -150,11 +165,75 @@ RING_PLAY = 0.25     # ...this much bigger than the round
 PLATE = 3.0          # the tray's plate, with a hole through it under each ring
 END_WALL = 2.5       # the raised ends you lift the tray by
 NECK = 0.75          # each ring leans in this much at the top, to grip the round
+CENTER_AT = 100.0    # trays wider than this get a support wall down the middle
+CENTER_W = 2.4       # its thickness
 
 
-def ammo_layout(iw: float, il: float, d: float, pattern: str = "square"):
+POST_R = (2.2, 1.8)  # the support posts' radius where posts fit between the rings: the first that fits
+
+
+def _post_line(pts, od: float, il: float):
+    """Support posts down the middle of a tray, in the gaps between its rings: [(x, y)] on the line nearest
+    the centre where they fit no more than about 36 mm apart, [(x, y, radius)], or None if they don't."""
+    for r in POST_R:
+        line = _post_line_r(pts, od, il, r)
+        if line:
+            return line
+    return None
+
+
+def _post_line_r(pts, od: float, il: float, r: float):
+    from scipy.spatial import cKDTree
+    tree = cKDTree(np.array(pts))
+    clear = od / 2 + r + 0.3
+    y_lo, y_hi = -il / 2 + END_WALL + r, il / 2 - END_WALL - r
+    ys = np.arange(y_lo, y_hi + 1e-9, 0.25)
+    for k in range(0, int(od * 4) + 1):
+        for x in ((0.0,) if k == 0 else (k * 0.25, -k * 0.25)):
+            ok = tree.query(np.c_[np.full(len(ys), x), ys])[0] >= clear
+            if not ok.any():
+                continue
+            centres, start = [], None
+            for i, v in enumerate(ok):              # the middle of each run of free y
+                if v and start is None:
+                    start = i
+                if (not v or i == len(ok) - 1) and start is not None:
+                    end = i if v else i - 1
+                    centres.append(float((ys[start] + ys[end]) / 2))
+                    start = None
+            kept = []
+            for c in centres:
+                if not kept or c - kept[-1] >= 18.0:
+                    kept.append(c)
+            edges = [-il / 2 + END_WALL] + kept + [il / 2 - END_WALL]
+            if max(b_ - a_ for a_, b_ in zip(edges, edges[1:])) <= 36.0:
+                return [(x, y, r) for y in kept]
+    return None
+
+
+def ammo_layout(iw: float, il: float, d: float, pattern: str = "square", center: bool = False, posts: bool = False):
     """Ring centres for rounds `d` across in a tray iw x il, rows spread evenly between the sides and the
-    raised ends. Returns (centres [(x, y)], bore, ring outside diameter, pattern used)."""
+    raised ends. With `center` (a wide tray), the plate is held up down the middle: by posts in the gaps
+    between the rings where they fit, or else by a wall, the rings laid out each side of it; whichever
+    holds more rounds. Returns (centres [(x, y)], bore, ring outside diameter, pattern used), and with
+    `posts` the support too: a list of post centres, or "wall"."""
+    if center:
+        full = ammo_layout(iw, il, d, pattern)
+        line = _post_line(full[0], full[2], il)
+        half = (iw - CENTER_W) / 2 + 3.0 - 0.8       # each half's room, its inner margin the gap beside the wall
+        try:
+            pts, bore, od, pat = ammo_layout(half, il, d, pattern)
+            off = CENTER_W / 2 + 0.8 + (half - 6.0) / 2
+            split = ([(s_ * off + x, y) for s_ in (-1, 1) for x, y in pts], bore, od, pat)
+        except ValueError:
+            split = None
+        if line is not None and (split is None or len(full[0]) >= len(split[0])):
+            return (*full, line) if posts else full
+        if split is None:
+            raise ValueError(f"no room for a {d:g} mm round in a {iw:.0f} x {il:.0f} mm tray")
+        return (*split, "wall") if posts else split
+    if posts:
+        return (*ammo_layout(iw, il, d, pattern), None)
     bore = d + RING_PLAY
     od = bore + 2 * RING_WALL
     gap = 0.8
@@ -255,46 +334,72 @@ def _pack_max(room_x: float, room_y: float, od: float, gap: float) -> list[tuple
 def ring_fit(ln: float, seat: float | None, h: float) -> tuple[float, float]:
     """How long the rings hang below the plate (plate included), and how far the rounds' heads then stand
     above the plate. The tray sits plate up, flush with the rim; a round goes in nose first and rests on
-    its ring's narrow end `seat` from its tip (or on the floor, if seat is None). The rings are at least
-    half the round's length, long enough that about 10 mm of it stands up, and stop short of the floor."""
+    its ring's narrow end `seat` from its tip. A round with its rim at the top (seat None) would slide
+    through, so its ring is closed at the bottom, a cup it rests in. The rings are at least half the
+    round's length, long enough that about 10 mm of it stands up, and stop short of what's below."""
     if seat is None:
-        hr = max(8.0, min(0.5 * ln, h - 1.0))
-        return hr, ln - h
+        hr = max(8.0, min(max(0.5 * ln, ln - 10.0), h - 1.5))
+        return hr, ln - hr
     hr = max(0.5 * ln, ln - seat - 10.0)
     hr = max(8.0, min(hr, h - seat - 0.5))
     return hr, ln - hr - seat
 
 
+def tray_depth(ln: float, seat: float | None) -> float:
+    """The least depth under a tray's plate for its rounds' heads to clear the lid."""
+    h = 8.0
+    while h < 400:
+        if ring_fit(ln, seat, h)[1] <= LID_H - FLOOR - 0.5:
+            return h
+        h += 0.5
+    return h
+
+
+def layer_pitch(ln: float, seat: float | None) -> float:
+    """Plate to plate, for trays stacked one above another: the upper rounds' noses (or cups) clear the
+    lower rounds' heads."""
+    return ln + (2.5 if seat is None else 1.5)
+
+
+def stack_depth(ln: float, seat: float | None, layers: int) -> float:
+    """The inside depth `layers` stacked trays need, the top one's plate flush with the rim."""
+    return tray_depth(ln, seat) + (layers - 1) * layer_pitch(ln, seat)
+
+
 def fit_rounds(caliber: str, count: int, case_d: float = 0, case_len: float = 0, pattern: str = "square") -> dict:
-    """The smallest standard box (by volume) whose ammo tray holds `count` rounds with the lid shut."""
+    """The smallest standard box (by volume) holding `count` rounds with the lid shut in one layer of trays,
+    or if none does, in the fewest stacked layers (up to four); or, if none of those does, a custom one."""
     probe = FlushBox(bins="ammo", caliber=caliber, case_d=case_d, case_len=case_len)
     name, d, ln, seat = cartridge(probe)
     best = None
     for size, (W, L) in SIZES.items():
+        iw, il = W - 2 * WALL - 2 * PLAY, L - HINGE_OUT - FRONT - BACK - 2 * PLAY
+        try:
+            per = len(ammo_layout(iw, il, d, pattern, center=iw > CENTER_AT)[0])
+        except ValueError:
+            continue
         for tier, Hb in TIERS.items():
-            iw, il, ih = W - 2 * WALL - 2 * PLAY, L - HINGE_OUT - FRONT - BACK - 2 * PLAY, Hb - FLOOR
-            hr, stand = ring_fit(ln, seat, ih)
-            if stand > LID_H - FLOOR - 0.5:                  # the rounds' heads must clear the lid
-                continue
-            try:
-                n = len(ammo_layout(iw, il, d, pattern)[0])
-            except ValueError:
-                continue
-            if n >= count and (best is None or W * L * (Hb + LID_H) < best["volume"]):
-                best = {"size": size, "tier": tier, "holds": n, "volume": W * L * (Hb + LID_H)}
-    if best is None:
-        # Nothing standard: a custom box as wide as a single or a double, as long as it needs to be, and deep enough.
-        ih = float(math.ceil(ln - (LID_H - FLOOR - 1.0) if seat is None else max(0.5 * ln, ln - seat - 10.0) + seat + 0.5))
-        options = []
-        for cw in (70.0, 146.0, 222.0):
-            for cl in range(40, 381, 5):
-                try:
-                    n = len(ammo_layout(cw - 2 * PLAY, cl - 2 * PLAY, d, pattern)[0])
-                except ValueError:
-                    continue
-                if n >= count:
-                    options.append((max(cw, cl), cw * cl, {"size": "custom", "inside": [cw, float(cl), ih], "holds": n}))
+            for n_l in range(1, 5):
+                if stack_depth(ln, seat, n_l) > Hb - FLOOR + 1e-6:
                     break
+                if per * n_l >= count and (best is None or (n_l, W * L * (Hb + LID_H)) < (best["layers"], best["volume"])):
+                    best = {"size": size, "tier": tier, "layers": n_l, "holds": per * n_l, "volume": W * L * (Hb + LID_H)}
+                    break
+    if best is None:
+        # Nothing standard: a custom box as wide as a single or a double, as long as it needs, one to four layers deep.
+        options = []
+        for n_l in range(1, 5):
+            ih = float(math.ceil(stack_depth(ln, seat, n_l)))
+            for cw in (70.0, 146.0, 222.0):
+                for cl in range(40, 381, 5):
+                    try:
+                        per = len(ammo_layout(cw - 2 * PLAY, cl - 2 * PLAY, d, pattern, center=cw - 2 * PLAY > CENTER_AT)[0])
+                    except ValueError:
+                        continue
+                    if per * n_l >= count:
+                        vol_ = cw * cl * ih
+                        options.append((max(cw, cl, ih) , vol_, {"size": "custom", "inside": [cw, float(cl), ih], "layers": n_l, "holds": per * n_l}))
+                        break
         if not options:
             raise ValueError(f"{count} {name} won't fit one box: split them between two")
         return min(options, key=lambda o: o[:2])[2]
@@ -347,13 +452,36 @@ def _legs(iw: float, il: float, h: float):
     return out - band
 
 
-def ammo_tray(iw: float, il: float, h: float, d: float, ln: float, seat: float | None = 4.0, pattern: str = "square"):
+def _center_wall(il: float, h: float):
+    """The support wall down the middle of a wide tray, plate to floor, with windows between posts."""
+    span = il - 2 * END_WALL
+    wall = Pos(0, 0, 0) * Box(CENTER_W, span, h, align=(Align.CENTER, Align.CENTER, Align.MIN))
+    n = max(1, round(span / 45.0))
+    pitch = span / n
+    win_h = h - PLATE - 3.0
+    if win_h > 4:
+        for k in range(n):
+            y = -span / 2 + (k + 0.5) * pitch
+            w = pitch - 8.0
+            if w > 6:
+                win = extrude(RectangleRounded(w, win_h, min(4.0, w / 2 - 0.1, win_h / 2 - 0.1)), amount=CENTER_W + 2)
+                wall -= Pos(-CENTER_W / 2 - 1, y, PLATE + win_h / 2) * (Rot(0, 90, 0) * Rot(0, 0, 90) * win)
+    return wall
+
+
+def ammo_tray(iw: float, il: float, h: float, d: float, ln: float, seat: float | None = 4.0, pattern: str = "square",
+              hr: float | None = None):
     """The original's ammo tray, built as it prints (plate down) and used the other way up: a 3 mm plate
     with a hole through it for each round (lead-in chamfered on its top face), a 0.6 mm ring below each
-    hole that narrows over its last 5 mm to catch the round's nose or shoulder, a low web frame stiffening
-    the rings under the plate, and four corner legs to stand on."""
-    pts, bore, od, pat = ammo_layout(iw, il, d, pattern)
-    hr, stand = ring_fit(ln, seat, h)
+    hole that narrows over its last 5 mm to catch the round's nose or shoulder (closed into a cup for a
+    round with its rim at the top), a low web frame stiffening the rings under the plate, four corner legs
+    `h` tall to stand on, and in a tray wider than CENTER_AT a support wall down the middle."""
+    pts, bore, od, pat, support = ammo_layout(iw, il, d, pattern, center=iw > CENTER_AT, posts=True)
+    fit_hr, stand = ring_fit(ln, seat, h)
+    if hr is None:
+        hr = fit_hr
+    else:
+        stand = ln - hr - (seat or 0.0)
     neck = min(5.0, 0.35 * hr)
     lean = NECK * min(1.0, d / 10.0)
     taper = math.degrees(math.atan(lean / neck))
@@ -365,17 +493,28 @@ def ammo_tray(iw: float, il: float, h: float, d: float, ln: float, seat: float |
     body += Pos(0, 0, hr - neck) * extrude(rings_o, amount=neck, taper=taper)
     # The web frame: thin walls between the outer rings and the next ones in, 60% of the rings' height.
     xs, ys = sorted({round(x, 3) for x, _ in pts}), sorted({round(y, 3) for _, y in pts})
-    if pat == "square" and len(xs) >= 3 and len(ys) >= 3:
+    if pat == "square" and support != "wall" and len(xs) >= 3 and len(ys) >= 3:
         wx, wy = (xs[0] + xs[1]) / 2, (ys[0] + ys[1]) / 2
         wh = 0.6 * hr
         frame = Sketch() + [Pos(s_ * wx, 0) * Rectangle(0.8, 2 * abs(wy)) for s_ in (-1, 1)] + [Pos(0, s_ * wy) * Rectangle(2 * abs(wx), 0.8) for s_ in (-1, 1)]
         body += extrude(frame, amount=wh)
     body += _legs(iw, il, h)
+    if support == "wall":
+        body += _center_wall(il, h)
+    elif support:
+        body += extrude(Sketch() + [Pos(x, y) * Circle(r) for x, y, r in support], amount=h)
     body -= Pos(0, 0, -1) * extrude(rings_i, amount=hr - neck + 1.01)
     body -= Pos(0, 0, hr - neck) * extrude(rings_i, amount=neck + 0.01, taper=taper)
+    if seat is None:                                   # a cup: closed at the narrow end
+        ends = Sketch() + [Pos(x, y) * Circle(bore / 2 - lean + 0.05) for x, y in pts]
+        body += Pos(0, 0, hr - 1.0) * extrude(ends, amount=1.0)
     lead = Sketch() + [Pos(x, y) * Circle(bore / 2 + 0.5) for x, y in pts]
     body -= Pos(0, 0, -0.01) * extrude(lead, amount=0.5, taper=45)
+    tray_support[0] = support
     return body.clean(), len(pts), pat, hr, stand
+
+
+tray_support = [None]      # how the last ammo tray built was held up down the middle: None, "wall" or its posts
 
 
 def cell_tray(iw: float, il: float, h: float, nx: int, ny: int, scoop: bool):
@@ -510,43 +649,72 @@ def build(b: FlushBox) -> dict:  # noqa: C901
     bins, bins_placed = [], []
     if b.bins == "ammo":
         name, d, ln, seat = cartridge(b)
-        tray, n, pat, hr, stand = ammo_tray(iw, il, ih, d, ln, seat, b.pattern)
+        n_l = int(b.layers)
+        pitch = layer_pitch(ln, seat)
+        h0 = ih - (n_l - 1) * pitch                    # the bottom tray stands on the floor; each one above on the plate below
+        hr, stand = ring_fit(ln, seat, h0)
+        tray, n, pat, hr, stand = ammo_tray(iw, il, h0, d, ln, seat, b.pattern, hr)
         if stand > LID_H - FLOOR - 0.5:
             checks.append(f"{name} stand {stand:.1f} mm above the rim, more than the lid's {LID_H - FLOOR:g} mm inside: a taller tier")
-        bins.append({"name": "ammo_tray", "shape": tray, "count": 1, "size": [round(iw, 2), round(il, 2), round(ih, 2)]})
-        bins_placed.append(Pos(0, cy, FLOOR + ih + 0.05) * (Rot(180, 0, 0) * tray))     # plate up, legs on the floor
-        rest = "rests on the narrow end of its ring" if seat is not None else "slides down until its nose meets the floor"
-        notes.append(f"an ammo tray {iw:.1f} x {il:.1f} x {ih:.1f} mm holding {n} {name} ({pat} rows). It sits plate up, flush with the rim, "
-                     f"on four corner legs; each round goes in nose first through a hole in the plate and {rest}, its head standing "
-                     f"{stand:.1f} mm above the plate to pick it out by. The rings hang {hr:.1f} mm and narrow over their last 5 mm. "
-                     "Print the tray plate down, as the file lies")
+        bins.append({"name": "ammo_tray" if n_l == 1 else "ammo_tray_bottom", "shape": tray, "count": 1, "size": [round(iw, 2), round(il, 2), round(h0, 2)]})
+        bins_placed.append(Pos(0, cy, FLOOR + h0 + 0.05) * (Rot(180, 0, 0) * tray))     # plate up, legs on the floor
+        if n_l > 1:
+            upper = ammo_tray(iw, il, pitch, d, ln, seat, b.pattern, hr)[0]
+            bins.append({"name": "ammo_tray_upper", "shape": upper, "count": n_l - 1, "size": [round(iw, 2), round(il, 2), round(pitch, 2)]})
+            for k in range(1, n_l):
+                bins_placed.append(Pos(0, cy, FLOOR + h0 + k * pitch + 0.05) * (Rot(180, 0, 0) * upper))
+        rest = "rests on the narrow end of its ring" if seat is not None else "sits in its ring, closed at the bottom into a cup"
+        notes.append(f"an ammo tray {iw:.1f} x {il:.1f} mm holding {n} {name} ({pat} rows). It sits plate up on four corner legs; each round "
+                     f"goes in nose first through a hole in the plate and {rest}, its head standing {stand:.1f} mm above the plate to pick it "
+                     f"out by. The rings hang {hr:.1f} mm and narrow over their last 5 mm. Print it plate down, as the file lies"
+                     + (". A support wall down the middle keeps the plate from flexing" if tray_support[0] == "wall" else
+                        f". {len(tray_support[0])} posts down the middle, in the gaps between the rings, keep the plate from flexing"
+                        if tray_support[0] else ""))
+        if n_l > 1:
+            above = "the tray above stands" if n_l == 2 else f"each of the {n_l - 1} above stands"
+            notes.append(f"{n_l} layers, {n * n_l} rounds in all: the bottom tray stands on the floor ({h0:.1f} mm legs) and {above} "
+                         f"on the plate of the one below ({pitch:.1f} mm legs, so its rounds clear the heads beneath); "
+                         "the top plate is flush with the rim. Lift the top tray out to reach the one below")
     elif b.bins == "cells":
         nx, ny = (int(v) for v in b.cells)
-        tray, a_, c_ = cell_tray(iw, il, ih, nx, ny, bool(b.scoop))
-        bins.append({"name": "compartment_tray", "shape": tray, "count": 1, "size": [round(iw, 2), round(il, 2), round(ih, 2)]})
-        bins_placed.append(Pos(0, cy, FLOOR + 0.05) * tray)
-        notes.append(f"a compartment tray {iw:.1f} x {il:.1f} x {ih:.1f} mm: {nx} x {ny} compartments of {a_:.1f} x {c_:.1f} mm"
-                     + (", each with a scoop at the front" if b.scoop else ""))
+        n_l = int(b.layers)
+        th = ih / n_l - (0.1 if n_l > 1 else 0.0)
+        tray, a_, c_ = cell_tray(iw, il, th, nx, ny, bool(b.scoop))
+        bins.append({"name": "compartment_tray", "shape": tray, "count": n_l, "size": [round(iw, 2), round(il, 2), round(th, 2)]})
+        for k in range(n_l):
+            bins_placed.append(Pos(0, cy, FLOOR + 0.05 + k * (th + 0.1)) * tray)
+        notes.append(f"{'a compartment tray' if n_l == 1 else str(n_l) + ' compartment trays stacked,'} {iw:.1f} x {il:.1f} x {th:.1f} mm: "
+                     f"{nx} x {ny} compartments of {a_:.1f} x {c_:.1f} mm" + (", each with a scoop at the front" if b.scoop else ""))
     elif b.bins == "open":
         cols, rows = (int(v) for v in b.open_grid)
+        n_l = int(b.layers)
+        bh = ih / n_l - 0.2
         px, py = (cw - 2 * C.INSERT_EDGE + C.INSERT_GAP) / cols, (cl - 2 * C.INSERT_EDGE + C.INSERT_GAP) / rows
         placed = C.lay_out(cols, rows, C.parse_bins(b.open_bins))
         shapes, count = {}, {}
         for a, bb, c0, r0 in placed:
             key = (a, bb)
             if key not in shapes:
-                shapes[key] = C.insert_bin(a * px - C.INSERT_GAP, bb * py - C.INSERT_GAP, ih - 0.2, 1.2, bool(b.scoop), False)
-            count[key] = count.get(key, 0) + 1
+                shapes[key] = C.insert_bin(a * px - C.INSERT_GAP, bb * py - C.INSERT_GAP, bh, 1.2, bool(b.scoop), False)
+            count[key] = count.get(key, 0) + n_l
             x = -cw / 2 + C.INSERT_EDGE + (c0 + a / 2) * px - C.INSERT_GAP / 2
             y = cy - cl / 2 + C.INSERT_EDGE + (r0 + bb / 2) * py - C.INSERT_GAP / 2
-            bins_placed.append(Pos(x, y, FLOOR + 0.05) * shapes[key])
+            for k in range(n_l):
+                bins_placed.append(Pos(x, y, FLOOR + 0.05 + k * (bh + 0.2)) * shapes[key])
         for (a, bb), sh in shapes.items():
             bins.append({"name": f"bin_{a}x{bb}", "shape": sh, "count": count[(a, bb)],
-                         "size": [round(a * px - C.INSERT_GAP, 2), round(bb * py - C.INSERT_GAP, 2), round(ih - 0.2, 2)]})
-        notes.append(f"{len(placed)} open bins on a {cols} x {rows} grid ({px:.1f} x {py:.1f} mm a cell): "
+                         "size": [round(a * px - C.INSERT_GAP, 2), round(bb * py - C.INSERT_GAP, 2), round(bh, 2)]})
+        notes.append(f"{len(placed) * n_l} open bins{' in ' + str(n_l) + ' stacked layers' if n_l > 1 else ''} on a {cols} x {rows} grid ({px:.1f} x {py:.1f} mm a cell): "
                      + ", ".join(f"{bn['count']} x {bn['name'][4:]}" for bn in bins))
 
     std = next((k for k, v in SIZES.items() if b.size == k), None)
+    if std and Hb not in TIERS.values():
+        std = None
+        notes.insert(0, f"the {int(b.layers)} layers of trays need more height than tier 4: the box is {Hb:g} mm to the seam, on the {b.size} footprint")
+    elif std and Hb != TIERS[int(b.tier)]:
+        tier_now = next(t for t, v in TIERS.items() if v == Hb)
+        notes.insert(0, f"tier {tier_now}, the first deep enough for {int(b.layers)} layers of trays")
+        b.tier = tier_now
     notes.insert(0, f"flush hinged box{' (' + std + ', tier ' + str(int(b.tier)) + ')' if std else ''}: outside {W:g} x {L:g} x {top:g} mm, "
                     f"inside {cw:g} x {cl:g} x {ch:g} mm in the base and {LID_H - FLOOR:g} mm more under the lid")
     notes.append(f"{n_sets} hinge set{'s' if n_sets > 1 else ''} along the back, inside the outline: each lid knuckle has a ball both sides that "

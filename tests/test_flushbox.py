@@ -52,7 +52,7 @@ def test_ammo_tray_fits_the_cavity_and_the_lid_shuts():
 
 
 def test_fit_rounds_picks_the_smallest_box():
-    assert F.fit_rounds("9mm", 50) == {"size": "single", "tier": 1, "holds": 50}
+    assert F.fit_rounds("9mm", 50) == {"size": "single", "tier": 1, "layers": 1, "holds": 50}
     assert F.fit_rounds("556", 100)["size"] == "double"
     big = F.fit_rounds("308", 30)
     assert big["size"] == "custom" and big["holds"] >= 30
@@ -132,3 +132,82 @@ def test_most_rounds_packs_more_without_overlap():
     room_x, room_y = 145.5 - 6, 140.5 - 2 * (F.END_WALL + 1)
     assert (np.abs(P[:, 0]) <= room_x / 2 - mx[2] / 2 + 1e-6).all() and (np.abs(P[:, 1]) <= room_y / 2 - mx[2] / 2 + 1e-6).all()
     assert F.fit_rounds("9mm", 108, pattern="max")["holds"] >= 108
+
+
+def test_wide_trays_are_held_up_down_the_middle():
+    """A double's tray gets posts in the gaps between the rings where they fit (no rounds lost), else a wall."""
+    import numpy as np
+    from scipy.spatial.distance import cdist
+    pts, bore, od, pat, sup = F.ammo_layout(145.5, 140.5, 10.0, "square", center=True, posts=True)
+    assert len(pts) == len(F.ammo_layout(145.5, 140.5, 10.0, "square")[0]) == 110
+    assert sup != "wall" and len(sup) >= 4
+    P, S = np.array(pts), np.array([(x, y) for x, y, r in sup])
+    assert cdist(S, P).min() >= od / 2 + sup[0][2] + 0.3 - 1e-6           # posts clear every ring
+    ys = sorted(S[:, 1])
+    assert max(np.diff([-140.5 / 2] + ys + [140.5 / 2])) <= 36 + F.END_WALL
+    pts, bore, od, pat, sup = F.ammo_layout(145.5, 140.5, 10.0, "max", center=True, posts=True)
+    assert sup == "wall" and len(pts) >= 120
+    assert np.abs(np.array(pts)[:, 0]).min() >= F.CENTER_W / 2 + 0.8 + od / 2 - 1e-6   # the rings clear the wall
+    assert F.ammo_layout(69.5, 140.5, 10.0, "square", center=False, posts=True)[4] is None
+
+
+def test_wide_tray_builds_with_its_support():
+    tray = F.ammo_tray(145.5, 140.5, 23.0, 10.0, 29.7, 4.0, "square")[0]
+    assert tray.is_valid and len(tray.solids()) == 1
+    assert F.tray_support[0] and F.tray_support[0] != "wall"
+    x, y, r = F.tray_support[0][0]
+    from build123d import Cylinder
+    probe = Pos(x, y, 23.0 / 2) * Cylinder(r * 0.8, 20)                    # the post runs plate to floor
+    assert vol(probe & tray) == pytest.approx(probe.volume, rel=1e-3)
+    tray = F.ammo_tray(145.5, 140.5, 23.0, 10.0, 29.7, 4.0, "max")[0]
+    assert tray.is_valid and len(tray.solids()) == 1 and F.tray_support[0] == "wall"
+
+
+def test_stacked_layers_grow_the_box_and_clear_each_other():
+    b = F.FlushBox(size="single", tier=1, bins="ammo", caliber="9mm", layers=2)
+    m = F.build(b)
+    assert tuple(m["outer"]) == (76, 165, 70) and b.tier == 4                   # tier 4 is the first deep enough
+    assert [i["count"] for i in m["bins"]] == [1, 1] and len(m["bins_placed"]) == 2
+    for t in m["bins_placed"]:
+        assert vol(t & m["base"]) == 0
+    assert vol(m["bins_placed"][0] & m["bins_placed"][1]) == 0
+    top = m["bins_placed"][-1].bounding_box()
+    assert top.max.Z == pytest.approx(F.TIERS[4] + 0.05, abs=0.01)             # the top plate flush with the rim
+    low = m["bins_placed"][0].bounding_box()
+    name, d, ln, seat = F.cartridge(b)
+    assert top.max.Z - low.max.Z == pytest.approx(F.layer_pitch(ln, seat), abs=0.01)
+    assert F.layer_pitch(ln, seat) >= ln + 1.0                                   # upper noses clear the lower heads
+    assert any("2 layers, 100 rounds" in n for n in m["notes"])
+
+
+def test_layers_past_tier_4_and_too_shallow_custom():
+    m = F.build(F.FlushBox(size="double", tier=1, bins="ammo", caliber="45acp", layers=3))
+    assert m["outer"][2] > 70 and len(m["bins_placed"]) == 3
+    with pytest.raises(ValueError, match="need"):
+        F.FlushBox(size="custom", inside=(146, 141, 40), bins="ammo", caliber="45acp", layers=2).dims()
+    with pytest.raises(ValueError, match="layers"):
+        F.FlushBox(layers=5).dims()
+
+
+def test_fit_rounds_stacks_layers():
+    f = F.fit_rounds("9mm", 200)
+    assert f["layers"] >= 2 and f["holds"] >= 200 and f["size"] != "custom"
+    f = F.fit_rounds("556", 200)
+    assert f["holds"] >= 200
+
+
+def test_rimmed_rounds_sit_in_cups():
+    """A .22 rimfire would slide through a ring: its ring is closed at the bottom."""
+    from build123d import Cylinder
+    name, d, ln, seat = F.CALIBERS["22lr"]
+    tray, n, pat, hr, stand = F.ammo_tray(69.5, 140.5, 23.0, d, ln, seat)
+    x, y = F.ammo_layout(69.5, 140.5, d)[0][0]
+    bottom = Pos(x, y, hr - 0.5) * Cylinder(d / 2 - 1.0, 0.6)
+    assert vol(bottom & tray) == pytest.approx(bottom.volume, rel=1e-2)
+    assert stand <= F.LID_H - F.FLOOR - 0.5 and hr + 1.5 <= 23.0 + 1e-6
+
+
+def test_compartment_trays_stack():
+    m = F.build(F.FlushBox(size="single", tier=4, bins="cells", layers=2))
+    assert m["bins"][0]["count"] == 2 and len(m["bins_placed"]) == 2
+    assert vol(m["bins_placed"][0] & m["bins_placed"][1]) == 0

@@ -913,7 +913,11 @@
       <label class="f">Inside length<span class="unit" data-unit="mm"><input name="fb_cl" type="number" min="20" step="1" value="141"></span></label>
       <label class="f">Inside depth (base)<span class="unit" data-unit="mm"><input name="fb_ch" type="number" min="8" step="1" value="23"></span></label>
     </div>
-    <label class="f">Removable bins<select name="fb_bins"><option value="none">None</option><option value="ammo" selected>Ammo tray: a cup for each round</option><option value="cells">Compartment tray</option><option value="open">Open bins in mixed sizes</option></select></label>
+    <div class="grid">
+      <label class="f">Removable bins<select name="fb_bins"><option value="none">None</option><option value="ammo" selected>Ammo tray: a cup for each round</option><option value="cells">Compartment tray</option><option value="open">Open bins in mixed sizes</option></select></label>
+      <label class="f" id="fb_layersl">Layers, stacked<select name="fb_layers"><option value="1">1 layer</option><option value="2">2 layers</option><option value="3">3 layers</option><option value="4">4 layers</option></select></label>
+    </div>
+    <p class="hint" id="fb_layershint" hidden style="margin:0">Each tray stands on the one below, the same footprint, and the box grows taller to fit them: the first height deep enough, or taller than tier 4 if it has to be. Lift the top tray out to reach the next.</p>
     <div id="fb_ammo">
       <div class="grid">
         <label class="f">Caliber<select name="fb_cal"><option value="9mm">9mm Luger</option></select></label>
@@ -3126,12 +3130,18 @@ function fbSync() {
   e.fb_tier.closest("label").hidden = e.fb_size.value === "custom";
   $("#fb_ammo").hidden = bins !== "ammo"; $("#fb_cells").hidden = bins !== "cells"; $("#fb_open").hidden = bins !== "open";
   $("#fb_scoopl").hidden = !(bins === "cells" || bins === "open");
+  $("#fb_layersl").hidden = bins === "none"; $("#fb_layershint").hidden = bins === "none" || e.fb_layers.value === "1";
+  $("#fb_layershint").textContent = bins === "ammo"
+    ? "Each tray stands on the plate of the one below, in the same footprint, spaced so its rounds clear the heads underneath. The box grows taller to fit them: the first height deep enough, or taller than tier 4 if it has to be. Lift the top tray out to reach the next."
+    : "The trays share the box's depth, each standing on the one below. Pick a taller height for deeper trays.";
   $("#fb_calc").hidden = e.fb_cal.value !== "custom";
 }
+const bins_layers = e => e.fb_bins.value === "none" ? 1 : +e.fb_layers.value || 1;
 function fbBody() {
   const e = shapeform.elements, n = k => Math.round(num(e[k].value) || 0);
   return { size: e.fb_size.value, tier: +e.fb_tier.value, inside: [len(e.fb_cw), len(e.fb_cl), len(e.fb_ch)], bins: e.fb_bins.value,
     caliber: e.fb_cal.value, case_d: len(e.fb_cd), case_len: len(e.fb_clen), pattern: e.fb_pat.value,
+    layers: bins_layers(e),
     cells: [n("fb_cx"), n("fb_cy")], open_grid: [n("fb_ox"), n("fb_oy")], open_bins: e.fb_ob.value.trim(), scoop: e.fb_scoop.checked,
     lid_text: e.fb_lt.value, lid_font: e.fb_lf.value, lid_text_style: e.fb_ls.value, lid_text_size: len(e.fb_lsz) };
 }
@@ -3140,6 +3150,7 @@ function fbApply(b) {
   if (b.size) e.fb_size.value = b.size; if (b.tier) e.fb_tier.value = String(b.tier);
   if (b.inside) { L("fb_cw", b.inside[0]); L("fb_cl", b.inside[1]); L("fb_ch", b.inside[2]); }
   if (b.bins) e.fb_bins.value = b.bins;
+  if (b.layers) e.fb_layers.value = String(b.layers);
   if (b.caliber) { if (![...e.fb_cal.options].some(o => o.value === b.caliber)) e.fb_cal.append(h("option", { value: b.caliber }, b.caliber)); e.fb_cal.value = b.caliber; }
   L("fb_cd", b.case_d || null); L("fb_clen", b.case_len || null); if (b.pattern) e.fb_pat.value = b.pattern;
   if (b.cells) { e.fb_cx.value = b.cells[0]; e.fb_cy.value = b.cells[1]; }
@@ -3161,7 +3172,7 @@ async function fbFonts(want) {
 }
 $("#fb_textopt").addEventListener("toggle", () => { if ($("#fb_textopt").open) fbFonts(); });
 shapeform.elements.fb_lt.addEventListener("input", () => shapeform.elements.fb_lf._fp?.refresh());
-for (const k of ["fb_size", "fb_bins", "fb_cal"]) shapeform.elements[k].addEventListener("change", fbSync);
+for (const k of ["fb_size", "fb_bins", "fb_cal", "fb_layers"]) shapeform.elements[k].addEventListener("change", fbSync);
 function fbLink() {
   const bytes = new TextEncoder().encode(JSON.stringify(fbBody()));
   return location.origin + location.pathname + "#flush=" + btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -3183,10 +3194,11 @@ $("#fbfit").onclick = () => busy($("#fbfit"), "Working it out...", async () => {
     body: JSON.stringify({ caliber: e.fb_cal.value, count: +e.fb_count.value, case_d: len(e.fb_cd), case_len: len(e.fb_clen), pattern: e.fb_pat.value }) });
   if (!res.ok) { $("#fb_fitnote").textContent = await errorOf(res); return; }
   const f = await res.json();
-  if (f.size === "custom") fbApply({ size: "custom", inside: f.inside });
-  else fbApply({ size: f.size, tier: f.tier });
-  $("#fb_fitnote").textContent = f.size === "custom" ? `No standard box fits: a custom one, inside ${f.inside.map(v => +(v / U).toFixed(1)).join(" × ")} ${UNIT()}, holds ${f.holds}.`
-    : `The ${f.size} box, tier ${f.tier}, holds ${f.holds}.`;
+  if (f.size === "custom") fbApply({ size: "custom", inside: f.inside, layers: f.layers || 1 });
+  else fbApply({ size: f.size, tier: f.tier, layers: f.layers || 1 });
+  const lay = (f.layers || 1) > 1 ? ` in ${f.layers} stacked layers` : "";
+  $("#fb_fitnote").textContent = f.size === "custom" ? `No standard box fits: a custom one, inside ${f.inside.map(v => +(v / U).toFixed(1)).join(" × ")} ${UNIT()}, holds ${f.holds}${lay}.`
+    : `The ${f.size} box, tier ${f.tier}, holds ${f.holds}${lay}.`;
   $("#fbshow").click();
 });
 $("#fbshow").onclick = () => busy($("#fbshow"), "Making...", async () => {
@@ -3194,6 +3206,7 @@ $("#fbshow").onclick = () => busy($("#fbshow"), "Making...", async () => {
   const res = await fetch("api/flushbox", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ box: sent, preview: true }) });
   if (!res.ok) { report.replaceChildren(msg("err", await errorOf(res))); return; }
   const d = await res.json();
+  if (sent.size !== "custom" && d.tier && String(d.tier) !== shapeform.elements.fb_tier.value) shapeform.elements.fb_tier.value = String(d.tier);
   showShape(d, `Flush hinged box: inside ${d.inner.map(v => +(v / U).toFixed(2)).join(" × ")} ${UNIT()}`, { api: "flushbox", request: { box: sent } });
 });
 $("#fbdl").onclick = () => busy($("#fbdl"), "Making...", async () => {

@@ -715,7 +715,7 @@ def flush_box(body: dict):
                                    + [{"name": f"bin_{i + 1}", "host": "base", "color": "#5aa58a", "mesh": enc(t)} for i, t in enumerate(m["bins_placed"])]
                                    + ([{"name": "lid_text", "host": "lid", "color": "#f4f4f0", "mesh": enc(m["letters"])}] if m["letters"] is not None else []),
                                    "inserts": [{"name": i["name"], "count": i["count"], "size": i["size"]} for i in m["bins"]],
-                                   "inner": m["inner"], "outer": m["outer"]})
+                                   "inner": m["inner"], "outer": m["outer"], "tier": int(b.tier)})
             with tempfile.TemporaryDirectory() as d:
                 fb.write(b, Path(d) / "box")
                 return _keep(key, _zip(Path(d) / "box", "flush_box"))

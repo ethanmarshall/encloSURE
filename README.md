@@ -565,13 +565,26 @@ the box's own outline, and removable bins to drop in.
   (end and side walls full height at the corners, sloping up to the plate), with a groove round their feet
   that snaps over the bump inside the original boxes. A round goes in nose first and rests on its ring's
   narrow end (on the bullet for a pistol round, the shoulder for a bottlenecked one) or, if its rim is at
-  the top, slides down to the floor. Rings are at least half the round long and long enough that its head
-  stands about 10 mm above the plate, short of the floor; it warns when the heads would hit the lid. Square
-  rows spread evenly (50 x 9mm in a single), staggered rows, or "most rounds": square and staggered grids
-  both ways round and a hex grid set into a corner, each topped up by dropping more rings into the space
-  left (a fine scan, corner first), keeping whichever holds most (130 x 9mm in a double, against 110 in
-  square rows). 17 calibers or a round's size. It prints plate down. Or a compartment tray, or open bins in mixed sizes on a grid.
-  "Pick the box for me" finds the smallest standard box for a number of rounds, or sizes a custom one.
+  the top (rimfire, revolver, shotshell), sits in its ring closed at the bottom into a cup. Rings are at
+  least half the round long and long enough that its head stands about 10 mm above the plate, short of
+  the floor; it warns when the heads would hit the lid. Square rows spread evenly (50 x 9mm in a single),
+  staggered rows, or "most rounds": square and staggered grids both ways round and a hex grid set into a
+  corner, each topped up by dropping more rings into the space left (a fine scan, corner first), keeping
+  whichever holds most. 17 calibers or a round's size. It prints plate down. Or a compartment tray, or
+  open bins in mixed sizes on a grid.
+- **Middle support**: a tray wider than 100 mm (a double or wider) is held up down the middle so the
+  plate can't flex and crack. Posts (4.4 mm, or 3.6 mm for small rounds) run plate to floor in the gaps
+  between the rings, no more than about 36 mm apart, where they fit, which costs no rounds (110 x 9mm in
+  square rows in a double). Where they don't (staggered and packed rows), a 2.4 mm wall with windows runs
+  down the middle and the rings are laid out each side of it (120 x 9mm packed in a double). The layout
+  keeps whichever holds more.
+- **Layers**: up to four trays stacked in the same footprint. Each stands on the plate of the one below,
+  its legs as tall as a round plus 1.5 mm (2.5 mm for cups), so its rounds' noses clear the heads
+  underneath; the bottom one stands on the floor and the top plate is flush with the rim. The box takes
+  the first tier deep enough, or goes taller than tier 4 on the same footprint; a custom box says how deep
+  it has to be. Compartment trays and open bins stack too, sharing the depth.
+- "Pick the box for me" finds the smallest standard box for a number of rounds in one layer, else in the
+  fewest stacked layers, or sizes a custom one.
 - Text on the lid, inlaid or engraved, as for the hinged case. Links (`#flush=`) open a design.
 - `GET /api/flushbox`: sizes, tiers and calibers. `POST /api/flushbox/fit` {caliber, count}: the box.
   `POST /api/flushbox` {box: {...}, preview: true}: meshes and notes; without preview, a zip of STEP and
