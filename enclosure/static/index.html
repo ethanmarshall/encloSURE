@@ -3000,7 +3000,9 @@ function secRow(kind, o = {}) {
     h("div", { class: "grid head" }, field("Compartments for (their name)", txt("sc_name", o.name, "heat-set inserts")), field("How many", count("sc_count", o.count ?? 6))),
     h("div", { class: "grid" }, field("Each at least: length", L("sc_x", o.x ?? 25.4), UNIT()), field("Width", L("sc_y", o.y ?? 25.4), UNIT()),
       field("Scoop at the front of each floor: radius (0: none)", L("sc_scoop", o.scoop ?? 0), UNIT())),
-    h("div", { class: "grid" }, field("Ledge for label tape on each back wall: tape width (0: none; 12 mm is the usual)", L("sc_tape", o.tape ?? 0), UNIT()))];
+    h("div", { class: "grid" }, field("Label ledge on each back wall: how wide (0: none; 12 mm suits label tape)", L("sc_tape", o.tape ?? 0), UNIT())),
+    h("label", { class: "f" }, "Text on the ledges, one per compartment, back row first, left to right (commas or new lines between; leave one blank to skip it; text gives a 12 mm ledge if none is set)",
+      h("textarea", { name: "sc_labels", rows: 3, placeholder: "M2x3, M2x4, M3x5, …" }, Array.isArray(o.labels) ? o.labels.join(", ") : (o.labels || "")))];
   if (kind === "break") rows.splice(0, rows.length, h("p", { class: "hint", style: "margin:0" }, h("b", {}, "New row"), ": what follows sits in front, nearer the latches."));
   if (kind === "open") rows.splice(0, rows.length, h("div", { class: "grid head" }, field("Open space for (its name)", txt("sc_name", o.name, "catch-all"))));
   if (kind === "space") rows.push(h("div", { class: "grid" }, field("Room round it", L("sc_fit", o.fit ?? 1), UNIT()), field("Finger notch in the wall in front of it: width (0: none)", L("sc_notch", o.notch ?? 0), UNIT())),
@@ -3021,7 +3023,8 @@ function secRows() {
     const each = t => { const m = /^(.*?)(mm|cm|in|")?$/.exec(t.trim().toLowerCase()), v = num(m[1]); return +(v * (m[2] === "mm" ? 1 : m[2] === "cm" ? 10 : m[2] ? 25.4 : /\//.test(m[1]) ? 25.4 : U)).toFixed(3); };
     if (kind === "holes") return { kind, name, ds: g("sc_ds").value.split(/[,;]/).filter(t => t.trim()).map(each), count: Math.round(num(g("sc_count").value)), d: len(g("sc_d")), depth: len(g("sc_depth")), slot_l: len(g("sc_sl")), slot_w: len(g("sc_sw")), slot_d: len(g("sc_sd")),
                                    len: len(g("sc_len")), dep: len(g("sc_dep")) };
-    return { kind, name, count: Math.round(num(g("sc_count").value)), x: len(g("sc_x")), y: len(g("sc_y")), scoop: len(g("sc_scoop")), tape: len(g("sc_tape")), len: len(g("sc_len")) || 0 };
+    return { kind, name, count: Math.round(num(g("sc_count").value)), x: len(g("sc_x")), y: len(g("sc_y")), scoop: len(g("sc_scoop")), tape: len(g("sc_tape")), len: len(g("sc_len")) || 0,
+             labels: (g("sc_labels")?.value || "").split(/,|\n/).map(t => t.trim()) };
   });
 }
 // With sections, the case's inside length and width are worked out from them: those two boxes show the

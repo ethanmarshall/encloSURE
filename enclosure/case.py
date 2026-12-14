@@ -535,6 +535,9 @@ def _num(d: dict, key: str, default: float = 0.0) -> float:
 LEDGE_DROP = 0.6      # a label ledge's top edge sits this far below the top of the walls, clear of the lid
 
 
+LABEL_RAISE = 0.6   # label ledge text, standing off the ledge
+
+
 def _ledge(width: float, tape: float):
     """A label ledge along X, as a prism: a face sloping at 45 degrees, facing up and toward you, a
     little wider than the tape, and a 45-degree underside back to the wall, so it prints without
@@ -617,6 +620,17 @@ def plan_sections(sections: list, wall: float = RIB) -> dict:  # noqa: C901
             d["tape"] = _num(d, "tape")
             if not (d["tape"] == 0 or 6 <= d["tape"] <= 24):
                 raise ValueError(f"section {i + 1} ({d['name']}): label tape 6 to 24 mm wide, or 0 for no label ledges")
+            # Text for the label ledges, one per compartment (back row first, left to right): a list, or a
+            # string split at commas and new lines. Labels without a set ledge width get a 12 mm one.
+            labs = d.get("labels") or []
+            if isinstance(labs, str):
+                labs = [t for t in labs.replace("\n", ",").split(",")]
+            labs = [str(t).strip()[:24] for t in labs][:d["count"]]
+            while labs and not labs[-1]:
+                labs.pop()
+            d["labels"] = labs
+            if labs and not d["tape"]:
+                d["tape"] = 12.0
         d["len"], d["dep"] = _num(d, "len"), _num(d, "dep")
         if not (0 <= d["len"] <= 400 and 0 <= d["dep"] <= 400):
             raise ValueError(f"section {i + 1} ({d['name']}): a section up to 400 mm long and deep")
@@ -807,7 +821,15 @@ def grid_size(cols: int, rows: int) -> tuple[float, float]:
     return cols * GRID + 2 * GRID_EDGE, rows * GRID + 2 * GRID_EDGE
 
 
+def _join(parts):
+    out = parts[0]
+    for q in parts[1:]:
+        out = out + q
+    return out
+
+
 def build(c: Case) -> dict:
+    label_parts = []
     gc, gr = int(c.grid_cols), int(c.grid_rows)
     asked = tuple(float(v) for v in c.size[:2])
     H0 = float(c.size[2])
@@ -1114,6 +1136,10 @@ def build(c: Case) -> dict:
                             tray += Pos((X0 + X1) / 2, Y0 - 0.01, fl - 0.01) * ramp
                             scooped = sr
                 ledges, tape = 0, e.get("tape") or 0.0
+                labs = e.get("labels") or []
+                # Labels go back row first, left to right, as you look down into the case from the front.
+                order = sorted(range(len(boxes)), key=lambda i_: (-round((boxes[i_][2] + boxes[i_][3]) / 2, 1), (boxes[i_][0] + boxes[i_][1]) / 2))
+                lab_of = {bi: labs[k] for k, bi in enumerate(order) if k < len(labs) and labs[k]}
                 if tape:
                     # A ledge across the top of each compartment's back wall, sloping 45 degrees toward you,
                     # for a strip of label tape: you read it looking down into the open case.
@@ -1127,6 +1153,17 @@ def build(c: Case) -> dict:
                             break
                         tray += Pos(X0, Y1 + 0.05, zt) * extrude(prof, amount=X1 - X0)
                         ledges += 1
+                        bi = boxes.index((X0, X1, Y0, Y1))
+                        if bi in lab_of:
+                            # The text raised 0.6 mm off the ledge's sloping face, reading up the slope: a
+                            # separate part, so it can print in another colour.
+                            try:
+                                txt, _ = lid_text(lab_of[bi], c.lid_font or "poppins", 0.0, (X1 - X0 - 2.0, tape - 1.5), LABEL_RAISE)
+                            except ValueError as ex:
+                                checks.append(f"{e['name']}: no text for the label \"{lab_of[bi]}\": {ex}")
+                                continue
+                            piece = Pos((X0 + X1) / 2, Y1 + 0.05 - hh / 2, zt - hh / 2) * (Rot(45, 0, 0) * (Pos(0, 0, LABEL_RAISE) * txt))
+                            label_parts.append(piece)
                 if ribbed:                        # and over the walls round the compartments, where they are not the case's own
                     if ya > 0.01:
                         lid += rib(max(0.0, xa - tw), min(PL, xb + tw), ya - tw, ya)
@@ -1146,6 +1183,9 @@ def build(c: Case) -> dict:
                     said.append(f"{e['name']}: {e['count']} compartments, {a_} along the length by {b_} across, each {dims(round(e['cell_len'], 1), round(sizes_[0][1], 1))} mm"
                                 + ("" if same else f" (the last column has {sizes_[-1][0]}, each {sizes_[-1][1]:.1f} mm)") + f" and {wall_h:g} mm deep"
                                 + (f"; each has a scoop of {scooped:g} mm radius where its floor meets its front wall, to slide small parts out with a fingertip" if scooped else ""))
+                if lab_of and ledges:
+                    said.append(f"{e['name']}: text on {len(lab_of)} of the label ledges, raised {LABEL_RAISE:g} mm, a separate part to print "
+                                "in another colour (case_tray_with_labels.3mf)")
                 if ledges:
                     hh = _ledge(1, tape)[1]
                     said.append(f"{e['name']}: a label ledge across the top of the back wall of {'its compartment' if e['count'] == 1 else 'each compartment'}, "
@@ -1302,7 +1342,8 @@ def build(c: Case) -> dict:
     return {"test_pieces": test_pieces, "base": tray.clean(), "lid": lid.clean(), "tab": one, "tabs": mounted, "n_tabs": n_l, "n_hinges": n_h, "notes": notes,
             "inserts": inserts, "insert_placed": insert_placed,
             "checks": checks, "inner": [L, W, H], "outer": [round(oL, 2), round(oW + HINGE_E + HINGE_R + POST_D, 2), round(out_h, 2)],
-            "parting": Hs, "top": top, "lid_text": letters}
+            "parting": Hs, "top": top, "lid_text": letters,
+            "tray_labels": _join(label_parts) if label_parts else None}
 
 
 def _slug(name: str) -> str:
@@ -1354,6 +1395,9 @@ def write(c: Case, folder) -> dict:
         export_stl(flip(m["lid_text"]), str(folder / "case_lid_text.stl"))
         export_step(m["lid_text"], str(folder / "case_lid_text.step"))
         (folder / "case_lid_with_text.3mf").write_bytes(two_part_3mf([("Lid", flip(m["lid"])), ("Lid text", flip(m["lid_text"]))], "Case lid"))
+    if m.get("tray_labels") is not None:
+        export_stl(m["tray_labels"], str(folder / "case_tray_labels.stl"))
+        (folder / "case_tray_with_labels.3mf").write_bytes(two_part_3mf([("Tray", m["base"]), ("Labels", m["tray_labels"])], "Case tray"))
     for i in m["inserts"]:
         export_stl(i["shape"], str(folder / f"case_{i['name']}.stl"))
         export_step(i["shape"], str(folder / f"case_{i['name']}.step"))

@@ -746,7 +746,8 @@ def hinged_case(body: dict):
                 return _keep(key, {"notes": m["notes"], "checks": m["checks"], "base": enc(m["base"]), "lid": enc(m["lid"]),
                         "mounted": [{"name": f"latch_tab_{i + 1}", "host": "lid", "mesh": enc(t)} for i, t in enumerate(m["tabs"])]
                         + [{"name": f"bin_{i + 1}", "host": "base", "mesh": enc(t)} for i, t in enumerate(m["insert_placed"])]
-                        + ([{"name": "lid_text", "host": "lid", "color": "#f4f4f0", "mesh": enc(m["lid_text"])}] if m.get("lid_text") is not None else []),
+                        + ([{"name": "lid_text", "host": "lid", "color": "#f4f4f0", "mesh": enc(m["lid_text"])}] if m.get("lid_text") is not None else [])
+                        + ([{"name": "tray_labels", "host": "base", "color": "#2b2b2b", "mesh": enc(m["tray_labels"])}] if m.get("tray_labels") is not None else []),
                         "inserts": [{"name": i["name"], "count": i["count"], "size": i["size"]} for i in m["inserts"]],
                         "inner": m["inner"], "outer": m["outer"],
                         "test_pieces": [{"name": t["name"], "size": t["size"]} for t in m["test_pieces"]]})

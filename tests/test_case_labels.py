@@ -52,3 +52,18 @@ def test_lid_text_works_in_fonts_with_overlapping_outlines(font):
     """Variable fonts keep overlapping contours; the letters must still come out as valid solids."""
     shape, cap = case.lid_text("HEAT-SET\nM2.5 @8", font, 0, (150, 80), 0.6)
     assert shape.is_valid and shape.volume > 50 and 5 < cap <= 16
+
+
+def test_label_text_on_the_ledges():
+    """Text for each compartment's label ledge, back row first, left to right, as a separate part."""
+    from enclosure import case as C
+    secs = [{"kind": "cells", "name": "inserts", "count": 6, "x": 25, "y": 30, "scoop": 0, "tape": 9,
+             "labels": "M2x3, M2x4, , M3x5\nM4x6, M5x8"}]
+    m = C.build(C.Case(size=[100, 80, 30], sections=secs))
+    lab = m["tray_labels"]
+    assert lab is not None and lab.is_valid and len(lab.solids()) >= 5
+    i = lab & m["base"]
+    assert (sum(q.volume for q in i.solids()) if i is not None else 0) < 0.5     # sits on the ledges, not in them
+    assert any("text on 5 of the label ledges" in n for n in m["notes"])
+    secs[0]["tape"] = 0                                                           # text alone gives a ledge
+    assert C.build(C.Case(size=[100, 80, 30], sections=secs))["tray_labels"] is not None
