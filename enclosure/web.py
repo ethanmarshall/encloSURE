@@ -673,6 +673,52 @@ def round_box(body: dict):
         _bad(e)
 
 
+@app.get("/api/flushbox")
+def flushbox_info():
+    """The flush box's standard sizes, tiers and calibers."""
+    from . import flushbox as fb
+    return {"sizes": {k: list(v) for k, v in fb.SIZES.items()}, "tiers": fb.TIERS, "lid": fb.LID_H,
+            "calibers": [{"key": k, "label": v[0], "d": v[1], "len": v[2]} for k, v in fb.CALIBERS.items()]}
+
+
+@app.post("/api/flushbox/fit")
+def flushbox_fit(body: dict):
+    """The smallest standard box (or a custom one) for this many rounds."""
+    from . import flushbox as fb
+    try:
+        return fb.fit_rounds(str(body.get("caliber") or "9mm"), int(body.get("count") or 50), float(body.get("case_d") or 0), float(body.get("case_len") or 0))
+    except (ValueError, TypeError) as e:
+        _bad(e)
+
+
+@app.post("/api/flushbox")
+def flush_box(body: dict):
+    """A flush hinged box (ammo-box style) with its bins: preview, or STEP and STL."""
+    from . import flushbox as fb
+    key = _key("flushbox", body)
+    hit = _kept(key)
+    if hit is not None:
+        return hit
+    try:
+        fields_ = fb.FlushBox.__dataclass_fields__
+        b = fb.FlushBox(**{k: (tuple(v) if isinstance(v, list) else v) for k, v in (body.get("box") or {}).items() if k in fields_})
+        with _PART_LOCK:
+            if body.get("preview"):
+                m = fb.build(b)
+                enc = lambda sh: base64.b64encode(_stl(sh)).decode()  # noqa: E731
+                return _keep(key, {"notes": m["notes"], "checks": m["checks"], "base": enc(m["base"]), "lid": enc(m["lid"]),
+                                   "mounted": [{"name": f"latch_{i + 1}", "host": "lid", "mesh": enc(t)} for i, t in enumerate(m["tabs"])]
+                                   + [{"name": f"bin_{i + 1}", "host": "base", "color": "#5aa58a", "mesh": enc(t)} for i, t in enumerate(m["bins_placed"])]
+                                   + ([{"name": "lid_text", "host": "lid", "color": "#f4f4f0", "mesh": enc(m["letters"])}] if m["letters"] is not None else []),
+                                   "inserts": [{"name": i["name"], "count": i["count"], "size": i["size"]} for i in m["bins"]],
+                                   "inner": m["inner"], "outer": m["outer"]})
+            with tempfile.TemporaryDirectory() as d:
+                fb.write(b, Path(d) / "box")
+                return _keep(key, _zip(Path(d) / "box", "flush_box"))
+    except (ValueError, RuntimeError, TypeError) as e:
+        _bad(e)
+
+
 @app.post("/api/case")
 def hinged_case(body: dict):
     """A hinged case with snap latch tabs: preview, or STEP and STL."""
@@ -745,6 +791,10 @@ def _body_shape(api, req: dict, target: str):
         from . import case
         fields_ = case.Case.__dataclass_fields__
         shape = case.build(case.Case(**{k: v for k, v in (req.get("case") or {}).items() if k in fields_}))[target]
+    elif api == "flushbox":
+        from . import flushbox as fb
+        fields_ = fb.FlushBox.__dataclass_fields__
+        shape = fb.build(fb.FlushBox(**{k: (tuple(v) if isinstance(v, list) else v) for k, v in (req.get("box") or {}).items() if k in fields_}))[target]
     elif api == "round":
         from . import roundbox
         fields_ = roundbox.Round.__dataclass_fields__

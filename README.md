@@ -541,6 +541,32 @@ enclosure web            # then open http://localhost:8000
 It runs anywhere Docker does (`docker build -t enclosure .`), including a host such as Render;
 a box takes a second or two to build.
 
+### Flush hinged boxes (ammo-box style)
+
+"Hinged box, flush" (`enclosure/flushbox.py`) makes a base and a lid whose hinge and latch sit inside
+the box's own outline, and removable bins to drop in.
+
+- **Hinge**: along the back, lid knuckles interleave with pillars on the base (one set of three pillars
+  and two knuckles per 76 mm of width). Each knuckle has a ball both sides; each pillar face it meets has
+  a socket at the hinge axis (which lies at the seam) and a 0.25 mm groove below it. The lid goes on by
+  sliding its knuckles up the grooves from under the base until the balls click in. Pillars and knuckles
+  are rounded about the axis, so the lid opens past 170 degrees without touching the base.
+- **Latch**: the hinged case's latch tab (pivot balls, sprung arms with catch balls, finger lip), flush
+  in a pocket across the seam: it pivots in sockets in the lid's pocket walls and its catches click into
+  sockets in the base's, set 0.45 mm low so it pulls the lid down. A finger recess sits under it.
+- **Seam**: a bead on the base's rim into a groove in the lid's.
+- **Sizes**: single 76 x 165, double 152 x 165, mini 76 x 94 mm outside, base heights 26, 36, 46 or
+  56 mm to the seam (tiers 1 to 4) and a 14 mm lid: the outside and the inside (70 x 141 mm a module)
+  of a popular modular ammo box, so bins made for either fit the other. Or any inside size.
+- **Bins**: an ammo tray with a cup for each round (17 calibers, or a round's diameter and length; square
+  or staggered rows, whichever fits more), each cup deep enough that about 9 mm of the round stands up to
+  grab; a compartment tray; or open bins in mixed sizes on a grid. Trays have a finger notch in each end.
+  "Pick the box for me" finds the smallest standard box for a number of rounds, or sizes a custom one.
+- Text on the lid, inlaid or engraved, as for the hinged case. Links (`#flush=`) open a design.
+- `GET /api/flushbox`: sizes, tiers and calibers. `POST /api/flushbox/fit` {caliber, count}: the box.
+  `POST /api/flushbox` {box: {...}, preview: true}: meshes and notes; without preview, a zip of STEP and
+  STL for the base, the lid (top down), the latch, each bin, the lid's letters and a two-part 3MF.
+
 ### Christmas ornaments
 
 The Ornament tab designs an ornament to print in as many colours as the printer holds

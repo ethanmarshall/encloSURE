@@ -327,7 +327,8 @@
   <span>Kind of box:</span>
   <button role="tab" aria-selected="true" data-tab="box">To a size</button>
   <button role="tab" aria-selected="false" data-tab="fit">Round a circuit board</button>
-  <button role="tab" aria-selected="false" data-tab="shapes" data-shape="case">Hinged case</button>
+  <button role="tab" aria-selected="false" data-tab="shapes" data-shape="flush">Hinged box, flush</button>
+  <button role="tab" aria-selected="false" data-tab="shapes" data-shape="case">Hinged case, classic</button>
   <button role="tab" aria-selected="false" data-tab="shapes" data-shape="round">Round, screw cap</button>
   <button role="tab" aria-selected="false" data-tab="shapes" data-shape="outline">From an outline</button>
   <button role="tab" aria-selected="false" data-tab="stock">Fit a bought box</button>
@@ -900,6 +901,56 @@
 </form>
 
 <form id="shapeform" autocomplete="off" novalidate hidden>
+  <fieldset class="first" data-shape="flush">
+    <legend>Hinged box, flush (ammo-box style)</legend>
+    <p class="hint">The hinge and latch sit inside the box's outline, so nothing sticks out. The lid slides up into the hinge from below and clicks in; a flush latch clips it shut. The standard sizes match a popular modular ammo box, so bins and inserts made for either fit the other.</p>
+    <div class="grid">
+      <label class="f">Size<select name="fb_size"><option value="single">Single: 76 × 165 mm</option><option value="double">Double: 152 × 165 mm</option><option value="mini">Mini: 76 × 94 mm</option><option value="custom">Any size (type the inside)</option></select></label>
+      <label class="f">Height<select name="fb_tier"><option value="1">Tier 1: 40 mm closed</option><option value="2">Tier 2: 50 mm closed</option><option value="3">Tier 3: 60 mm closed</option><option value="4">Tier 4: 70 mm closed</option></select></label>
+    </div>
+    <div class="grid" id="fb_custom" hidden>
+      <label class="f">Inside width<span class="unit" data-unit="mm"><input name="fb_cw" type="number" min="20" step="1" value="70"></span></label>
+      <label class="f">Inside length<span class="unit" data-unit="mm"><input name="fb_cl" type="number" min="20" step="1" value="141"></span></label>
+      <label class="f">Inside depth (base)<span class="unit" data-unit="mm"><input name="fb_ch" type="number" min="8" step="1" value="23"></span></label>
+    </div>
+    <label class="f">Removable bins<select name="fb_bins"><option value="none">None</option><option value="ammo" selected>Ammo tray: a cup for each round</option><option value="cells">Compartment tray</option><option value="open">Open bins in mixed sizes</option></select></label>
+    <div id="fb_ammo">
+      <div class="grid">
+        <label class="f">Caliber<select name="fb_cal"><option value="9mm">9mm Luger</option></select></label>
+        <label class="f">Rows<select name="fb_pat"><option value="auto">Whichever fits more</option><option value="square">Square</option><option value="staggered">Staggered</option></select></label>
+      </div>
+      <div class="grid" id="fb_calc" hidden>
+        <label class="f">Round's case diameter<span class="unit" data-unit="mm"><input name="fb_cd" type="number" min="4" step="0.1" value="10"></span></label>
+        <label class="f">Round's overall length<span class="unit" data-unit="mm"><input name="fb_clen" type="number" min="10" step="0.5" value="30"></span></label>
+      </div>
+      <div class="grid">
+        <label class="f">Rounds I want to fit<input name="fb_count" type="number" min="1" step="1" value="50"></label>
+        <div class="f"><span class="lbl">&nbsp;</span><button class="plain" type="button" id="fbfit">Pick the box for me</button></div>
+      </div>
+      <p class="hint" id="fb_fitnote" style="margin:0"></p>
+    </div>
+    <div class="grid" id="fb_cells" hidden>
+      <label class="f">Compartments across<input name="fb_cx" type="number" min="1" max="12" step="1" value="2"></label>
+      <label class="f">Compartments along<input name="fb_cy" type="number" min="1" max="20" step="1" value="4"></label>
+    </div>
+    <div id="fb_open" hidden>
+      <div class="grid">
+        <label class="f">Grid cells across<input name="fb_ox" type="number" min="1" max="12" step="1" value="2"></label>
+        <label class="f">Grid cells along<input name="fb_oy" type="number" min="1" max="20" step="1" value="4"></label>
+      </div>
+      <label class="f">Bigger bins (cells across x along : how many)<input name="fb_ob" type="text" placeholder="2x2:1, 1x2:2" autocomplete="off"></label>
+    </div>
+    <label class="check" id="fb_scoopl" hidden><input type="checkbox" name="fb_scoop" checked> A rounded front inside each compartment, to slide small parts out</label>
+    <details class="opt" id="fb_textopt"><summary>Text on the lid</summary>
+    <label class="f">Text (each line on its own line)<textarea name="fb_lt" rows="2" style="width:100%;font:inherit;border:1px solid var(--line);border-radius:5px;padding:6px;background:var(--bg);color:var(--ink)" placeholder="9MM"></textarea></label>
+    <label class="f">Font<select name="fb_lf" data-def="poppins"><option value="poppins">Poppins</option></select></label>
+    <div class="grid">
+      <label class="f">Letters are<select name="fb_ls"><option value="inlay">Inlaid, flush (a second colour)</option><option value="engraved">Engraved into the lid</option></select></label>
+      <label class="f">Letter height (0: fit the lid)<span class="unit" data-unit="mm"><input name="fb_lsz" type="number" min="0" max="60" step="0.5" value="0"></span></label>
+    </div>
+    </details>
+    <div class="links"><button class="plain" type="button" id="fbshow">Show it</button><button class="plain" type="button" id="fblink">Copy link</button><button class="go" type="button" id="fbdl">Download STEP + STL</button></div>
+  </fieldset>
   <fieldset class="first" data-shape="case">
     <legend>Hinged case, snap latches</legend>
     <p class="hint">A parts-organiser style case: a tray, a lid that snaps onto hinges along the back, and separate latch tabs that pivot on the lid and click onto the tray. Every joint is a printed ball in a printed socket, so there's nothing to buy.</p>
@@ -2459,6 +2510,8 @@ function rememberPrinter() {
 const BOXES = [
   ["Box to a size", "An enclosure from inside sizes: lid, holes, vents, text, handles, magnets, mounting, Gridfinity feet or bins inside.", "enclosure case project box lid", () => selectTab("box")],
   ["Box round a circuit board", "Fit an enclosure to a KiCad board or a board's size, with standoffs and connector openings.", "pcb kicad enclosure fit", () => selectTab("fit")],
+  ["Ammo box, flush hinge", "A hinged box with the hinge and latch inside its outline, and a removable tray with a cup for every round: pick a caliber and how many.", "ammo ammunition box cartridge 9mm 556 223 45 rounds tray flush hinge latch", () => { selectShape("flush"); fbLoad(); }],
+  ["Flush hinged box with bins", "The flush hinged box with a compartment tray or open bins in mixed sizes to lift out.", "flush hinged box bins compartments tray organiser organizer removable", () => { selectShape("flush"); fbLoad(); const e = shapeform.elements; e.fb_bins.value = "cells"; fbSync(); }],
   ["Hinged case with snap latches", "A parts-organiser case: tray, hinged lid, latch tabs, with dividers, lift-out bins or Gridfinity bins.", "organiser organizer storage case inserts bins latch", () => selectShape("case")],
   ["Box with Gridfinity bins inside", "A lidded box with a Gridfinity baseplate in its floor and bins to drop in.", "gridfinity bins organiser organizer storage box baseplate", () => { selectTab("box"); const c = $("#gi_on"); if (!c.checked) c.click(); c.scrollIntoView({ block: "center" }); }],
   ["Case for a set of things", "A hinged case laid out for you: list a thing to drop in, a block of holes, some compartments, and it sizes itself round them.", "organiser organizer kit case sections tool set custom layout compartments holes", () => { selectShape("case"); $("#cs_secs").closest("details").open = true; $("#cs_secs").scrollIntoView({ block: "center" }); if (!$$("#cs_secs .item").length) $("[data-sec=space]").click(); }],
@@ -3055,6 +3108,100 @@ $("#csdl").onclick = () => busy($("#csdl"), "Making...", async () => {
   const r = await download(await fetch("api/case", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ case: caseBody() }) }), "hinged_case.zip");
   if (r.error) report.replaceChildren(msg("err", r.error));
 });
+
+// ---------- Flush hinged box (ammo-box style) ----------
+let fbInfo = null;
+async function fbLoad() {
+  if (fbInfo) return;
+  const r = await fetch("api/flushbox");
+  if (!r.ok) return;
+  fbInfo = await r.json();
+  const sel = shapeform.elements.fb_cal, cur = sel.value;
+  sel.replaceChildren(...fbInfo.calibers.map(c => h("option", { value: c.key }, `${c.label} (${c.d} × ${c.len} mm)`)), h("option", { value: "custom" }, "Something else: type its size"));
+  sel.value = cur || "9mm";
+}
+function fbSync() {
+  const e = shapeform.elements, bins = e.fb_bins.value;
+  $("#fb_custom").hidden = e.fb_size.value !== "custom";
+  e.fb_tier.closest("label").hidden = e.fb_size.value === "custom";
+  $("#fb_ammo").hidden = bins !== "ammo"; $("#fb_cells").hidden = bins !== "cells"; $("#fb_open").hidden = bins !== "open";
+  $("#fb_scoopl").hidden = !(bins === "cells" || bins === "open");
+  $("#fb_calc").hidden = e.fb_cal.value !== "custom";
+}
+function fbBody() {
+  const e = shapeform.elements, n = k => Math.round(num(e[k].value) || 0);
+  return { size: e.fb_size.value, tier: +e.fb_tier.value, inside: [len(e.fb_cw), len(e.fb_cl), len(e.fb_ch)], bins: e.fb_bins.value,
+    caliber: e.fb_cal.value, case_d: len(e.fb_cd), case_len: len(e.fb_clen), pattern: e.fb_pat.value,
+    cells: [n("fb_cx"), n("fb_cy")], open_grid: [n("fb_ox"), n("fb_oy")], open_bins: e.fb_ob.value.trim(), scoop: e.fb_scoop.checked,
+    lid_text: e.fb_lt.value, lid_font: e.fb_lf.value, lid_text_style: e.fb_ls.value, lid_text_size: len(e.fb_lsz) };
+}
+function fbApply(b) {
+  const e = shapeform.elements, L = (k, v) => { if (v != null) { e[k].value = show(v); e[k].dataset.mm = String(v); } };
+  if (b.size) e.fb_size.value = b.size; if (b.tier) e.fb_tier.value = String(b.tier);
+  if (b.inside) { L("fb_cw", b.inside[0]); L("fb_cl", b.inside[1]); L("fb_ch", b.inside[2]); }
+  if (b.bins) e.fb_bins.value = b.bins;
+  if (b.caliber) { if (![...e.fb_cal.options].some(o => o.value === b.caliber)) e.fb_cal.append(h("option", { value: b.caliber }, b.caliber)); e.fb_cal.value = b.caliber; }
+  L("fb_cd", b.case_d || null); L("fb_clen", b.case_len || null); if (b.pattern) e.fb_pat.value = b.pattern;
+  if (b.cells) { e.fb_cx.value = b.cells[0]; e.fb_cy.value = b.cells[1]; }
+  if (b.open_grid) { e.fb_ox.value = b.open_grid[0]; e.fb_oy.value = b.open_grid[1]; }
+  if (b.open_bins != null) e.fb_ob.value = b.open_bins; if (b.scoop != null) e.fb_scoop.checked = !!b.scoop;
+  if (b.lid_text != null) { e.fb_lt.value = b.lid_text; if (b.lid_text.trim()) $("#fb_textopt").open = true; }
+  if (b.lid_text_style) e.fb_ls.value = b.lid_text_style; L("fb_lsz", b.lid_text_size);
+  if (b.lid_font) fbFonts(b.lid_font);
+  fbSync();
+}
+const fbSample = () => (shapeform.elements.fb_lt.value.split("\n").find(l => l.trim()) || "").trim().slice(0, 22) || "9MM";
+async function fbFonts(want) {
+  const sel = shapeform.elements.fb_lf, cur = want || sel.value || "poppins";
+  await stFontsLoad();
+  if (st.fonts.length && sel.options.length < 2)
+    sel.replaceChildren(...Object.entries(st.cats).map(([c, label]) => h("optgroup", { label }, ...st.fonts.filter(f => f.category === c).map(f => h("option", { value: f.key }, f.label)))));
+  sel.value = cur;
+  if (st.fonts.length) fontPicker(sel, { sample: fbSample });
+}
+$("#fb_textopt").addEventListener("toggle", () => { if ($("#fb_textopt").open) fbFonts(); });
+shapeform.elements.fb_lt.addEventListener("input", () => shapeform.elements.fb_lf._fp?.refresh());
+for (const k of ["fb_size", "fb_bins", "fb_cal"]) shapeform.elements[k].addEventListener("change", fbSync);
+function fbLink() {
+  const bytes = new TextEncoder().encode(JSON.stringify(fbBody()));
+  return location.origin + location.pathname + "#flush=" + btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+async function openFlushLink() {
+  const m = /#flush=([A-Za-z0-9_-]+)/.exec(location.hash);
+  if (!m) return false;
+  try {
+    const raw = atob(m[1].replace(/-/g, "+").replace(/_/g, "/"));
+    const b = JSON.parse(new TextDecoder().decode(Uint8Array.from(raw, ch => ch.charCodeAt(0))));
+    selectShape("flush"); await fbLoad(); fbApply(b);
+    $("#fbshow").click();
+    return true;
+  } catch { return false; }
+}
+$("#fbfit").onclick = () => busy($("#fbfit"), "Working it out...", async () => {
+  const e = shapeform.elements;
+  const res = await fetch("api/flushbox/fit", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ caliber: e.fb_cal.value, count: +e.fb_count.value, case_d: len(e.fb_cd), case_len: len(e.fb_clen) }) });
+  if (!res.ok) { $("#fb_fitnote").textContent = await errorOf(res); return; }
+  const f = await res.json();
+  if (f.size === "custom") fbApply({ size: "custom", inside: f.inside });
+  else fbApply({ size: f.size, tier: f.tier });
+  $("#fb_fitnote").textContent = f.size === "custom" ? `No standard box fits: a custom one, inside ${f.inside.map(v => +(v / U).toFixed(1)).join(" × ")} ${UNIT()}, holds ${f.holds}.`
+    : `The ${f.size} box, tier ${f.tier}, holds ${f.holds}.`;
+  $("#fbshow").click();
+});
+$("#fbshow").onclick = () => busy($("#fbshow"), "Making...", async () => {
+  const sent = fbBody();
+  const res = await fetch("api/flushbox", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ box: sent, preview: true }) });
+  if (!res.ok) { report.replaceChildren(msg("err", await errorOf(res))); return; }
+  const d = await res.json();
+  showShape(d, `Flush hinged box: inside ${d.inner.map(v => +(v / U).toFixed(2)).join(" × ")} ${UNIT()}`, { api: "flushbox", request: { box: sent } });
+});
+$("#fbdl").onclick = () => busy($("#fbdl"), "Making...", async () => {
+  const r = await download(await fetch("api/flushbox", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ box: fbBody() }) }), "flush_box.zip");
+  if (r.error) report.replaceChildren(msg("err", r.error));
+});
+$("#fblink").onclick = async () => { const url = fbLink(); try { await navigator.clipboard.writeText(url); $("#fblink").textContent = "Link copied"; } catch { history.replaceState(null, "", url); $("#fblink").textContent = "Link is in the address bar"; } setTimeout(() => { $("#fblink").textContent = "Copy link"; }, 2000); };
+fbSync();
 $("#rbshow").onclick = () => busy($("#rbshow"), "Making...", async () => {
   let body; try { body = { round: roundBody(), preview: true }; } catch (err) { report.replaceChildren(msg("err", err.message)); return; }
   const res = await fetch("api/roundbox", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -4666,7 +4813,7 @@ function selectTab(name) {
   else if (name === "custom") { empty(views.custom ? "" : "Describe a part on the Make page to see it here."); showView(views.custom); customReport(); }
   else { showView(null); empty("Your bought box's holes come back as STEP and a drilling template PDF."); report.replaceChildren(); }
 }
-for (const b of $$("[data-tab]")) b.onclick = () => { if (b.dataset.shape) shapeKind = b.dataset.shape; selectTab(b.dataset.tab); };
+for (const b of $$("[data-tab]")) b.onclick = () => { if (b.dataset.shape) shapeKind = b.dataset.shape; if (shapeKind === "flush") fbLoad(); selectTab(b.dataset.tab); };
 $("#boxestab").onclick = () => selectTab(lastBox);
 $("#optcard").onclick = () => selectTab("optimize");
 $("#stcard").onclick = () => selectTab("stencil");
@@ -4686,7 +4833,7 @@ fetch("api/presets").then(r => r.json()).then(p => {
 });
 sync();
 rememberPrinter(); showPresets();
-if (/#case=/.test(location.hash)) openCaseLink(); else if (!/#d=/.test(location.hash)) selectTab("make");   // start on the list of things to make, unless a shared design was opened
+if (/#case=/.test(location.hash)) openCaseLink(); else if (/#flush=/.test(location.hash)) openFlushLink(); else if (!/#d=/.test(location.hash)) selectTab("make");   // start on the list of things to make, unless a shared design was opened
 </script>
 <script>
 // On a phone: buttons to jump between the 3D view (at the top) and the settings under it.
