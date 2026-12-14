@@ -35,7 +35,9 @@ TAB_T = 6.0        # and thickness
 TAB_E = 3.4        # the tab's pivot is this far outside the wall, and below the lid's top
 POST_D = 8.0       # how far the latch's cheeks and posts stand out of the wall
 PIVOT_BALL = (5.0, 1.1)
-CATCH_BALL = (7.0, 0.8)
+CATCH_BALL = (7.0, 1.1)   # 0.8 mm into its socket: a firm click that a jostle won't undo
+CATCH_EXTRA = 0.05        # the catch's socket is snug on its ball, so the shut latch doesn't rattle
+HINGE_SLIDE = 0.35        # the hinge balls ride up their grooves this much proud, a light drag
 SOCKET_EXTRA = 0.15       # a socket's radius over its ball's
 CATCH_MIN = 13.0   # pivot to catch, at least
 TAIL = 10.0        # the tab runs this far past the catch (the sprung arms' roots and the finger lip)
@@ -194,12 +196,12 @@ def _cap(x_face: float, out: int, y: float, z: float, ball):
     return s & keep
 
 
-def _socket(x_face: float, into: int, y: float, z: float, ball):
+def _socket(x_face: float, into: int, y: float, z: float, ball, extra: float = SOCKET_EXTRA):
     """The hollow for that ball, in a face at x = x_face that is SIDE away from the ball's own face
     (into = +1 or -1 is the way it goes in)."""
     R, p = ball
     # The ball's face is SIDE back from this one; its sphere's centre is R - p behind that.
-    return Pos(x_face - into * (SIDE + R - p), y, z) * _ball(R + SOCKET_EXTRA)
+    return Pos(x_face - into * (SIDE + R - p), y, z) * _ball(R + extra)
 
 
 INSERT_EDGE = 0.15   # play between the outer bins and the tray's wall
@@ -739,6 +741,12 @@ def _plan_bands(secs: list, wall: float) -> dict:
                 free -= lens[id(d)]
         cells = [d for d in flex if d["kind"] == "cells"]
         share = max(0.0, free) / max(1, len(cells)) if cells else 0.0
+        for d in [d for d in b if d["kind"] == "cells" and d.get("len")]:     # a set length: columns to fill it
+            cx, cy = d["x"], d["y"]
+            most = max(1, int((d["len"] + wall + 1e-6) // (cx + wall)))
+            across = -(-d["count"] // min(most, d["count"]))
+            d["_cols"], d["_across"] = -(-d["count"] // across), across
+            deps.append(across * cy + (across - 1) * wall)
         for d in cells:
             cx, cy = d["x"], d["y"]
             most = max(1, int((share + wall) // (cx + wall)))
@@ -888,6 +896,13 @@ def build(c: Case) -> dict:
             cheek = _block(1, yw, HINGE_E + HINGE_R, 0.0, Hs, ch, x0, x1, "bottom")
             cheek += Pos((x0 + x1) / 2, ya, Hs) * Cylinder(HINGE_R, CHEEK_W, rotation=(0, 90, 0))
             cheek -= _socket(x_in, s, ya, Hs, hinge_ball)
+            # A groove up the cheek's inner face from the bottom to the socket, and a dimple at the bottom to
+            # start the ball in: the lid goes on by sliding its lug up between the cheeks from below, held
+            # open flat behind the tray, not by forcing the cheeks apart from above.
+            R_b = hinge_ball[0]
+            track = max(0.1, grab - HINGE_SLIDE)
+            cheek -= Pos(x_in + s * track - s * R_b, ya, -1) * Cylinder(R_b, Hs + 1, align=(Align.CENTER, Align.CENTER, Align.MIN))
+            cheek -= _socket(x_in, s, ya, 0.0, hinge_ball)
             tray += cheek
         lug = _block(1, yw, HINGE_E + HINGE_R, Hs, top, ch, xc - lug_w / 2, xc + lug_w / 2, "top")
         lug += Pos(xc, ya, Hs) * Cylinder(HINGE_R, lug_w, rotation=(0, 90, 0))
@@ -895,7 +910,9 @@ def build(c: Case) -> dict:
             lug += _cap(xc + s * lug_w / 2, s, ya, Hs, hinge_ball) & (Pos(xc, ya, Hs) * Cylinder(HINGE_R, lug_w + 10, rotation=(0, 90, 0)))
         lid += lug
     notes.append(f"{n_h} snap hinges along the back: a lug on the lid with a ball each side ({grab:.2g} mm into "
-                 f"its socket) between two cheeks on the tray; the lid opens right over")
+                 f"its socket) between two cheeks on the tray; the lid opens right over. To put the lid on, hold it open flat "
+                 f"behind the tray and slide its lugs up between the cheeks from below: the balls ride up grooves in the cheeks "
+                 f"and click into their sockets. Don't push it on from above")
 
     # ----- Latches along the front -----
     l_unit = TAB_W + 2 * SIDE + 2 * CHEEK_W
@@ -927,7 +944,7 @@ def build(c: Case) -> dict:
             cheek -= _socket(x_in, s, yp, zp, PIVOT_BALL)
             lid += cheek
             post = _block(-1, yw, POST_D, 0.0, Hs, ch, x0, x1, "bottom")
-            post -= _socket(x_in, s, yp, zp - catch - PRELOAD, CATCH_BALL)
+            post -= _socket(x_in, s, yp, zp - catch - PRELOAD, CATCH_BALL, CATCH_EXTRA)
             tray += post
         mounted.append(Pos(xc, -(yw + TAB_E + TAB_T / 2), zp) * (Rot(-90, 0, 0) * one))
     notes.append(f"{n_l} latch tab{'s' if n_l > 1 else ''} {TAB_W:g} x {catch + TAIL + TAB_T / 2:g} x {TAB_T:g} mm: each snaps "
@@ -1263,7 +1280,8 @@ def build(c: Case) -> dict:
     notes.append("print the tray as it stands, the lid top down, the tabs flat on their outside face: no supports. "
                  "PETG is kinder to the snap joints than PLA")
     notes.append("to put it together: press each tab's rounded end between its two cheeks on the lid until both balls click "
-                 "in, then press the lid's lugs down between the hinge cheeks, one hinge at a time")
+                 "in, then hold the lid open flat behind the tray and slide its lugs up between the hinge cheeks from below, "
+                 "all at once, until the balls click into their sockets (the tray at a table's edge so the lid can start below it)")
     if Hs < 20:
         checks.append("a shallow tray makes short, stiff hinge cheeks: the lid will be hard to snap on. Print in PETG, or "
                       "make the tray deeper")

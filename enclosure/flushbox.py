@@ -876,7 +876,9 @@ def build(b: FlushBox) -> dict:  # noqa: C901
             # Each socket only in its own side wall: the ball's sphere would otherwise dig into the pocket's back.
             side = Pos(xc + s * (hw + C.SIDE + 10), 0, 0) * Box(20, 4 * L, 4 * top)
             lid -= C._socket(xc + s * (hw + C.SIDE), s, C.TAB_T / 2, zp, C.PIVOT_BALL) & side
-            base -= C._socket(xc + s * (hw + C.SIDE), s, C.TAB_T / 2, zp - C.CATCH_MIN - C.PRELOAD, C.CATCH_BALL) & side
+            base -= C._socket(xc + s * (hw + C.SIDE), s, C.TAB_T / 2, zp - C.CATCH_MIN - C.PRELOAD, C.CATCH_BALL, C.CATCH_EXTRA) & side
+            # The catch's ball reaches a little above the seam: room for it in the lid's pocket wall too.
+            lid -= C._socket(xc + s * (hw + C.SIDE), s, C.TAB_T / 2, zp - C.CATCH_MIN, C.CATCH_BALL) & side
         tabs.append(Pos(xc, C.TAB_T / 2, zp) * (Rot(-90, 0, 0) * Pos(0, 0, -C.TAB_T / 2) * C.tab(C.CATCH_MIN)))
     if zp - end - 0.6 < FLOOR + 2:
         checks.append("the base is too shallow for the latch: make it deeper (a taller tier)")

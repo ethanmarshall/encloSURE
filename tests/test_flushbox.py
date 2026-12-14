@@ -33,7 +33,7 @@ def test_the_lid_swings_open_and_the_latch_clears():
         assert vol(lid & m["base"]) < 0.01
     zp = Hb + F.LID_H - C.TAB_E
     t = m["tabs"][0]
-    assert vol(t & m["base"]) < 0.05 and vol(t & m["lid"]) < 0.05               # balls just touching their sockets
+    assert vol(t & m["base"]) < 2.0 and vol(t & m["lid"]) < 0.05                # the catch sits snug, 0.1 mm into its socket
     for a in (40, 70, 100):                                                      # swung open, nothing in the way
         tt = Pos(0, C.TAB_T / 2, zp) * Rot(-a, 0, 0) * Pos(0, -C.TAB_T / 2, -zp) * t
         assert vol(tt & m["base"]) < 0.01 and vol(tt & m["lid"]) < 0.01

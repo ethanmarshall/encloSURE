@@ -26,7 +26,7 @@ def test_parts_are_sound(made):
     assert m["inner"] == [160.0, 100.0, 30.0]
     assert _overlap(m["base"], m["lid"]) < 1e-3
     for t in m["tabs"]:
-        assert _overlap(t, m["lid"]) < 1e-3 and _overlap(t, m["base"]) < 0.5   # the catch is set a touch tight
+        assert _overlap(t, m["lid"]) < 1e-3 and _overlap(t, m["base"]) < 2.5   # the catch is set tight and its socket snug
 
 
 def test_lid_opens_right_over(made):
