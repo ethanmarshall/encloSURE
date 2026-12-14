@@ -983,6 +983,7 @@
     <div class="rows" id="cs_secs"></div>
     <div class="links"><button type="button" class="add" data-sec="space">+ A space for a thing</button><button type="button" class="add" data-sec="holes">+ A block of holes</button><button type="button" class="add" data-sec="cells">+ Compartments</button><button type="button" class="add" data-sec="open">+ Open space (what is left of the row)</button><button type="button" class="add" data-sec="break">+ Start a new row (nearer the latches)</button></div>
     <label class="check"><input type="checkbox" name="cs_sfront"> Put the first row along the front, by the latches (unticked: along the back, by the hinges)</label>
+    <label class="f">Label text height, the same on every ledge (0: as big as the longest label allows)<span class="unit" data-unit="mm"><input name="cs_labsz" type="number" min="0" max="12" step="0.5" value="0"></span></label>
     <label class="f">Walls between sections and compartments<span class="unit" data-unit="mm"><input name="cs_swall" type="number" min="0.8" max="6" step="0.1" value="1.2"></span></label>
     <p class="hint">Just list things and the layout is worked out: in one row or two, whichever is more compact, always with the hinges on a long side. To lay it out yourself, use "Start a new row": the first row runs along the back by the hinges, and each new row sits in front of the last, nearer the latches. In a row, things with a set size keep it, compartments take as many columns as the case's length allows, and an open space takes whatever is left. A block of holes is solid to the top of the tray, with the holes and the slot cut down into its top.</p>
     </details>
@@ -3078,7 +3079,7 @@ function caseBody() {
     insert_pockets: e.cs_pk.value.trim(), pocket_depth: len(e.cs_pkd),
     grid_cols: n("cs_gc"), grid_rows: n("cs_gr"), grid_height: n("cs_gh"), grid_bins: e.cs_gbins.value.trim(), grid_fill: e.cs_gfill.checked,
     sections: secRows().length ? secRows() : null, section_wall: len(e.cs_swall), sections_front: e.cs_sfront.checked,
-    lid_text: e.cs_lt.value, lid_font: e.cs_lf.value, lid_text_style: e.cs_ls.value, lid_text_size: len(e.cs_lsz), lid_text_depth: len(e.cs_ld) };
+    lid_text: e.cs_lt.value, lid_font: e.cs_lf.value, lid_text_style: e.cs_ls.value, lid_text_size: len(e.cs_lsz), lid_text_depth: len(e.cs_ld), label_size: len(e.cs_labsz) || 0 };
 }
 // A font picker that shows each font: a button in the chosen font, opening a grid of tiles with the
 // sample text in every font, a search box and category chips. The <select> stays, hidden, holding the value.
@@ -3150,7 +3151,7 @@ function applyCase(b) {
   if (b.lid_text != null) { e.cs_lt.value = b.lid_text; if (b.lid_text.trim()) $("#cs_textopt").open = true; }
   if (b.lid_font) csFonts(b.lid_font);
   if (b.lid_text_style) e.cs_ls.value = b.lid_text_style;
-  L("cs_lsz", b.lid_text_size); L("cs_ld", b.lid_text_depth);
+  L("cs_lsz", b.lid_text_size); L("cs_ld", b.lid_text_depth); L("cs_labsz", b.label_size || 0);
   for (const [k, f] of [["cs_hinges", "hinges"], ["cs_latches", "latches"], ["cs_dx", "dividers_x"], ["cs_dy", "dividers_y"], ["cs_ic", "insert_cols"],
                         ["cs_ir", "insert_rows"], ["cs_il", "insert_layers"], ["cs_ibins", "insert_bins"],
                         ["cs_gc", "grid_cols"], ["cs_gr", "grid_rows"], ["cs_gh", "grid_height"], ["cs_gbins", "grid_bins"]]) if (b[f] != null) e[k].value = b[f];

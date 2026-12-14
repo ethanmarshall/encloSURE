@@ -92,6 +92,7 @@ class Case:
     # the top as their own part, for a second filament) or "engraved" (cut into the top).
     lid_text: str = ""
     lid_font: str = "poppins"
+    label_size: float = 0.0             # label ledge text: capital height for all of them, 0 for the largest that fits
     lid_text_size: float = 0.0  # letter (capital) height in mm; 0 fits it to the lid
     lid_text_style: str = "inlay"
     lid_text_depth: float = 0.6
@@ -829,7 +830,7 @@ def _join(parts):
 
 
 def build(c: Case) -> dict:
-    label_parts = []
+    label_parts, label_jobs = [], []
     gc, gr = int(c.grid_cols), int(c.grid_rows)
     asked = tuple(float(v) for v in c.size[:2])
     H0 = float(c.size[2])
@@ -1155,15 +1156,8 @@ def build(c: Case) -> dict:
                         ledges += 1
                         bi = boxes.index((X0, X1, Y0, Y1))
                         if bi in lab_of:
-                            # The text raised 0.6 mm off the ledge's sloping face, reading up the slope: a
-                            # separate part, so it can print in another colour.
-                            try:
-                                txt, _ = lid_text(lab_of[bi], c.lid_font or "poppins", 0.0, (X1 - X0 - 2.0, tape - 1.5), LABEL_RAISE)
-                            except ValueError as ex:
-                                checks.append(f"{e['name']}: no text for the label \"{lab_of[bi]}\": {ex}")
-                                continue
-                            piece = Pos((X0 + X1) / 2, Y1 + 0.05 - hh / 2, zt - hh / 2) * (Rot(45, 0, 0) * (Pos(0, 0, LABEL_RAISE) * txt))
-                            label_parts.append(piece)
+                            # Made once every ledge is known, all at one letter size (below).
+                            label_jobs.append((e["name"], lab_of[bi], X0, X1, Y1, zt, hh, tape))
                 if ribbed:                        # and over the walls round the compartments, where they are not the case's own
                     if ya > 0.01:
                         lid += rib(max(0.0, xa - tw), min(PL, xb + tw), ya - tw, ya)
@@ -1339,6 +1333,27 @@ def build(c: Case) -> dict:
                 pb = piece.bounding_box()
                 test_pieces.append({"name": name, "shape": Pos(-(pb.min.X + pb.max.X) / 2, -(pb.min.Y + pb.max.Y) / 2, -pb.min.Z) * piece,
                                     "size": [round(pb.size.X, 2), round(pb.size.Y, 2), round(pb.size.Z, 2)]})
+    if label_jobs:
+        # Every label at the same letter size: the largest that lets the longest fit its ledge, or the size asked.
+        font = c.lid_font or "poppins"
+        size = float(getattr(c, "label_size", 0) or 0)
+        if not size:
+            fits = []
+            for name, text, X0, X1, Y1, zt, hh, tape in label_jobs:
+                try:
+                    fits.append(lid_text(text, font, 0.0, (X1 - X0 - 2.0, tape - 1.5), LABEL_RAISE)[1])
+                except ValueError:
+                    pass
+            size = min(fits) if fits else 3.0
+        for name, text, X0, X1, Y1, zt, hh, tape in label_jobs:
+            try:
+                txt, _ = lid_text(text, font, size, (X1 - X0 - 2.0, tape - 1.5), LABEL_RAISE)
+            except ValueError:
+                checks.append(f"{name}: the label \"{text}\" is too long for its ledge at {size:.1f} mm letters: shorter text, or smaller letters")
+                continue
+            # The text raised off the ledge's sloping face, reading up the slope: a separate part, for another colour.
+            label_parts.append(Pos((X0 + X1) / 2, Y1 + 0.05 - hh / 2, zt - hh / 2) * (Rot(45, 0, 0) * (Pos(0, 0, LABEL_RAISE) * txt)))
+        notes.append(f"label text all at one size, {size:.1f} mm capitals" + ("" if getattr(c, "label_size", 0) else ", the largest the longest label allows"))
     return {"test_pieces": test_pieces, "base": tray.clean(), "lid": lid.clean(), "tab": one, "tabs": mounted, "n_tabs": n_l, "n_hinges": n_h, "notes": notes,
             "inserts": inserts, "insert_placed": insert_placed,
             "checks": checks, "inner": [L, W, H], "outer": [round(oL, 2), round(oW + HINGE_E + HINGE_R + POST_D, 2), round(out_h, 2)],

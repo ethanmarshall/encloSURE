@@ -67,3 +67,14 @@ def test_label_text_on_the_ledges():
     assert any("text on 5 of the label ledges" in n for n in m["notes"])
     secs[0]["tape"] = 0                                                           # text alone gives a ledge
     assert C.build(C.Case(size=[100, 80, 30], sections=secs))["tray_labels"] is not None
+
+
+def test_label_text_is_one_size():
+    from enclosure import case as C
+    secs = [{"kind": "cells", "name": "inserts", "count": 4, "x": 25, "y": 30, "scoop": 0, "tape": 9,
+             "labels": "M2, M3x10 5.5, M4, M5x8"}]
+    m = C.build(C.Case(size=[100, 80, 30], sections=secs))
+    heights = sorted(round(s_.bounding_box().size.Z, 1) for s_ in m["tray_labels"].solids())
+    assert any("label text all at one size" in n for n in m["notes"])
+    m2 = C.build(C.Case(size=[100, 80, 30], sections=secs, label_size=3.0))
+    assert any("3.0 mm capitals" in n for n in m2["notes"])
