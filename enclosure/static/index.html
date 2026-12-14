@@ -920,6 +920,7 @@
       <label class="f">Removable bins<select name="fb_bins"><option value="none">None</option><option value="ammo" selected>Ammo tray: a cup for each round</option><option value="cells">Compartment tray</option><option value="open">Open bins in mixed sizes</option></select></label>
       <label class="f" id="fb_layersl">Layers, stacked<select name="fb_layers"><option value="0">As many as fit</option><option value="1" selected>1 layer</option><option value="2">2 layers</option><option value="3">3 layers</option><option value="4">4 layers</option><option value="5">5 layers</option><option value="6">6 layers</option></select></label>
       <input type="hidden" name="fb_handles" value="none">
+      <label class="f" title="A stub near each end of each side, with a bolt hole across it and a slot a hex nut drops into, for a handle to pivot on">Handle mounts<select name="fb_mounts"><option value="none">None</option><option value="M4">Stubs for M4 bolts</option><option value="M5">Stubs for M5 bolts</option><option value="M6">Stubs for M6 bolts</option></select></label>
     </div>
     <input type="checkbox" name="fb_swap" checked hidden>
     <p class="hint" id="fb_layershint" hidden style="margin:0">Each tray stands on the one below, the same footprint, and the box grows taller to fit them: the first height deep enough, or taller than tier 4 if it has to be. Lift the top tray out to reach the next.</p>
@@ -3201,7 +3202,7 @@ function fbBody() {
   const e = shapeform.elements, n = k => Math.round(num(e[k].value) || 0);
   return { size: e.fb_size.value, tier: +e.fb_tier.value, inside: [len(e.fb_cw), len(e.fb_cl), len(e.fb_ch)], bins: e.fb_bins.value,
     caliber: e.fb_cal.value, case_d: len(e.fb_cd), case_len: len(e.fb_clen), pattern: e.fb_pat.value,
-    layers: bins_layers(e), swap: e.fb_swap.checked, grips: e.fb_grips.value, handles: e.fb_handles.value,
+    layers: bins_layers(e), swap: e.fb_swap.checked, grips: e.fb_grips.value, handles: e.fb_handles.value, mounts: e.fb_mounts.value,
     cells: [n("fb_cx"), n("fb_cy")], open_grid: [n("fb_ox"), n("fb_oy")], open_bins: e.fb_ob.value.trim(), scoop: e.fb_scoop.checked,
     lid_text: e.fb_lt.value, lid_font: e.fb_lf.value, lid_text_style: e.fb_ls.value, lid_text_size: len(e.fb_lsz) };
 }
@@ -3211,7 +3212,7 @@ function fbApply(b) {
   if (b.inside) { L("fb_cw", b.inside[0]); L("fb_cl", b.inside[1]); L("fb_ch", b.inside[2]); }
   if (b.bins) e.fb_bins.value = b.bins;
   if (b.layers != null) e.fb_layers.value = String(b.layers);
-  if (b.handles) e.fb_handles.value = b.handles;
+  if (b.mounts) e.fb_mounts.value = b.mounts;
   if (b.swap != null) e.fb_swap.checked = !!b.swap; if (b.grips) e.fb_grips.value = b.grips;
   if (b.caliber) { if (![...e.fb_cal.options].some(o => o.value === b.caliber)) e.fb_cal.append(h("option", { value: b.caliber }, b.caliber)); e.fb_cal.value = b.caliber; }
   L("fb_cd", b.case_d || null); L("fb_clen", b.case_len || null); if (b.pattern) e.fb_pat.value = b.pattern;

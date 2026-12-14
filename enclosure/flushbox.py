@@ -60,6 +60,9 @@ CANS = {"half30": (82.55, 260.35, 92.08, "half .30 cal can"),
         "m2a1": (152.4, 298.5, 167.0, ".50 cal can (M2A1) size")}
 MAX_LAYERS = 6
 STACK_GAP = 1.2      # stacked trays: from the heads of the rounds below to the tubes of the tray above
+# Handle mount stubs: bolt clearance hole, hex nut across flats, nut thickness.
+BOLTS = {"M4": (4.4, 7.0, 3.2), "M5": (5.4, 8.0, 4.0), "M6": (6.4, 10.0, 5.0)}
+STUB_OUT, STUB_IN = 12.0, 20.0      # how far a stub stands out from the side, and its centre in from the end
 FRAME_W = 2.4       # stacked trays: the spacer frame's wall, round the edge of the tray below, clear of its heads
 # Bolt-on end handles: dowel size, how deep into the wall, rows apart, the handle's plate, finger room and grip bar.
 DOWEL_D, DOWEL_IN, DOWEL_ROWS = 6.0, 7.0, 18.0
@@ -94,6 +97,7 @@ class FlushBox:
     scoop: bool = True                   # compartment and open bins: a rounded front inside
     layers: int = 1                      # trays stacked one above another in the same footprint; 0: as many as fit
     handles: str = "none"                # none, or "ends": a bolt-on handle on each end, on dowels
+    mounts: str = "none"                 # handle mounts: none, or a bolt size (M4, M5, M6) for a stub near each end of each side
     swap: bool = True                    # stacked ammo trays all the same, so any can go on any layer
     grips: str = "auto"                  # finger holes to lift ammo trays out: auto (when stacked), on, off
     open_grid: tuple = (2, 4)            # open bins: grid cells across, along
@@ -161,6 +165,8 @@ class FlushBox:
         if self.grips not in ("auto", "on", "off"):
             raise ValueError("grips: auto, on or off")
         self.handles = "none"                      # handles are on hold: none of the designs so far is kept
+        if self.mounts not in ("none", *BOLTS):
+            raise ValueError(f"mounts: none, {', '.join(BOLTS)}")
         if self.bins not in ("none", "ammo", "cells", "open"):
             raise ValueError("bins: none, ammo, cells or open")
         if self.bins == "ammo":
@@ -563,6 +569,22 @@ def _legs(iw: float, il: float, h: float):
     # A groove round the legs' feet, 2 to 4 mm up from them: it snaps over the bump inside the original boxes.
     band = Pos(0, 0, h - 4.0) * extrude(RectangleRounded(iw + 2, il + 2, 5.0) - RectangleRounded(iw - 1.2, il - 1.2, 3.4), amount=2.0)
     return out - band
+
+
+def mount_stub(bolt: str):
+    """A handle mount stub for the +x side wall, its centre at the origin, the wall face on x = 0: a block
+    standing STUB_OUT out with a 45 degree underside back to the wall, a hole across for the bolt, and a
+    slot from the top that a hex nut drops into and is held in. It prints with the base, standing."""
+    hole, af, nt = BOLTS[bolt]
+    w = max(14.0, af + 6.0)                 # along the wall and up it
+    prof = [(-0.6, w / 2), (STUB_OUT, w / 2), (STUB_OUT, -w / 2), (-0.6, -w / 2 - STUB_OUT - 0.6)]
+    body = extrude(Plane.XZ * Polygon(*prof, align=None), amount=w)
+    bb = body.bounding_box()
+    body = Pos(0, -(bb.min.Y + bb.max.Y) / 2, 0) * body
+    body -= Pos(1.5, 0, 0) * (Rot(0, 90, 0) * Cylinder(hole / 2, STUB_OUT, align=(Align.CENTER, Align.CENTER, Align.MIN)))
+    corner = af / math.cos(math.radians(30))  # across the corners
+    body -= Pos(STUB_OUT / 2 + 0.5, 0, -corner / 2 - 0.2) * Box(nt + 0.4, af + 0.3, w, align=(Align.CENTER, Align.CENTER, Align.MIN))
+    return body
 
 
 def handle_rows(Hb: float):
@@ -976,9 +998,26 @@ def build(b: FlushBox) -> dict:  # noqa: C901
                  "it up until the balls click into their sockets (wiggle it as it goes); then press each latch's round end into the lid's "
                  "pocket until it clicks, and swing it down")
     checks.append("this box style hasn't been printed yet: print one latch and try it in the lid before printing a set")
+    mounts_at = []
+    if b.mounts in BOLTS:
+        # A stub near each end of each side, just under the seam: outside the lid's sweep, so it's on as the
+        # lid slides onto the hinge and as it opens.
+        zp = Hb - 6.0 - max(14.0, BOLTS[b.mounts][1] + 6.0) / 2
+        stub = mount_stub(b.mounts)
+        for y in (STUB_IN, Lb - STUB_IN):
+            for s_ in (-1, 1):
+                st = Pos(W / 2, y, zp) * stub
+                base += mirror(st, about=Plane.YZ) if s_ < 0 else st
+                mounts_at.append((s_ * W / 2, y, zp))
+        hole, af, nt = BOLTS[b.mounts]
+        notes.append(f"handle mounts: a stub near each end of each side, standing {STUB_OUT:g} mm out, {STUB_IN:g} mm in from the end and "
+                     f"{Hb - zp:.1f} mm below the seam, for {b.mounts} bolts: a {hole:g} mm hole across, and a slot from the top that a "
+                     f"{b.mounts} hex nut drops into and stays in. A bolt as long as the handle's arm plus about {STUB_OUT - 1.5:g} mm. The "
+                     "stubs are on the sides, not the ends, because the back end is where the lid passes as it slides onto the hinge; "
+                     "a handle round each end pivots on its two stubs, folding flat against the end or swinging out to carry")
     for hole in dowel_holes:                      # last, once the hinge pillars they go into are there
         base -= hole
-    return {"handles": handles, "base": base.clean(), "lid": lid.clean(), "tab": C.tab(C.CATCH_MIN), "tabs": tabs, "letters": letters,
+    return {"mounts_at": mounts_at, "handles": handles, "base": base.clean(), "lid": lid.clean(), "tab": C.tab(C.CATCH_MIN), "tabs": tabs, "letters": letters,
             "bins": bins, "bins_placed": bins_placed, "bins_layer": bins_layer, "notes": notes, "checks": checks, "top": top,
             "outer": [W, L, top], "inner": [cw, cl, ch]}
 

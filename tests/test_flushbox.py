@@ -273,3 +273,27 @@ def test_no_handles_for_now():
     b = F.FlushBox(size="half30", bins="ammo", caliber="9mm", layers=0, handles="ends")
     m = F.build(b)
     assert m["handles"] == [] and not any("handle" in n for n in m["notes"])
+
+
+@pytest.mark.parametrize("bolt", ["M4", "M5", "M6"])
+def test_handle_mount_stubs(bolt):
+    """A stub near each end of each side, a bolt hole across it and a nut slot from the top, clear of the lid."""
+    from build123d import Box
+    b = F.FlushBox(size="half30", bins="ammo", caliber="9mm", layers=0, pattern="max", mounts=bolt)
+    m = F.build(b)
+    assert m["base"].is_valid and len(m["base"].solids()) == 1 and len(m["mounts_at"]) == 4
+    hole, af, nt = F.BOLTS[bolt]
+    for x, y, z in m["mounts_at"]:
+        s_ = 1 if x > 0 else -1
+        bore = Pos(x + s_ * (F.STUB_OUT - 1.0), y, z) * Box(1.0, hole * 0.6, hole * 0.6)
+        assert vol(bore & m["base"]) == 0                                       # the bolt hole goes through
+        nut = Pos(x + s_ * (F.STUB_OUT / 2 + 0.5), y, z + 3) * Box(nt * 0.8, af * 0.8, 1.0)
+        assert vol(nut & m["base"]) == 0                                        # the nut slot is open to the top
+        solid = Pos(x + s_ * (F.STUB_OUT / 2 + 0.5), y + af / 2 + 1.5, z) * Box(1.0, 1.0, 1.0)
+        assert vol(solid & m["base"]) == pytest.approx(1.0, rel=1e-3)           # and holds the nut's flats
+    W, L, Hb = b.dims()
+    yh = L - F.HINGE_OUT + F.AXIS_IN
+    for a in (90, 130, 170):
+        lid = Pos(0, yh, Hb) * (Rot(-a, 0, 0) * (Pos(0, -yh, -Hb) * m["lid"]))
+        assert vol(lid & m["base"]) < 1e-3
+    assert any("handle mounts" in n for n in m["notes"])

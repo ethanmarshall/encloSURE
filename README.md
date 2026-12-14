@@ -562,6 +562,11 @@ the box's own outline, and removable bins to drop in.
   on the short ends as on the real cans: a half .30 cal can (3.25 x 10.25 in, 3.625 in to the seam, the
   lid on top of that), a .30 cal (M19A1) size 98 x 276 x 178 mm and a .50 cal (M2A1) size 152 x 299 x
   181 mm closed; all fit a 330 x 320 mm bed. Or any inside size.
+- **Handle mounts** (optional): a stub near each end of each side, 12 mm out, just under the seam, with a
+  hole across it for an M4, M5 or M6 bolt and a slot from the top that the hex nut drops into and is held
+  in, with a 45 degree underside so it prints with the base. On the sides rather than the ends because the
+  back end is where the lid passes as it slides onto the hinge; a handle round each end pivots on its two
+  stubs.
 - **Bins**: an ammo tray made the way the original's are, and used the same way up: a 3 mm plate on top,
   flush with the rim, with a chamfered hole for each round; a 0.6 mm ring hanging below each hole that
   narrows 0.75 mm over its last 5 mm; a low web frame under the plate; and four corner legs it stands on
