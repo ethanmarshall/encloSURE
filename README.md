@@ -558,9 +558,12 @@ the box's own outline, and removable bins to drop in.
 - **Sizes**: single 76 x 165, double 152 x 165, mini 76 x 94 mm outside, base heights 26, 36, 46 or
   56 mm to the seam (tiers 1 to 4) and a 14 mm lid: the outside and the inside (70 x 141 mm a module)
   of a popular modular ammo box, so bins made for either fit the other. Or any inside size.
-- **Bins**: an ammo tray with a cup for each round (17 calibers, or a round's diameter and length; square
-  or staggered rows, whichever fits more), each cup deep enough that about 9 mm of the round stands up to
-  grab; a compartment tray; or open bins in mixed sizes on a grid. Trays have a finger notch in each end.
+- **Bins**: an ammo tray made the way the original's are: a 3 mm plate with a hole through it under each
+  round (so the round stands on the box's floor), a 0.6 mm ring round each, about half the round's height,
+  that leans in 0.75 mm over its top third to grip it, square rows spread evenly (50 x 9mm in a single),
+  and raised ends, full height at the corners and dipping in a V, to lift it out by. 17 calibers, or a
+  round's diameter and length; staggered rows if asked. Or a compartment tray, or open bins in mixed sizes
+  on a grid.
   "Pick the box for me" finds the smallest standard box for a number of rounds, or sizes a custom one.
 - Text on the lid, inlaid or engraved, as for the hinged case. Links (`#flush=`) open a design.
 - `GET /api/flushbox`: sizes, tiers and calibers. `POST /api/flushbox/fit` {caliber, count}: the box.

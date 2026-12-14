@@ -43,14 +43,14 @@ def test_ammo_tray_fits_the_cavity_and_the_lid_shuts():
     m = F.build(F.FlushBox(size="single", tier=1, bins="ammo", caliber="9mm"))
     tray = m["bins_placed"][0]
     assert vol(tray & m["base"]) < 0.01
-    assert any("holding 60 9mm" in n for n in m["notes"])
+    assert any("holding 50 9mm" in n and "square rows" in n for n in m["notes"])          # 5 x 10, like the original
     assert not [c for c in m["checks"] if "stand" in c]
     tall = F.build(F.FlushBox(size="single", tier=1, bins="ammo", caliber="556"))
     assert any("stand" in c for c in tall["checks"])                           # 5.56 needs a taller tier
 
 
 def test_fit_rounds_picks_the_smallest_box():
-    assert F.fit_rounds("9mm", 50) == {"size": "single", "tier": 1, "holds": 60}
+    assert F.fit_rounds("9mm", 50) == {"size": "single", "tier": 1, "holds": 50}
     assert F.fit_rounds("556", 100)["size"] == "double"
     big = F.fit_rounds("308", 30)
     assert big["size"] == "custom" and big["holds"] >= 30
@@ -83,3 +83,16 @@ def test_api_preview(tmp_path):
     assert r.status_code == 200 and r.json()["outer"] == [76.0, 94.0, 40.0]
     assert c.post("/api/flushbox/fit", json={"caliber": "9mm", "count": 50}).json()["size"] == "single"
     assert c.post("/api/flushbox", json={"box": {"size": "huge"}, "preview": True}).status_code == 400
+
+
+def test_ammo_tray_is_rings_on_a_plate_with_holes_through():
+    tray, n, pat, hr = F.ammo_tray(69.5, 140.5, 23.0, 10.0, 29.7)
+    assert n == 50 and pat == "square" and hr == pytest.approx(15.4, abs=0.1)
+    bb = tray.bounding_box()
+    assert bb.size.Z == pytest.approx(23.0, abs=0.01)                         # the raised ends reach the rim
+    # a hole goes right through the plate under each round, so it stands on the box's floor
+    from build123d import Pos as P_, Cylinder
+    pts = F.ammo_layout(69.5, 140.5, 10.0)[0]
+    x, y = pts[0]
+    probe = P_(x, y, -1) * Cylinder(4.5, 10, align=(F.Align.CENTER, F.Align.CENTER, F.Align.MIN))   # below the neck
+    assert vol(probe & tray) < 0.01
