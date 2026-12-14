@@ -692,7 +692,8 @@ def flushbox_fit(body: dict):
             raise ValueError("pattern: square, staggered, auto or max")
         return fb.fit_rounds(str(body.get("caliber") or "9mm"), int(body.get("count") or 50), float(body.get("case_d") or 0),
                              float(body.get("case_len") or 0), pat, bool(body.get("swap", True)),
-                             str(body.get("grips") or "auto") if str(body.get("grips") or "auto") in ("auto", "on", "off") else "auto")
+                             str(body.get("grips") or "auto") if str(body.get("grips") or "auto") in ("auto", "on", "off") else "auto",
+                             "holds" if body.get("handles") in ("holds", "sides") else "none")
     except (ValueError, TypeError) as e:
         _bad(e)
 

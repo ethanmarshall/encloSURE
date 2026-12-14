@@ -164,19 +164,21 @@ def test_wide_tray_builds_with_its_support():
 
 
 def test_stacked_layers_grow_the_box_and_clear_each_other():
-    b = F.FlushBox(size="single", tier=1, bins="ammo", caliber="9mm", layers=2, swap=False)
+    b = F.FlushBox(size="single", tier=1, bins="ammo", caliber="9mm", layers=2)
     m = F.build(b)
     assert tuple(m["outer"]) == (76, 165, 70) and b.tier == 4                   # tier 4 is the first deep enough
-    assert [i["count"] for i in m["bins"]] == [1, 1] and len(m["bins_placed"]) == 2
+    assert [(i["name"], i["count"]) for i in m["bins"]] == [("ammo_tray", 2)] and len(m["bins_placed"]) == 2
     for t in m["bins_placed"]:
         assert vol(t & m["base"]) == 0
     assert vol(m["bins_placed"][0] & m["bins_placed"][1]) == 0
-    top = m["bins_placed"][-1].bounding_box()
-    assert top.max.Z == pytest.approx(F.TIERS[4] + 0.05, abs=0.01)             # the top plate flush with the rim
-    low = m["bins_placed"][0].bounding_box()
+    lo, hi = (t.bounding_box() for t in m["bins_placed"])
+    assert lo.min.Z == pytest.approx(F.FLOOR + 0.05, abs=0.01)                  # the bottom tray's legs on the floor
+    assert hi.max.Z == pytest.approx(F.TIERS[4] + F.LID_H - F.FLOOR - 0.25, abs=0.02)   # the top posts reach the lid
     name, d, ln, seat = F.cartridge(b)
-    assert top.max.Z - low.max.Z == pytest.approx(F.layer_pitch(ln, seat), abs=0.01)
-    assert F.layer_pitch(ln, seat) >= ln + 1.0                                   # upper noses clear the lower heads
+    h0, c = F.stack_layer(ln, seat)
+    stand = F.ring_fit(ln, seat, h0)[1]
+    assert c >= stand + F.STACK_GAP - 1e-6                                     # the next tray's tubes clear the heads
+    assert h0 >= F.ring_fit(ln, seat, h0)[0] + seat                             # the noses stay inside the tubes
     assert any("2 layers, 88 rounds" in n for n in m["notes"])                 # finger holes take 3 rings at each end
 
 
@@ -216,21 +218,22 @@ def test_compartment_trays_stack():
 
 
 def test_swappable_layers_are_all_the_same_tray():
-    """Every tray alike, so the empties can go to the bottom and the full ones on top."""
+    """Every tray alike, so the empties can go to the bottom and the full ones on top, and no space lost for it."""
     b = F.FlushBox(size="single", tier=1, bins="ammo", caliber="9mm", layers=3)
     m = F.build(b)
     name, d, ln, seat = F.cartridge(b)
-    assert [(i["name"], i["count"]) for i in m["bins"]] == [("ammo_tray", 3)]
+    assert [(i["name"], i["count"], i["flip"]) for i in m["bins"]] == [("ammo_tray", 3, True)]
     assert m["bins_layer"] == [0, 1, 2]
     zs = [t.bounding_box() for t in m["bins_placed"]]
-    pitch = zs[1].max.Z - zs[0].max.Z
-    assert pitch >= F.layer_pitch(ln, seat) - 1e-6 and zs[2].max.Z - zs[1].max.Z == pytest.approx(pitch, abs=0.01)
-    assert zs[0].min.Z == pytest.approx(F.FLOOR + 0.05, abs=0.01)              # the bottom one on the floor
-    assert zs[2].max.Z == pytest.approx(m["inner"][2] + F.FLOOR + 0.05, abs=0.01)  # the top plate flush with the rim
+    pitch = zs[1].min.Z - zs[0].min.Z
+    assert zs[2].min.Z - zs[1].min.Z == pytest.approx(pitch, abs=0.01)
+    h0, c = F.stack_layer(ln, seat)
+    assert pitch >= h0 + c - 1e-6 and zs[0].min.Z == pytest.approx(F.FLOOR + 0.05, abs=0.01)
+    assert F.stack_depth(ln, seat, 3) == pytest.approx(3 * (h0 + c) - (F.LID_H - F.FLOOR - 0.3))
     for t in m["bins_placed"]:
         assert vol(t & m["base"]) == 0
-    for a, c in zip(m["bins_placed"], m["bins_placed"][1:]):
-        assert vol(a & c) == 0
+    for a, c_ in zip(m["bins_placed"], m["bins_placed"][1:]):
+        assert vol(a & c_) == 0
     assert any("any tray goes on any layer" in n for n in m["notes"])
 
 
@@ -251,7 +254,7 @@ def test_finger_holes_and_click_stops():
     W, L, Hb = b.dims()
     cy = (F.FRONT + L - F.HINGE_OUT - F.BACK) / 2
     cl = m["inner"][1]
-    for z in (F.FLOOR + 3.05, F.FLOOR + 3.05 + (Hb - F.FLOOR) / 2):
+    for z in (t.bounding_box().min.Z + 3.0 for t in m["bins_placed"]):
         probe = Pos(69.5 / 2 - 5.5, cy + cl / 2 - 0.25, z) * Box(0.4, 0.4, 0.4)   # just inside the cavity wall
         assert vol(probe & m["base"]) == pytest.approx(probe.volume, rel=1e-3)
     assert vol(m["bins_placed"][0] & m["base"]) == 0                           # the bump sits in the feet's groove
@@ -269,20 +272,28 @@ def test_ammo_can_sizes(size, outer):
     assert F.stack_depth(ln, seat, n) <= Hb - F.FLOOR + 1e-6 and (n == F.MAX_LAYERS or F.stack_depth(ln, seat, n + 1) > Hb - F.FLOOR)
 
 
-def test_half_30_cal_can_with_grips():
-    """The half .30 cal can (3.25 x 10.25 x 3.625 in plus its lid), filled with 9mm, with a grip on each side."""
-    b = F.FlushBox(size="half30", bins="ammo", caliber="9mm", layers=0, handles="sides")
+def test_half_30_cal_can_with_hand_holds():
+    """The half .30 cal can (3.25 x 10.25 x 3.625 in plus its lid), filled with 9mm, a hand hold in each side."""
+    from build123d import Box
+    b = F.FlushBox(size="half30", bins="ammo", caliber="9mm", layers=0, handles="holds", pattern="max")
     m = F.build(b)
-    assert b.n_layers() == 2 and [(i["name"], i["count"]) for i in m["bins"]] == [("ammo_tray", 2)]
+    assert b.n_layers() == 3 and [(i["name"], i["count"]) for i in m["bins"]] == [("ammo_tray", 3)]
     assert m["base"].is_valid and len(m["base"].solids()) == 1
     bb = m["base"].bounding_box()
-    assert bb.max.X - bb.min.X == pytest.approx(82.55 + 2 * F.GRIP_REACH, abs=0.05)
-    from build123d import Box
-    grip = m["base"] & (Pos(82.55 / 2 + 1, 0, 0) * Box(100, 600, 400, align=(F.Align.MIN, F.Align.CENTER, F.Align.MIN)))
-    gb = grip.bounding_box()
-    assert gb.max.Z <= 92.08 - 6 + 1e-3 and gb.max.X == pytest.approx(82.55 / 2 + F.GRIP_REACH, abs=0.05)   # under the seam, clear of the lid
+    assert bb.max.X - bb.min.X == pytest.approx(82.55, abs=0.05)               # nothing sticks out
+    W, L, Hb = b.dims()
+    cw, cy = W - 2 * F.WALL, (F.FRONT + L - F.HINGE_OUT - F.BACK) / 2
+    z_bot, z_top, half = F.hold_fit(cw, L - F.HINGE_OUT - F.FRONT - F.BACK, Hb)
+    pocket = Pos(W / 2 - F.HOLD_D / 2, cy, (z_bot + z_top) / 2) * Box(F.HOLD_D - 2, F.HOLD_W - 14, z_top - z_bot - 2)
+    assert vol(pocket & m["base"]) == 0                                        # the pocket is open for the fingers
+    behind_lip = Pos(W / 2 - F.HOLD_D + 1.5, cy, z_top + F.HOLD_D - 3) * Box(1, 20, 1)
+    assert vol(behind_lip & m["base"]) == 0                                    # room to hook up behind the lip
+    skin = Pos(cw / 2 - F.HOLD_IN + 1.0, cy, (z_bot + z_top) / 2) * Box(1, 20, 5)
+    assert vol(skin & m["base"]) == pytest.approx(skin.volume, rel=1e-3)        # the wall behind it, thickened inside
     for t in m["bins_placed"]:
-        assert vol(t & m["base"]) == 0
-    assert any("grip on each side" in n for n in m["notes"]) and any("as many layers as fit: 2" in n for n in m["notes"])
+        assert vol(t & m["base"]) == 0                                         # the trays' notches clear it
+    assert any("hand hold" in n for n in m["notes"]) and any("as many layers as fit: 3" in n for n in m["notes"])
     with pytest.raises(ValueError, match="fewer layers"):
-        F.FlushBox(size="half30", bins="ammo", caliber="9mm", layers=3).dims()
+        F.FlushBox(size="half30", bins="ammo", caliber="9mm", layers=4).dims()
+    with pytest.raises(ValueError, match="hand holds"):
+        F.FlushBox(size="half30", bins="cells", handles="holds").check()

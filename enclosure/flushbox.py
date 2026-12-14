@@ -59,7 +59,11 @@ CANS = {"half30": (82.55, 260.35, 92.08, "half .30 cal can"),
         "m19a1": (98.4, 276.2, 163.8, ".30 cal can (M19A1) size"),
         "m2a1": (152.4, 298.5, 167.0, ".50 cal can (M2A1) size")}
 MAX_LAYERS = 6
-GRIP_REACH, GRIP_BAR, GRIP_CHEEK = 30.0, 10.0, 8.0   # side grips: how far out, the bar's thickness, its end cheeks
+STACK_GAP = 1.2      # stacked trays: from the heads of the rounds below to the tubes of the tray above
+# Recessed hand holds, one in each side wall: the pocket's length along the wall, the height of its mouth,
+# how deep it goes in, and the skin left behind it; the wall thickens inside to make room for it.
+HOLD_W, HOLD_OPEN, HOLD_D, HOLD_SKIN = 84.0, 26.0, 15.0, 3.0
+HOLD_IN = HOLD_D + HOLD_SKIN - WALL   # how far the thickened wall reaches into the box
 
 # Cartridges: (case rim diameter, overall length), mm. Typical figures; type your own for anything else.
 # Cartridges: (name, case rim diameter, overall length, seat), mm. A round goes into its ring nose first and
@@ -89,7 +93,7 @@ class FlushBox:
     cells: tuple = (2, 4)                # compartment tray: across, along
     scoop: bool = True                   # compartment and open bins: a rounded front inside
     layers: int = 1                      # trays stacked one above another in the same footprint; 0: as many as fit
-    handles: str = "none"                # none, or "sides": a fixed grip on each side wall
+    handles: str = "none"                # none, or "holds": a recessed hand hold in each side wall
     swap: bool = True                    # stacked ammo trays all the same, so any can go on any layer
     grips: str = "auto"                  # finger holes to lift ammo trays out: auto (when stacked), on, off
     open_grid: tuple = (2, 4)            # open bins: grid cells across, along
@@ -118,14 +122,14 @@ class FlushBox:
         if self.bins != "ammo":
             return 1
         ln, seat = cartridge(self)[2:]
-        fit = [k for k in range(1, MAX_LAYERS + 1) if stack_depth(ln, seat, k, bool(self.swap)) <= self.room() + 1e-6]
+        fit = [k for k in range(1, MAX_LAYERS + 1) if stack_depth(ln, seat, k) <= self.room() + 1e-6]
         return max(fit) if fit else 1
 
     def dims(self) -> tuple[float, float, float]:
         """Outside width, outside length (hinge included) and the base's height to the seam."""
         n_l = self.n_layers()
         stacked = self.bins == "ammo" and n_l > 1
-        need = stack_depth(*cartridge(self)[2:], n_l, bool(self.swap)) if stacked else 0.0
+        need = stack_depth(*cartridge(self)[2:], n_l) if stacked else 0.0
         if self.size in CANS:
             W, L, Hb, label = CANS[self.size]
             if stacked and Hb - FLOOR < need - 1e-6:
@@ -156,8 +160,12 @@ class FlushBox:
         self.dims()
         if self.grips not in ("auto", "on", "off"):
             raise ValueError("grips: auto, on or off")
-        if self.handles not in ("none", "sides"):
-            raise ValueError("handles: none or sides")
+        if self.handles == "sides":                # an earlier design's protruding grips: now hand holds
+            self.handles = "holds"
+        if self.handles not in ("none", "holds"):
+            raise ValueError("handles: none or holds")
+        if self.handles == "holds" and self.bins in ("cells", "open"):
+            raise ValueError("hand holds take room from the sides: they go with ammo trays, or no bins, for now")
         if self.bins not in ("none", "ammo", "cells", "open"):
             raise ValueError("bins: none, ammo, cells or open")
         if self.bins == "ammo":
@@ -256,14 +264,14 @@ def _post_line_r(pts, od: float, il: float, r: float, grips: bool = False):
 
 
 def ammo_layout(iw: float, il: float, d: float, pattern: str = "square", center: bool = False, posts: bool = False,
-                grips: bool = False, _keep=None):
+                grips: bool = False, _keep=None, notch=None):
     """Ring centres for rounds `d` across in a tray iw x il, rows spread evenly between the sides and the
     raised ends. With `center` (a wide tray), the plate is held up down the middle: by posts in the gaps
     between the rings where they fit, or else by a wall, the rings laid out each side of it; whichever
     holds more rounds. With `grips`, no ring where a finger hole goes at each end. Returns (centres [(x, y)],
     bore, ring outside diameter, pattern used), and with `posts` the support too: a list of post centres,
     or "wall"."""
-    keep = _keep if _keep is not None else (grip_rects(il) if grips else [])
+    keep = _keep if _keep is not None else (grip_rects(il) if grips else []) + notch_rects(iw, notch)
     if center:
         full = ammo_layout(iw, il, d, pattern, _keep=keep)
         line = _post_line(full[0], full[2], il, bool(keep))
@@ -417,18 +425,21 @@ def tray_depth(ln: float, seat: float | None) -> float:
     return h
 
 
-def layer_pitch(ln: float, seat: float | None) -> float:
-    """Plate to plate, for trays stacked one above another: the upper rounds' noses (or cups) clear the
-    lower rounds' heads."""
-    return ln + (2.5 if seat is None else 1.5)
+def stack_layer(ln: float, seat: float | None) -> tuple[float, float]:
+    """A stacking tray's legs (below its plate, its rounds' noses clear of whatever it stands on) and the
+    corner posts on top of its plate (taller than its rounds' heads by STACK_GAP) that the next tray stands on."""
+    h0 = tray_depth(ln, seat)
+    return h0, ring_fit(ln, seat, h0)[1] + STACK_GAP
 
 
 def stack_depth(ln: float, seat: float | None, layers: int, swap: bool = True) -> float:
-    """The inside depth `layers` stacked trays need, the top one's plate flush with the rim: all of them
-    alike (`swap`, so any tray can go on any layer), or the bottom one shorter, standing on the floor."""
-    if layers > 1 and swap:
-        return layers * layer_pitch(ln, seat)
-    return tray_depth(ln, seat) + (layers - 1) * layer_pitch(ln, seat)
+    """The inside depth (to the seam) `layers` trays need. One tray stands on the floor, its plate flush
+    with the rim. Stacked trays are all alike: each stands on the corner posts of the one below, and the
+    top one's posts reach up into the lid, which holds the stack down."""
+    if layers <= 1:
+        return tray_depth(ln, seat)
+    h0, c = stack_layer(ln, seat)
+    return layers * (h0 + c) - (LID_H - FLOOR - 0.3)
 
 
 def grips_fit(iw: float, il: float) -> bool:
@@ -442,6 +453,14 @@ def grip_rects(il: float) -> list:
     return [(-GRIP_W / 2, GRIP_W / 2, y_in, il / 2), (-GRIP_W / 2, GRIP_W / 2, -il / 2, -y_in)]
 
 
+def notch_rects(iw: float, notch) -> list:
+    """The notches in each side of a tray for the hand holds, (x from the centre to the notch, half its length)."""
+    if not notch:
+        return []
+    x_in, hl = notch
+    return [(x_in, iw / 2 + 5, -hl, hl), (-iw / 2 - 5, -x_in, -hl, hl)]
+
+
 def _clear_of(p, rects, r: float) -> bool:
     x, y = p
     for x0, x1, y0, y1 in rects:
@@ -452,25 +471,28 @@ def _clear_of(p, rects, r: float) -> bool:
 
 
 def fit_rounds(caliber: str, count: int, case_d: float = 0, case_len: float = 0, pattern: str = "square",
-               swap: bool = True, grips: str = "auto") -> dict:
+               swap: bool = True, grips: str = "auto", handles: str = "none") -> dict:
     """The smallest standard box (by volume) holding `count` rounds with the lid shut in one layer of trays,
     or if none does, in the fewest stacked layers (up to four); or, if none of those does, a custom one."""
     probe = FlushBox(bins="ammo", caliber=caliber, case_d=case_d, case_len=case_len)
     name, d, ln, seat = cartridge(probe)
 
-    def per_layer(iw, il, n_l):
+    def per_layer(iw, il, n_l, Hb):
         g = (grips == "on" or (grips == "auto" and n_l > 1)) and grips_fit(iw, il)
-        return len(ammo_layout(iw, il, d, pattern, center=iw > CENTER_AT, grips=g)[0])
+        cw, cl = iw + 2 * PLAY, il + 2 * PLAY
+        hf = hold_fit(cw, cl, Hb) if handles in ("holds", "sides") else None
+        notch = (cw / 2 - HOLD_IN - 0.5, hf[2] + 0.5) if hf else None
+        return len(ammo_layout(iw, il, d, pattern, center=iw > CENTER_AT, grips=g, notch=notch)[0])
 
     best = None
     for size, (W, L) in SIZES.items():
         iw, il = W - 2 * WALL - 2 * PLAY, L - HINGE_OUT - FRONT - BACK - 2 * PLAY
         for tier, Hb in TIERS.items():
             for n_l in range(1, 5):
-                if stack_depth(ln, seat, n_l, swap) > Hb - FLOOR + 1e-6:
+                if stack_depth(ln, seat, n_l) > Hb - FLOOR + 1e-6:
                     break
                 try:
-                    per = per_layer(iw, il, n_l)
+                    per = per_layer(iw, il, n_l, Hb)
                 except ValueError:
                     break
                 if per * n_l >= count and (best is None or (n_l, W * L * (Hb + LID_H)) < (best["layers"], best["volume"])):
@@ -480,11 +502,11 @@ def fit_rounds(caliber: str, count: int, case_d: float = 0, case_len: float = 0,
         # Nothing standard: a custom box as wide as a single or a double, as long as it needs, one to four layers deep.
         options = []
         for n_l in range(1, 5):
-            ih = float(math.ceil(stack_depth(ln, seat, n_l, swap)))
+            ih = float(math.ceil(stack_depth(ln, seat, n_l)))
             for cw in (70.0, 146.0, 222.0):
                 for cl in range(40, 381, 5):
                     try:
-                        per = per_layer(cw - 2 * PLAY, cl - 2 * PLAY, n_l)
+                        per = per_layer(cw - 2 * PLAY, cl - 2 * PLAY, n_l, ih + FLOOR)
                     except ValueError:
                         continue
                     if per * n_l >= count:
@@ -542,29 +564,35 @@ def _legs(iw: float, il: float, h: float):
     return out - band
 
 
-def _side_grips(W: float, Lb: float, Hb: float):
-    """A fixed grip on each side wall, centred along it just under the seam: a bar along the wall standing
-    GRIP_REACH out, round on top where the fingers hook over it, its underside a 45 degree V, held at each end
-    by a cheek whose underside runs back to the wall at 45 degrees, so it all prints standing up, unsupported."""
-    reach, t, ck = GRIP_REACH, GRIP_BAR, GRIP_CHEEK
-    lg = min(110.0, max(70.0, 0.45 * Lb))
-    zt = Hb - 6.0                                     # top of the bar
-    z_v = zt - t / 2 - 8.0                            # where the bar's sides end and its V starts
-    z_lo = z_v - t / 2                                # the V's point
-    x0, x1 = reach - t, reach                         # the bar, measured out from the wall face
-    arc = [(x0 + t / 2 + t / 2 * math.cos(a), zt - t / 2 + t / 2 * math.sin(a)) for a in [math.pi * k / 12 for k in range(13)]]
-    bar_prof = [(x1, z_v)] + arc[::1] + [(x0, z_v), ((x0 + x1) / 2, z_lo)]
-    bar_prof = [(x1, z_v)] + [p for p in arc] + [(x0, z_v), ((x0 + x1) / 2, z_lo)]
-    def slab(profile, thick):
-        sh = extrude(Plane.XZ * Polygon(*profile, align=None), amount=thick)
-        bb = sh.bounding_box()
-        return Pos(0, -bb.min.Y, 0) * sh                # y from 0 to thick
-    bar = slab(bar_prof, lg)
-    cheek_prof = [(-1.0, zt), (x1, zt), (x1, z_lo), (-1.0, z_lo - reach - 1.0)]
-    cheek = slab(cheek_prof, ck)
-    one = bar + cheek + Pos(0, lg - ck, 0) * cheek
-    one = Pos(W / 2, Lb / 2 - lg / 2, 0) * one
-    return one + mirror(one, about=Plane.YZ)
+def hold_fit(cw: float, cl: float, Hb: float):
+    """Where the hand holds go, or None if there's no room: (bottom and top of the pocket's mouth, half the
+    thickened wall's length). The lip slopes up into the wall at 45 degrees to 3 mm below the seam."""
+    z_top = Hb - HOLD_D - 3.0
+    z_bot = max(FLOOR + 4.0, z_top - HOLD_OPEN)
+    half = HOLD_W / 2 + HOLD_SKIN
+    il = cl - 2 * PLAY
+    if z_top - z_bot < 18.0 or cw < 2 * HOLD_IN + 30 or il / 2 - min(18.25, il / 2 - 2) - 1.0 < half + 0.5:
+        return None
+    return z_bot, z_top, half
+
+
+def _hand_holds(W: float, cw: float, cy: float, z_bot: float, z_top: float, half: float):
+    """The thickened walls (added) and the pockets (cut), for both sides: (add, cut)."""
+    add = cut = None
+    for s_ in (-1, 1):
+        wall = Pos(s_ * (cw / 2 - HOLD_IN + (HOLD_IN + WALL) / 2), cy, FLOOR - 0.01) * extrude(
+            RectangleRounded(HOLD_IN + WALL, 2 * half, 3.0), amount=z_top + HOLD_D + 3.0 - FLOOR + 0.01)
+        prof = [(W / 2 + 1, z_bot), (W / 2 - HOLD_D, z_bot), (W / 2 - HOLD_D, z_top + HOLD_D), (W / 2, z_top), (W / 2 + 1, z_top)]
+        pocket = extrude(Plane.XZ * Polygon(*prof, align=None), amount=HOLD_W)
+        bb = pocket.bounding_box()
+        pocket = Pos(0, cy - HOLD_W / 2 - bb.min.Y, 0) * pocket
+        plan = Pos(W / 2 - HOLD_D / 2 + 0.5, cy, 0) * extrude(RectangleRounded(HOLD_D + 1.0, HOLD_W, 6.0), amount=z_top + HOLD_D + 1)
+        pocket = pocket & plan
+        if s_ < 0:
+            pocket = mirror(pocket, about=Plane.YZ)
+        add = wall if add is None else add + wall
+        cut = pocket if cut is None else cut + pocket
+    return add, cut
 
 
 def _center_wall(il: float, h: float, grips: bool = False):
@@ -586,15 +614,20 @@ def _center_wall(il: float, h: float, grips: bool = False):
 
 
 def ammo_tray(iw: float, il: float, h: float, d: float, ln: float, seat: float | None = 4.0, pattern: str = "square",
-              hr: float | None = None, grips: bool = False):
+              hr: float | None = None, grips: bool = False, posts_c: float = 0.0, notch=None):
     """The original's ammo tray, built as it prints (plate down) and used the other way up: a 3 mm plate
     with a hole through it for each round (lead-in chamfered on its top face), a 0.6 mm ring below each
     hole that narrows over its last 5 mm to catch the round's nose or shoulder (closed into a cup for a
     round with its rim at the top), a low web frame stiffening the rings under the plate, four corner legs
     `h` tall to stand on, and in a tray wider than CENTER_AT a support down the middle. With `grips`, a
-    finger hole through the plate at each end, with room under it to hook a finger under the plate."""
+    finger hole through the plate at each end, with room under it to hook a finger under the plate.
+
+    With `posts_c`, a stacking tray: its rings run on down as tubes to its feet, posts stand `posts_c` up
+    from the plate at its corners for the next tray to stand on, and the plate's edge has a 45 degree
+    underside, so it prints legs down. With `notch` (x from the centre, half length), a notch in each side
+    for the box's hand holds."""
     grips = grips and grips_fit(iw, il)
-    pts, bore, od, pat, support = ammo_layout(iw, il, d, pattern, center=iw > CENTER_AT, posts=True, grips=grips)
+    pts, bore, od, pat, support = ammo_layout(iw, il, d, pattern, center=iw > CENTER_AT, posts=True, grips=grips, notch=notch)
     fit_hr, stand = ring_fit(ln, seat, h)
     if hr is None:
         hr = fit_hr
@@ -609,6 +642,9 @@ def ammo_tray(iw: float, il: float, h: float, d: float, ln: float, seat: float |
     rings_i = Sketch() + [Pos(x, y) * Circle(bore / 2) for x, y in pts]
     body += extrude(rings_o, amount=hr - neck)
     body += Pos(0, 0, hr - neck) * extrude(rings_o, amount=neck, taper=taper)
+    tubes = posts_c > 0 and h > hr + 0.3
+    if tubes:                                          # on down to the feet, as narrow as the neck
+        body += Pos(0, 0, hr - 0.01) * extrude(Sketch() + [Pos(x, y) * Circle(od / 2 - lean) for x, y in pts], amount=h - hr + 0.01)
     # The web frame: thin walls between the outer rings and the next ones in, 60% of the rings' height.
     xs, ys = sorted({round(x, 3) for x, _ in pts}), sorted({round(y, 3) for _, y in pts})
     if pat == "square" and support != "wall" and len(xs) >= 3 and len(ys) >= 3:
@@ -623,9 +659,24 @@ def ammo_tray(iw: float, il: float, h: float, d: float, ln: float, seat: float |
         body += extrude(Sketch() + [Pos(x, y) * Circle(r) for x, y, r in support], amount=h)
     body -= Pos(0, 0, -1) * extrude(rings_i, amount=hr - neck + 1.01)
     body -= Pos(0, 0, hr - neck) * extrude(rings_i, amount=neck + 0.01, taper=taper)
+    if tubes:
+        body -= Pos(0, 0, hr - (0.0 if seat is None else 0.01)) * extrude(Sketch() + [Pos(x, y) * Circle(bore / 2 - lean) for x, y in pts],
+                                                                        amount=h - hr + 1.0)
     if seat is None:                                   # a cup: closed at the narrow end
         ends = Sketch() + [Pos(x, y) * Circle(bore / 2 - lean + 0.05) for x, y in pts]
         body += Pos(0, 0, hr - 1.0) * extrude(ends, amount=1.0)
+    if posts_c > 0:
+        # Corner posts on top of the plate, the legs' footprint carried up: clear of the outer rounds' heads.
+        hx, hy = iw / 2, il / 2
+        e_out, s_out = min(7.75, hx - 4), min(4.0, hy - 4)
+        foot = Sketch() + [Pos(sx * (hx - e_out / 2), sy * (hy - END_WALL / 2)) * Rectangle(e_out, END_WALL) for sx in (-1, 1) for sy in (-1, 1)] \
+            + [Pos(sx * (hx - 1.1), sy * (hy - s_out / 2)) * Rectangle(2.2, s_out) for sx in (-1, 1) for sy in (-1, 1)]
+        posts_ = Pos(0, 0, -posts_c) * extrude(foot, amount=posts_c + 0.01)
+        body += posts_ & (Pos(0, 0, -posts_c - 1) * extrude(RectangleRounded(iw, il, 4.0), amount=posts_c + 2))
+        # The plate's edge with a 45 degree underside, so it prints legs down without drooping.
+        band = Pos(0, 0, PLATE - 0.01) * extrude(RectangleRounded(iw, il, 4.0), amount=3.0, taper=45)
+        band -= Pos(0, 0, PLATE - 0.1) * extrude(RectangleRounded(iw - 6.0, il - 6.0, 1.0), amount=3.2)
+        body += band
     lead = Sketch() + [Pos(x, y) * Circle(bore / 2 + 0.5) for x, y in pts]
     body -= Pos(0, 0, -0.01) * extrude(lead, amount=0.5, taper=45)
     if grips:
@@ -638,6 +689,11 @@ def ammo_tray(iw: float, il: float, h: float, d: float, ln: float, seat: float |
             yc = s_ * (y_in + GRIP_D / 2)
             body -= Pos(0, yc, -1) * extrude(RectangleRounded(GRIP_W, GRIP_D, GRIP_D / 2 - 0.01), amount=PLATE + 2)
             body -= Pos(0, yc, -0.01) * extrude(RectangleRounded(GRIP_W + 1.6, GRIP_D + 1.6, GRIP_D / 2 + 0.79), amount=0.8, taper=45)
+    if notch:
+        x_in, hl = notch
+        for s_ in (-1, 1):
+            body -= Pos(s_ * (x_in + (iw / 2 + 2 - x_in) / 2), 0, -posts_c - 1) * extrude(
+                RectangleRounded(iw / 2 + 2 - x_in, 2 * hl, 3.0), amount=h + posts_c + 2)
     tray_support[0] = support
     tray_grips[0] = grips
     return body.clean(), len(pts), pat, hr, stand
@@ -692,8 +748,11 @@ def build(b: FlushBox) -> dict:  # noqa: C901
     base = chamfer(base.edges().group_by(Axis.Z)[0], 1.0)
     base -= Pos(0, cy, FLOOR) * extrude(RectangleRounded(cw, cl, 2.0), amount=Hb)
     base += Pos(0, 0, Hb - 0.01) * extrude(outline(1.5 - BEAD[0] / 2) - outline(1.5 + BEAD[0] / 2), amount=BEAD[1] + 0.01)
-    if b.handles == "sides":
-        base += _side_grips(W, Lb, Hb)
+    holds = hold_fit(cw, cl, Hb) if b.handles == "holds" else None
+    if holds:
+        add, cut = _hand_holds(W, cw, cy, *holds)
+        base += add
+        base -= cut
 
     # ---- the lid, closed ----
     lid = Pos(0, 0, Hb) * extrude(outline(), amount=LID_H)
@@ -782,38 +841,28 @@ def build(b: FlushBox) -> dict:  # noqa: C901
     if b.bins == "ammo":
         name, d, ln, seat = cartridge(b)
         n_l = b.n_layers()
-        swap = n_l > 1 and bool(b.swap)
-        pitch = layer_pitch(ln, seat)
-        if swap:
-            pitch = h0 = ih / n_l                      # every tray alike, sharing the depth
-        else:
-            h0 = ih - (n_l - 1) * pitch                # the bottom tray shorter, on the floor; each one above on the plate below
         grip_on = (b.grips == "on" or (b.grips == "auto" and n_l > 1))
+        notch = (cw / 2 - HOLD_IN - 0.5, holds[2] + 0.5) if holds else None
+        if n_l > 1:
+            h0, c = stack_layer(ln, seat)
+            c += max(0.0, (ih + LID_H - FLOOR - 0.3) - n_l * (h0 + c)) / n_l    # the top tray's posts reach the lid
+            pitch = h0 + c
+        else:
+            h0, c, pitch = ih, 0.0, ih
         hr, stand = ring_fit(ln, seat, h0)
-        tray, n, pat, hr, stand = ammo_tray(iw, il, h0, d, ln, seat, b.pattern, hr, grip_on)
+        tray, n, pat, hr, stand = ammo_tray(iw, il, h0, d, ln, seat, b.pattern, hr, grip_on, posts_c=c, notch=notch)
         support, grips = tray_support[0], tray_grips[0]
         if stand > LID_H - FLOOR - 0.5:
             checks.append(f"{name} stand {stand:.1f} mm above the rim, more than the lid's {LID_H - FLOOR:g} mm inside: a taller tier")
         if grip_on and not grips:
             notes.append("no finger holes: the tray is too small for them")
-        feet = [FLOOR + 0.05]                          # where each layer's legs stand
-        if swap or n_l == 1:
-            bins.append({"name": "ammo_tray", "shape": tray, "count": n_l, "size": [round(iw, 2), round(il, 2), round(h0, 2)]})
-            for k in range(n_l):
-                bins_placed.append(Pos(0, cy, FLOOR + (k + 1) * h0 + 0.05) * (Rot(180, 0, 0) * tray))   # plate up, legs down
-                bins_layer.append(k)
-                feet.append(FLOOR + (k + 1) * h0 + 0.05)
-        else:
-            bins.append({"name": "ammo_tray_bottom", "shape": tray, "count": 1, "size": [round(iw, 2), round(il, 2), round(h0, 2)]})
-            bins_placed.append(Pos(0, cy, FLOOR + h0 + 0.05) * (Rot(180, 0, 0) * tray))
-            bins_layer.append(0)
-            upper = ammo_tray(iw, il, pitch, d, ln, seat, b.pattern, hr, grip_on)[0]
-            bins.append({"name": "ammo_tray_upper", "shape": upper, "count": n_l - 1, "size": [round(iw, 2), round(il, 2), round(pitch, 2)]})
-            for k in range(1, n_l):
-                bins_placed.append(Pos(0, cy, FLOOR + h0 + k * pitch + 0.05) * (Rot(180, 0, 0) * upper))
-                bins_layer.append(k)
-            feet = [FLOOR + 0.05] + [FLOOR + h0 + (k - 1) * pitch + 0.05 for k in range(1, n_l)]
-        feet = feet[:n_l]
+        bins.append({"name": "ammo_tray", "shape": tray, "count": n_l, "size": [round(iw, 2), round(il, 2), round(h0 + c, 2)],
+                     "flip": n_l > 1})
+        feet = []
+        for k in range(n_l):
+            bins_placed.append(Pos(0, cy, FLOOR + h0 + k * pitch + 0.05) * (Rot(180, 0, 0) * tray))   # plate up, legs down
+            bins_layer.append(k)
+            feet.append(FLOOR + k * pitch + 0.05)
         # A click stop for each layer: a bump in the box's end walls near each corner, 3 mm above where that
         # layer's legs stand, catching the groove round the legs' feet (the bottom one where the original's is).
         r_n, out_n = NUB
@@ -825,20 +874,20 @@ def build(b: FlushBox) -> dict:  # noqa: C901
         rest = "rests on the narrow end of its ring" if seat is not None else "sits in its ring, closed at the bottom into a cup"
         notes.append(f"an ammo tray {iw:.1f} x {il:.1f} mm holding {n} {name} ({pat} rows). It sits plate up on four corner legs; each round "
                      f"goes in nose first through a hole in the plate and {rest}, its head standing {stand:.1f} mm above the plate to pick it "
-                     f"out by. The rings hang {hr:.1f} mm and narrow over their last 5 mm. Print it plate down, as the file lies"
+                     f"out by. The rings hang {hr:.1f} mm and narrow over their last 5 mm. "
+                     + ("Print it legs down, plate up, as the file lies" if n_l > 1 else "Print it plate down, as the file lies")
                      + (". A support wall down the middle keeps the plate from flexing" if support == "wall" else
                         f". {len(support)} posts down the middle, in the gaps between the rings, keep the plate from flexing"
                         if support else "")
                      + (". A finger hole at each end lifts it out: hook a finger under the end of the plate" if grips else ""))
-        if n_l > 1 and swap:
-            notes.append(f"{n_l} layers, {n * n_l} rounds in all: {n_l} trays all alike, so any tray goes on any layer (put the full ones on "
-                         f"top, the empties at the bottom). Each stands on its four corner legs ({h0:.1f} mm), the bottom one on the floor and each "
-                         "other on the corners of the one below, so the weight goes straight down the corners; its rounds clear the heads "
-                         "beneath. The top plate is flush with the rim")
-        elif n_l > 1:
-            notes.append(f"{n_l} layers, {n * n_l} rounds in all: the bottom tray is shorter ({h0:.1f} mm legs) and stays at the bottom; the "
-                         f"{'tray' if n_l == 2 else str(n_l - 1) + ' trays'} above ({pitch:.1f} mm legs) stand on the corners of the one below, "
-                         "so their rounds clear the heads beneath. The top plate is flush with the rim")
+        if n_l > 1:
+            notes.append(f"{n_l} layers, {n * n_l} rounds in all, the trays all alike so any tray goes on any layer (full ones on top, "
+                         f"empties at the bottom). Each tray's rings run on down as tubes to its feet ({h0:.1f} mm), and posts {c:.1f} mm "
+                         "tall stand at its corners for the next tray to stand on, clear of its rounds' heads: the weight goes straight "
+                         "down the corners, and the top tray's posts reach the lid, which holds the stack down. Stacking trays print "
+                         "legs down, plate up, as the file lies: the plate bridges between the tubes and its edge has a 45 degree underside")
+        if notch:
+            notes.append(f"each tray has a notch in each side where the box's hand holds are")
         notes.append(f"a click stop for {'each layer' if n_l > 1 else 'the tray'}: a {out_n:g} mm bump in the box's end walls by each corner "
                      "catches the groove round the tray's feet, so a tray clicks past the stops above its layer on the way down and stays "
                      "put once it's seated (the bottom stop is where the original box has its bump, so its trays click in too)")
@@ -887,10 +936,12 @@ def build(b: FlushBox) -> dict:  # noqa: C901
         b.tier = tier_now
     if int(b.layers) == 0 and b.bins == "ammo":
         notes.insert(0, f"as many layers as fit: {n_all}")
-    if b.handles == "sides":
-        notes.append(f"a fixed grip on each side wall, just under the seam, standing {GRIP_REACH:g} mm out ({W + 2 * GRIP_REACH:g} mm across "
-                     "the grips): hook your fingers over the bar and lift with both hands. They print with the base, no supports "
-                     "(45 degree undersides)")
+    if b.handles == "holds" and not holds:
+        notes.append("no hand holds: the box is too small or too short for them")
+    elif holds:
+        notes.append(f"a recessed hand hold in each side wall, {HOLD_W:g} mm long, just under the seam: nothing sticks out. Put your "
+                     f"fingers in and up behind the lip, which slopes up into the wall at 45 degrees, so pulling draws your fingers "
+                     f"in, not out, and it prints without supports. The wall thickens to {HOLD_IN + WALL:g} mm inside around each one")
     can = CANS.get(b.size)
     notes.insert(0, f"flush hinged box{' (' + std + ', tier ' + str(int(b.tier)) + ')' if std else (' (' + can[3] + ')' if can else '')}: outside {W:g} x {L:g} x {top:g} mm, "
                     f"inside {cw:g} x {cl:g} x {ch:g} mm in the base and {LID_H - FLOOR:g} mm more under the lid")
@@ -923,7 +974,11 @@ def write(b: FlushBox, folder) -> dict:
         export_stl(flip(m["letters"]), str(folder / "flushbox_lid_text.stl"))
         (folder / "flushbox_lid_with_text.3mf").write_bytes(C.two_part_3mf([("Lid", flip(m["lid"])), ("Lid text", flip(m["letters"]))], "Box lid"))
     for bn in m["bins"]:
-        export_stl(bn["shape"], str(folder / f"flushbox_{bn['name']}.stl"))
+        sh = bn["shape"]
+        if bn.get("flip"):                              # stacking trays print legs down, plate up
+            sh = Rot(180, 0, 0) * sh
+            sh = Pos(0, 0, -sh.bounding_box().min.Z) * sh
+        export_stl(sh, str(folder / f"flushbox_{bn['name']}.stl"))
         export_step(bn["shape"], str(folder / f"flushbox_{bn['name']}.step"))
     export_step(Compound(children=[m["base"], m["lid"], *m["tabs"], *m["bins_placed"]] + ([m["letters"]] if m["letters"] is not None else [])),
                 str(folder / "flushbox_assembly.step"))

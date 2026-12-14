@@ -919,9 +919,9 @@
     <div class="grid">
       <label class="f">Removable bins<select name="fb_bins"><option value="none">None</option><option value="ammo" selected>Ammo tray: a cup for each round</option><option value="cells">Compartment tray</option><option value="open">Open bins in mixed sizes</option></select></label>
       <label class="f" id="fb_layersl">Layers, stacked<select name="fb_layers"><option value="0">As many as fit</option><option value="1" selected>1 layer</option><option value="2">2 layers</option><option value="3">3 layers</option><option value="4">4 layers</option><option value="5">5 layers</option><option value="6">6 layers</option></select></label>
-      <label class="f">Handles<select name="fb_handles"><option value="none">None</option><option value="sides">A fixed grip on each side</option></select></label>
+      <label class="f">Handles<select name="fb_handles"><option value="none">None</option><option value="holds">Recessed hand holds in the sides</option></select></label>
     </div>
-    <label class="check" id="fb_swapl" hidden><input type="checkbox" name="fb_swap" checked> Every tray the same, so any tray can go on any layer (the box is about a head's height taller)</label>
+    <input type="checkbox" name="fb_swap" checked hidden>
     <p class="hint" id="fb_layershint" hidden style="margin:0">Each tray stands on the one below, the same footprint, and the box grows taller to fit them: the first height deep enough, or taller than tier 4 if it has to be. Lift the top tray out to reach the next.</p>
     <div id="fb_ammo">
       <div class="grid">
@@ -2574,7 +2574,7 @@ const BOXES = [
   ["Box to a size", "An enclosure from inside sizes: lid, holes, vents, text, handles, magnets, mounting, Gridfinity feet or bins inside.", "enclosure case project box lid", () => selectTab("box")],
   ["Box round a circuit board", "Fit an enclosure to a KiCad board or a board's size, with standoffs and connector openings.", "pcb kicad enclosure fit", () => selectTab("fit")],
   ["Ammo box, flush hinge", "A hinged box with the hinge and latch inside its outline, and a removable tray with a cup for every round: pick a caliber and how many.", "ammo ammunition box cartridge 9mm 556 223 45 rounds tray flush hinge latch", () => { selectShape("flush"); fbLoad(); }],
-  ["Ammo can, half .30 cal size", "A flush ammo box 3.25 × 10.25 in, stacked with as many layers of ammo trays as fit, with a grip on each side.", "ammo can 30 cal half m19a1 50 cal m2a1 army stacked layers trays grips handles", () => { selectShape("flush"); fbLoad(); const e = shapeform.elements; e.fb_size.value = "half30"; e.fb_bins.value = "ammo"; e.fb_layers.value = "0"; e.fb_handles.value = "sides"; fbSync(); }],
+  ["Ammo can, half .30 cal size", "A flush ammo box 3.25 × 10.25 in, stacked with as many layers of ammo trays as fit, with a recessed hand hold in each side.", "ammo can 30 cal half m19a1 50 cal m2a1 army stacked layers trays grips handles", () => { selectShape("flush"); fbLoad(); const e = shapeform.elements; e.fb_size.value = "half30"; e.fb_bins.value = "ammo"; e.fb_layers.value = "0"; e.fb_handles.value = "holds"; e.fb_pat.value = "max"; fbSync(); }],
   ["Flush hinged box with bins", "The flush hinged box with a compartment tray or open bins in mixed sizes to lift out.", "flush hinged box bins compartments tray organiser organizer removable", () => { selectShape("flush"); fbLoad(); const e = shapeform.elements; e.fb_bins.value = "cells"; fbSync(); }],
   ["Hinged case with snap latches", "A parts-organiser case: tray, hinged lid, latch tabs, with dividers, lift-out bins or Gridfinity bins.", "organiser organizer storage case inserts bins latch", () => selectShape("case")],
   ["Box with Gridfinity bins inside", "A lidded box with a Gridfinity baseplate in its floor and bins to drop in.", "gridfinity bins organiser organizer storage box baseplate", () => { selectTab("box"); const c = $("#gi_on"); if (!c.checked) c.click(); c.scrollIntoView({ block: "center" }); }],
@@ -3191,9 +3191,8 @@ function fbSync() {
   $("#fb_ammo").hidden = bins !== "ammo"; $("#fb_cells").hidden = bins !== "cells"; $("#fb_open").hidden = bins !== "open";
   $("#fb_scoopl").hidden = !(bins === "cells" || bins === "open");
   $("#fb_layersl").hidden = bins === "none"; $("#fb_layershint").hidden = bins === "none" || e.fb_layers.value === "1";
-  $("#fb_swapl").hidden = bins !== "ammo" || e.fb_layers.value === "1";
   $("#fb_layershint").textContent = bins === "ammo"
-    ? "Each tray stands on the corners of the one below, in the same footprint, spaced so its rounds clear the heads underneath, and clicks into a stop at its layer. The box grows taller to fit them: the first height deep enough, or taller than tier 4 if it has to be. Lift the top tray out by its finger holes to reach the next."
+    ? "The trays are all alike, so any tray goes on any layer. Each stands on short posts at the corners of the one below, just clear of its rounds' heads, and clicks into a stop at its layer; the top one's posts reach the lid, which holds the stack down. The box grows taller to fit them: the first height deep enough, or taller than tier 4 if it has to be. Lift the top tray out by its finger holes to reach the next."
     : "The trays share the box's depth, each standing on the one below. Pick a taller height for deeper trays.";
   $("#fb_calc").hidden = e.fb_cal.value !== "custom";
 }
@@ -3236,10 +3235,10 @@ async function fbFonts(want) {
 $("#fb_textopt").addEventListener("toggle", () => { if ($("#fb_textopt").open) fbFonts(); });
 shapeform.elements.fb_lt.addEventListener("input", () => shapeform.elements.fb_lf._fp?.refresh());
 for (const k of ["fb_size", "fb_bins", "fb_cal", "fb_layers"]) shapeform.elements[k].addEventListener("change", fbSync);
-// An ammo-can size: fill it with as many layers of trays as fit, and give it grips to carry it by.
+// An ammo-can size: fill it with as many layers of trays as fit, packed for the most rounds, with hand holds to carry it by.
 shapeform.elements.fb_size.addEventListener("change", () => {
   const e = shapeform.elements;
-  if (["half30", "m19a1", "m2a1"].includes(e.fb_size.value)) { e.fb_layers.value = "0"; e.fb_handles.value = "sides"; fbSync(); }
+  if (["half30", "m19a1", "m2a1"].includes(e.fb_size.value)) { e.fb_layers.value = "0"; e.fb_handles.value = "holds"; e.fb_pat.value = "max"; fbSync(); }
 });
 function fbLink() {
   const bytes = new TextEncoder().encode(JSON.stringify(fbBody()));
@@ -3260,7 +3259,7 @@ $("#fbfit").onclick = () => busy($("#fbfit"), "Working it out...", async () => {
   const e = shapeform.elements;
   const res = await fetch("api/flushbox/fit", { method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ caliber: e.fb_cal.value, count: +e.fb_count.value, case_d: len(e.fb_cd), case_len: len(e.fb_clen), pattern: e.fb_pat.value,
-                           swap: e.fb_swap.checked, grips: e.fb_grips.value }) });
+                           swap: e.fb_swap.checked, grips: e.fb_grips.value, handles: e.fb_handles.value }) });
   if (!res.ok) { $("#fb_fitnote").textContent = await errorOf(res); return; }
   const f = await res.json();
   if (f.size === "custom") fbApply({ size: "custom", inside: f.inside, layers: f.layers || 1 });
