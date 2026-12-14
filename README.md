@@ -972,3 +972,18 @@ Symbols, footprints and 3D models still come from KiCad's libraries or a model s
 ```
 pip install -e .[test] && pytest -q
 ```
+
+
+## Running it on a Mac at home
+
+`macmini/install.sh` sets EncloSURE up on a Mac (Apple silicon or Intel) to run in the background, with no
+Docker: Homebrew, uv and the PrusaSlicer app if missing, the code in `~/EncloSURE` with its own Python,
+optionally PrintQuote and draftwright, and a launchd login item that serves it at http://localhost:8000
+(and http://<this-mac>.local:8000 to other devices at home), restarting it if it stops. Logs go to
+`~/Library/Logs/EncloSURE/server.log`.
+
+    curl -fsSL https://raw.githubusercontent.com/ethanmarshall/encloSURE/main/macmini/install.sh | bash
+
+`macmini/update.sh` pulls the latest and restarts it; `macmini/uninstall.sh` stops it (`--all` deletes it too).
+It runs while you're logged in: for a Mac that sits headless, turn on automatic login, and in Energy settings
+keep it from sleeping when the display is off.
