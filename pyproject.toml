@@ -1,10 +1,10 @@
 [project]
 name = "enclosure-sure"
-version = "2.27.1"
+version = "2.27.2"
 description = "Make a PCB and its enclosure fit: read the enclosure, write KiCad board limits, check the finished board's fit."
 readme = "README.md"
 requires-python = ">=3.10"
-dependencies = ["build123d>=0.10", "bd_warehouse>=0.4,<0.5", "matplotlib", "ezdxf", "fonttools", "pyclipper"]
+dependencies = ["build123d>=0.10", "bd_warehouse>=0.4,<0.5", "matplotlib", "ezdxf", "fonttools", "pyclipper", "shapely>=2"]
 
 [project.optional-dependencies]
 test = ["pytest", "httpx", "fastapi", "python-multipart", "matplotlib", "cryptography", "trimesh", "manifold3d>=3.2", "scipy", "pillow", "fast-simplification", "networkx", "pypdfium2", "contourpy", "fonttools", "brotli"]

@@ -45,3 +45,10 @@ def test_lid_text_checks():
         case.build(case.Case(size=(80, 60, 30), sections=sec, lid_text="A", lid_font="nope"))
     with pytest.raises(ValueError, match="more than the lid"):
         case.build(case.Case(size=(80, 60, 30), sections=sec, lid_text="A VERY LONG LINE OF TEXT", lid_text_size=20))
+
+
+@pytest.mark.parametrize("font", ["montserrat", "orbitron", "playfair", "vt323"])
+def test_lid_text_works_in_fonts_with_overlapping_outlines(font):
+    """Variable fonts keep overlapping contours; the letters must still come out as valid solids."""
+    shape, cap = case.lid_text("HEAT-SET\nM2.5 @8", font, 0, (150, 80), 0.6)
+    assert shape.is_valid and shape.volume > 50 and 5 < cap <= 16

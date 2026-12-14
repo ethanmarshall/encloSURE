@@ -356,10 +356,111 @@ def _cad_font(key: str) -> tuple[str, float]:
     return str(path), cap if 0.4 < cap < 1 else 0.7
 
 
+def _text_polys(lines: list[str], path: str, em: float, pitch: float):
+    """The outlines of the lines of text in the font file at *path*, em mm to the em, centred lines
+    *pitch* mm apart, as a shapely (Multi)Polygon in mm with +Y up. The glyphs' contours are merged by
+    their winding (overlapping contours, as variable fonts have, become one shape; holes stay holes),
+    so any font gives clean outlines."""
+    from fontTools.pens.basePen import BasePen
+    from fontTools.ttLib import TTFont
+    from shapely.geometry import Polygon as SPoly
+    from shapely.ops import unary_union
+    from shapely import affinity
+
+    font = TTFont(path)
+    gs = font.getGlyphSet()
+    cmap = font.getBestCmap()
+    upm = font["head"].unitsPerEm
+
+    class Flat(BasePen):
+        def __init__(self):
+            super().__init__(gs)
+            self.rings, self.cur = [], []
+
+        def _moveTo(self, p):
+            self.cur = [p]
+
+        def _lineTo(self, p):
+            self.cur.append(p)
+
+        def _curveToOne(self, a, b, c):
+            p0 = self.cur[-1]
+            for t in (i / 8 for i in range(1, 9)):
+                u = 1 - t
+                self.cur.append((u ** 3 * p0[0] + 3 * u * u * t * a[0] + 3 * u * t * t * b[0] + t ** 3 * c[0],
+                                 u ** 3 * p0[1] + 3 * u * u * t * a[1] + 3 * u * t * t * b[1] + t ** 3 * c[1]))
+
+        def _qCurveToOne(self, a, b):
+            p0 = self.cur[-1]
+            for t in (i / 6 for i in range(1, 7)):
+                u = 1 - t
+                self.cur.append((u * u * p0[0] + 2 * u * t * a[0] + t * t * b[0], u * u * p0[1] + 2 * u * t * a[1] + t * t * b[1]))
+
+        def _closePath(self):
+            if len(self.cur) >= 3:
+                self.rings.append(self.cur)
+            self.cur = []
+
+        _endPath = _closePath
+
+    out = []
+    for k, line in enumerate(lines):
+        x, shapes = 0.0, []
+        for ch in line:
+            g = cmap.get(ord(ch)) or cmap.get(ord("?"))
+            if g is None:
+                continue
+            pen = Flat()
+            gs[g].draw(pen)
+            fills, holes = [], []
+            for ring in pen.rings:
+                poly = SPoly([(px + x, py) for px, py in ring]).buffer(0)
+                if poly.is_empty:
+                    continue
+                # Signed area of the raw ring: one winding fills, the other cuts (TrueType and CFF wind opposite
+                # ways, so the bigger total decides which is which).
+                a = sum(ring[i - 1][0] * ring[i][1] - ring[i][0] * ring[i - 1][1] for i in range(len(ring))) / 2
+                (fills if a < 0 else holes).append(poly)
+            if sum(p.area for p in holes) > sum(p.area for p in fills):
+                fills, holes = holes, fills
+            shape = unary_union(fills)
+            if holes:
+                shape = shape.difference(unary_union(holes))
+            shapes.append(shape)
+            x += gs[g].width
+        if not shapes:
+            continue
+        ln = unary_union(shapes)
+        ln = affinity.scale(ln, em / upm, em / upm, origin=(0, 0))
+        b = ln.bounds
+        ln = affinity.translate(ln, -(b[0] + b[2]) / 2, ((len(lines) - 1) / 2 - k) * pitch)
+        out.append(ln)
+    return unary_union(out) if out else None
+
+
+def _polys_to_sketch(geom):
+    """A shapely (Multi)Polygon as a build123d sketch: each outline, less its holes."""
+    from build123d import Sketch
+    from shapely.geometry import MultiPolygon
+    sk = Sketch()
+    parts = list(geom.geoms) if isinstance(geom, MultiPolygon) else [geom]
+    from shapely.geometry.polygon import orient
+    for p in parts:
+        p = orient(p.simplify(0.01), 1.0)               # outline anticlockwise, so its face points up
+        if p.is_empty or p.area < 0.01:
+            continue
+        face = Sketch() + Polygon(*list(p.exterior.coords)[:-1], align=None)
+        for hole in p.interiors:
+            if len(hole.coords) > 3:
+                face -= Polygon(*list(hole.coords)[:-1], align=None)
+        sk += face
+    return sk
+
+
 def lid_text(text: str, font: str, size: float, room: tuple[float, float], depth: float):
     """The letters for a lid as a solid in XY, from z = -depth to z = 0, centred on the origin, reading
     with +Y up. Fitted to `room` (width, height) when size is 0. Returns (solid, capital height)."""
-    from build123d import Sketch, Text
+    from shapely import affinity
     lines = [t for t in str(text).splitlines()]
     while lines and not lines[-1].strip():
         lines.pop()
@@ -367,25 +468,22 @@ def lid_text(text: str, font: str, size: float, room: tuple[float, float], depth
     pitch = 1.45                                      # line pitch, in capital heights
 
     def make(h):
-        em = h / cap
-        sk = Sketch()
-        for k, t in enumerate(lines):
-            if t.strip():
-                sk += Pos(0, ((len(lines) - 1) / 2 - k) * h * pitch) * Text(t, em, font_path=path, align=(Align.CENTER, Align.CENTER))
-        return sk
+        return _text_polys(lines, path, h / cap, h * pitch)
 
     h = size or 10.0
-    sk = make(h)
-    bb = sk.bounding_box()
+    g = make(h)
+    if g is None or g.is_empty:
+        raise ValueError("the text on the lid has no letters this font can draw")
+    x0, y0, x1, y1 = g.bounds
     if not size:                                      # fit: as big as the room allows, at most 16 mm letters
-        h = min(16.0, h * min(room[0] / bb.size.X, room[1] / bb.size.Y))
-        sk = make(h)
-        bb = sk.bounding_box()
-    elif bb.size.X > room[0] + 0.01 or bb.size.Y > room[1] + 0.01:
-        raise ValueError(f"the text on the lid is {bb.size.X:.0f} x {bb.size.Y:.0f} mm, more than the lid's {room[0]:.0f} x {room[1]:.0f} mm: "
+        h = min(16.0, h * min(room[0] / (x1 - x0), room[1] / (y1 - y0)))
+        g = make(h)
+        x0, y0, x1, y1 = g.bounds
+    elif x1 - x0 > room[0] + 0.01 or y1 - y0 > room[1] + 0.01:
+        raise ValueError(f"the text on the lid is {x1 - x0:.0f} x {y1 - y0:.0f} mm, more than the lid's {room[0]:.0f} x {room[1]:.0f} mm: "
                          "smaller letters, or 0 to fit")
-    sk = Pos(-(bb.min.X + bb.max.X) / 2, -(bb.min.Y + bb.max.Y) / 2) * sk
-    return Pos(0, 0, -depth) * extrude(sk, amount=depth), h
+    g = affinity.translate(g, -(x0 + x1) / 2, -(y0 + y1) / 2)
+    return Pos(0, 0, -depth) * extrude(_polys_to_sketch(g), amount=depth, dir=(0, 0, 1)), h
 
 
 def tab(catch: float = CATCH_MIN):
