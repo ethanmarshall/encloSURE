@@ -984,6 +984,13 @@ optionally PrintQuote and draftwright, and a launchd login item that serves it a
 
     curl -fsSL https://raw.githubusercontent.com/ethanmarshall/encloSURE/main/macmini/install.sh | bash
 
-`macmini/update.sh` pulls the latest and restarts it; `macmini/uninstall.sh` stops it (`--all` deletes it too).
+A second login item runs `macmini/update.sh` every 10 minutes: if there's anything new on GitHub it pulls it
+and restarts the site (log in `update.log`); run it by hand with `--force`. `macmini/uninstall.sh` stops both
+(`--all` deletes it too).
+
+To reach it from anywhere, `macmini/remote.sh` puts it on the internet at a fixed
+https://enclosure.<tailnet>.ts.net address with Tailscale Funnel: free, no domain, nothing to install on the
+computer or phone you open it from, and every build still runs on the Mac. It signs the Mac in to Tailscale and,
+the first time, prints a link to approve Funnel.
 It runs while you're logged in: for a Mac that sits headless, turn on automatic login, and in Energy settings
 keep it from sleeping when the display is off.

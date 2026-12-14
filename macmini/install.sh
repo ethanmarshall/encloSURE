@@ -88,6 +88,24 @@ PL
 launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
 launchctl bootstrap "gui/$(id -u)" "$PLIST"
 
+# And an updater: every 10 minutes it pulls whatever's new on GitHub and restarts the site, so changes
+# made there reach this Mac on their own.
+UPLIST="$HOME/Library/LaunchAgents/$LABEL.update.plist"
+cat > "$UPLIST" <<PL
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>$LABEL.update</string>
+  <key>ProgramArguments</key><array><string>/bin/bash</string><string>$APP/macmini/update.sh</string></array>
+  <key>EnvironmentVariables</key><dict><key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string></dict>
+  <key>StartInterval</key><integer>600</integer>
+  <key>StandardOutPath</key><string>$LOGS/update.log</string>
+  <key>StandardErrorPath</key><string>$LOGS/update.log</string>
+</dict></plist>
+PL
+launchctl bootout "gui/$(id -u)/$LABEL.update" 2>/dev/null || true
+launchctl bootstrap "gui/$(id -u)" "$UPLIST"
+
 say "Waiting for it to start"
 for _ in $(seq 1 60); do curl -fs "http://localhost:$PORT/" >/dev/null && break; sleep 2; done
 if curl -fs "http://localhost:$PORT/" >/dev/null; then
@@ -96,6 +114,7 @@ if curl -fs "http://localhost:$PORT/" >/dev/null; then
   echo "  On this Mac:            http://localhost:$PORT"
   echo "  Other devices at home:  http://$HOST.local:$PORT"
   echo "  Logs:                   $LOGS/server.log"
+  echo "To reach it from anywhere:  bash $APP/macmini/remote.sh"
 else
   echo "It didn't answer yet: see $LOGS/server.log"
 fi
