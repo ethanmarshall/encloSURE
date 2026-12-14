@@ -43,7 +43,9 @@ def test_ammo_tray_fits_the_cavity_and_the_lid_shuts():
     m = F.build(F.FlushBox(size="single", tier=1, bins="ammo", caliber="9mm"))
     tray = m["bins_placed"][0]
     assert vol(tray & m["base"]) < 0.01
-    assert any("holding 50 9mm" in n and "square rows" in n for n in m["notes"])          # 5 x 10, like the original
+    assert any("holding 50 9mm" in n and "square rows" in n and "plate up" in n for n in m["notes"])   # 5 x 10, like the original
+    bb = tray.bounding_box()
+    assert bb.max.Z == pytest.approx(26.05, abs=0.01) and bb.min.Z == pytest.approx(3.05, abs=0.01)   # plate flush with the rim, legs on the floor
     assert not [c for c in m["checks"] if "stand" in c]
     tall = F.build(F.FlushBox(size="single", tier=1, bins="ammo", caliber="556"))
     assert any("stand" in c for c in tall["checks"])                           # 5.56 needs a taller tier
@@ -86,8 +88,8 @@ def test_api_preview(tmp_path):
 
 
 def test_ammo_tray_is_rings_on_a_plate_with_holes_through():
-    tray, n, pat, hr = F.ammo_tray(69.5, 140.5, 23.0, 10.0, 29.7)
-    assert n == 50 and pat == "square" and hr == pytest.approx(15.4, abs=0.1)
+    tray, n, pat, hr, stand = F.ammo_tray(69.5, 140.5, 23.0, 10.0, 29.7, 4.0)
+    assert n == 50 and pat == "square" and hr == pytest.approx(15.7, abs=0.1) and stand == pytest.approx(10.0, abs=0.1)
     bb = tray.bounding_box()
     assert bb.size.Z == pytest.approx(23.0, abs=0.01)                         # the raised ends reach the rim
     # a hole goes right through the plate under each round, so it stands on the box's floor
@@ -96,3 +98,12 @@ def test_ammo_tray_is_rings_on_a_plate_with_holes_through():
     x, y = pts[0]
     probe = P_(x, y, -1) * Cylinder(4.5, 10, align=(F.Align.CENTER, F.Align.CENTER, F.Align.MIN))   # below the neck
     assert vol(probe & tray) < 0.01
+
+
+@pytest.mark.parametrize("cal,tier,ok", [("9mm", 1, True), ("45acp", 1, True), ("556", 4, True), ("556", 3, False), ("12ga", 4, False)])
+def test_rounds_clear_the_lid_only_in_a_tall_enough_box(cal, tier, ok):
+    name, d, ln, seat = F.CALIBERS[cal]
+    hr, stand = F.ring_fit(ln, seat, F.TIERS[tier] - F.FLOOR)
+    assert (stand <= F.LID_H - F.FLOOR - 0.5) == ok
+    if seat is not None:
+        assert F.TIERS[tier] - F.FLOOR - hr - seat >= 0.49 or not ok          # the nose clears the floor

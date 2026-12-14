@@ -53,13 +53,17 @@ SIZES = {"single": (76.0, 165.0), "double": (152.0, 165.0), "mini": (76.0, 94.0)
 TIERS = {1: 26.0, 2: 36.0, 3: 46.0, 4: 56.0}
 
 # Cartridges: (case rim diameter, overall length), mm. Typical figures; type your own for anything else.
+# Cartridges: (name, case rim diameter, overall length, seat), mm. A round goes into its ring nose first and
+# rests on the ring's narrow end: "seat" is how far from the tip that happens (the bullet's ogive for a
+# straight-walled pistol round, the shoulder for a bottlenecked rifle round), or None where the rim is at
+# the top and the round slides down until its nose meets the floor. Typical figures.
 CALIBERS = {
-    "22lr": (".22 LR", 7.0, 25.4), "380": (".380 ACP", 9.6, 25.0), "9mm": ("9mm Luger", 10.0, 29.7),
-    "40sw": (".40 S&W", 10.8, 28.8), "10mm": ("10mm Auto", 10.8, 32.0), "45acp": (".45 ACP", 12.2, 32.4),
-    "38spl": (".38 Special", 11.2, 39.4), "357": (".357 Magnum", 11.2, 40.0), "556": ("5.56 / .223", 9.6, 57.4),
-    "300blk": (".300 Blackout", 9.6, 57.0), "762x39": ("7.62x39", 11.4, 56.0), "308": (".308 / 7.62x51", 12.0, 71.1),
-    "65cm": ("6.5 Creedmoor", 12.0, 72.4), "3006": (".30-06", 12.0, 84.8), "4570": (".45-70", 15.4, 64.8),
-    "410": (".410 shells (2.5 in)", 12.7, 64.0), "12ga": ("12 gauge (2.75 in)", 22.0, 70.0),
+    "22lr": (".22 LR", 7.0, 25.4, None), "380": (".380 ACP", 9.6, 25.0, 3.5), "9mm": ("9mm Luger", 10.0, 29.7, 4.0),
+    "40sw": (".40 S&W", 10.8, 28.8, 3.5), "10mm": ("10mm Auto", 10.8, 32.0, 3.5), "45acp": (".45 ACP", 12.2, 32.4, 4.5),
+    "38spl": (".38 Special", 11.2, 39.4, None), "357": (".357 Magnum", 11.2, 40.0, None), "556": ("5.56 / .223", 9.6, 57.4, 20.9),
+    "300blk": (".300 Blackout", 9.6, 57.0, 29.5), "762x39": ("7.62x39", 11.4, 56.0, 25.5), "308": (".308 / 7.62x51", 12.0, 71.1, 31.0),
+    "65cm": ("6.5 Creedmoor", 12.0, 72.4, 33.5), "3006": (".30-06", 12.0, 84.8, 35.3), "4570": (".45-70", 15.4, 64.8, None),
+    "410": (".410 shells (2.5 in)", 12.7, 64.0, None), "12ga": ("12 gauge (2.75 in)", 22.0, 70.0, None),
 }
 
 
@@ -116,16 +120,16 @@ class FlushBox:
                    lid_text_style=self.lid_text_style, lid_text_depth=self.lid_text_depth).check()
 
 
-def cartridge(b: FlushBox) -> tuple[str, float, float]:
+def cartridge(b: FlushBox) -> tuple[str, float, float, float | None]:
+    """(name, rim diameter, overall length, seat) for the box's rounds."""
     if b.caliber == "custom":
         d, ln = float(b.case_d), float(b.case_len)
         if not (4 <= d <= 30 and 10 <= ln <= 120):
             raise ValueError("a round: 4 to 30 mm across and 10 to 120 mm long")
-        return f"rounds {d:g} mm across, {ln:g} mm long", d, ln
+        return f"rounds {d:g} mm across, {ln:g} mm long", d, ln, 4.0
     if b.caliber not in CALIBERS:
         raise ValueError(f"caliber: one of {', '.join(CALIBERS)}, or custom")
-    name, d, ln = CALIBERS[b.caliber]
-    return name, d, ln
+    return CALIBERS[b.caliber]
 
 
 def groups(W: float) -> list[float]:
@@ -186,20 +190,29 @@ def ammo_layout(iw: float, il: float, d: float, pattern: str = "square"):
     return best[0], bore, od, best[1]
 
 
-def ring_height(ln: float, h: float) -> float:
-    """How tall the rings stand: about half the round, so the rest stands up to grab."""
-    return max(8.0, min(0.52 * ln, h - 1.0))
+def ring_fit(ln: float, seat: float | None, h: float) -> tuple[float, float]:
+    """How long the rings hang below the plate (plate included), and how far the rounds' heads then stand
+    above the plate. The tray sits plate up, flush with the rim; a round goes in nose first and rests on
+    its ring's narrow end `seat` from its tip (or on the floor, if seat is None). The rings are at least
+    half the round's length, long enough that about 10 mm of it stands up, and stop short of the floor."""
+    if seat is None:
+        hr = max(8.0, min(0.5 * ln, h - 1.0))
+        return hr, ln - h
+    hr = max(0.5 * ln, ln - seat - 10.0)
+    hr = max(8.0, min(hr, h - seat - 0.5))
+    return hr, ln - hr - seat
 
 
 def fit_rounds(caliber: str, count: int, case_d: float = 0, case_len: float = 0) -> dict:
     """The smallest standard box (by volume) whose ammo tray holds `count` rounds with the lid shut."""
     probe = FlushBox(bins="ammo", caliber=caliber, case_d=case_d, case_len=case_len)
-    name, d, ln = cartridge(probe)
+    name, d, ln, seat = cartridge(probe)
     best = None
     for size, (W, L) in SIZES.items():
         for tier, Hb in TIERS.items():
             iw, il, ih = W - 2 * WALL - 2 * PLAY, L - HINGE_OUT - FRONT - BACK - 2 * PLAY, Hb - FLOOR
-            if ln - ih > LID_H - FLOOR - 0.5:                # the rounds stand on the floor: they must clear the lid
+            hr, stand = ring_fit(ln, seat, ih)
+            if stand > LID_H - FLOOR - 0.5:                  # the rounds' heads must clear the lid
                 continue
             try:
                 n = len(ammo_layout(iw, il, d, "square")[0])
@@ -209,7 +222,7 @@ def fit_rounds(caliber: str, count: int, case_d: float = 0, case_len: float = 0)
                 best = {"size": size, "tier": tier, "holds": n, "volume": W * L * (Hb + LID_H)}
     if best is None:
         # Nothing standard: a custom box as wide as a single or a double, as long as it needs to be, and deep enough.
-        ih = float(math.ceil(max(ln - (LID_H - FLOOR - 1.0), 0.52 * ln + 2.0)))
+        ih = float(math.ceil(ln - (LID_H - FLOOR - 1.0) if seat is None else max(0.5 * ln, ln - seat - 10.0) + seat + 0.5))
         options = []
         for cw in (70.0, 146.0, 222.0):
             for cl in range(40, 381, 5):
@@ -245,50 +258,62 @@ def _end_notches(body, iw: float, il: float, h: float):
     return body
 
 
-def _lift_ends(iw: float, il: float, h: float):
-    """The two raised ends you lift a tray by: full height at the corners, dipping in a V to the plate
-    in the middle (one dip per 70 mm or so of width)."""
-    n = max(1, round(iw / 70.0))
-    span = iw / n
-    pts = [(-iw / 2, 0.0)]
-    for k in range(n):
-        x0 = -iw / 2 + k * span
-        run = max(6.0, min(h - PLATE, span / 2 - 5.0 - 6.0))
-        flat = max(4.0, span / 2 - 5.0 - run)
-        mid = x0 + span / 2
-        pts += [(x0, h), (x0 + 5.0, h), (mid - flat, PLATE), (mid + flat, PLATE), (x0 + span - 5.0, h)]
-    pts += [(iw / 2, h), (iw / 2, 0.0)]
-    # drop repeated points where neighbouring dips meet
-    clean = [pts[0]]
-    for q in pts[1:]:
-        if abs(q[0] - clean[-1][0]) > 1e-6 or abs(q[1] - clean[-1][1]) > 1e-6:
-            clean.append(q)
-    prof = Plane.XZ * Polygon(*clean, align=None)
-    slab = extrude(prof, amount=END_WALL)
-    sb = slab.bounding_box()
-    slab = Pos(0, -sb.min.Y, 0) * slab                 # now from y = 0 to END_WALL, whichever way it went
-    return Pos(0, il / 2 - END_WALL, 0) * slab + Pos(0, -il / 2, 0) * slab
+def _legs(iw: float, il: float, h: float):
+    """The four corner legs the tray stands on, plate up (built plate down, as it prints): at each corner
+    the end wall and the side wall run full height and slope down to the plate (end walls from 7.75 mm in
+    to 17.25 mm in from the side, side walls from 4 mm to 18.25 mm in from the end), as the original's."""
+    def wall(profile, thick, along_x):
+        prof = (Plane.XZ if along_x else Plane.YZ) * Polygon(*profile, align=None)
+        slab = extrude(prof, amount=thick)
+        bb = slab.bounding_box()
+        return slab, bb
+    out = None
+    hx, hy = iw / 2, il / 2
+    e_in, e_out = min(17.25, hx - 2), min(7.75, hx - 4)          # end walls: sloping from (hx - e_in, plate) to (hx - e_out, h)
+    end_prof = [(-hx, 0), (hx, 0), (hx, h), (hx - e_out, h), (hx - e_in, PLATE), (-(hx - e_in), PLATE), (-(hx - e_out), h), (-hx, h)]
+    s_in, s_out = min(18.25, hy - 2), min(4.0, hy - 4)
+    side_prof = [(-hy, 0), (hy, 0), (hy, h), (hy - s_out, h), (hy - s_in, PLATE), (-(hy - s_in), PLATE), (-(hy - s_out), h), (-hy, h)]
+    ends, bb = wall(end_prof, END_WALL, True)
+    ends = Pos(0, -bb.min.Y, 0) * ends                                # y from 0 to END_WALL
+    sides, bb2 = wall(side_prof, 2.2, False)
+    sides = Pos(-bb2.min.X, 0, 0) * sides                             # x from 0 to 2.2
+    out = (Pos(0, hy - END_WALL, 0) * ends + Pos(0, -hy, 0) * ends
+           + Pos(hx - 2.2, 0, 0) * sides + Pos(-hx, 0, 0) * sides)
+    out &= extrude(RectangleRounded(iw, il, 4.0), amount=h)          # with the tray's rounded corners
+    # A groove round the legs' feet, 2 to 4 mm up from them: it snaps over the bump inside the original boxes.
+    band = Pos(0, 0, h - 4.0) * extrude(RectangleRounded(iw + 2, il + 2, 5.0) - RectangleRounded(iw - 1.2, il - 1.2, 3.4), amount=2.0)
+    return out - band
 
 
-def ammo_tray(iw: float, il: float, h: float, d: float, ln: float, pattern: str = "square"):
-    """A tray for rounds standing on their heads: a plate with a hole through it under each round (so it
-    rests on the box's floor), a thin ring round each that leans in at the top to grip it, standing about
-    half the round's height, and raised ends to lift the tray by."""
+def ammo_tray(iw: float, il: float, h: float, d: float, ln: float, seat: float | None = 4.0, pattern: str = "square"):
+    """The original's ammo tray, built as it prints (plate down) and used the other way up: a 3 mm plate
+    with a hole through it for each round (lead-in chamfered on its top face), a 0.6 mm ring below each
+    hole that narrows over its last 5 mm to catch the round's nose or shoulder, a low web frame stiffening
+    the rings under the plate, and four corner legs to stand on."""
     pts, bore, od, pat = ammo_layout(iw, il, d, pattern)
-    hr = ring_height(ln, h)
+    hr, stand = ring_fit(ln, seat, h)
     neck = min(5.0, 0.35 * hr)
     lean = NECK * min(1.0, d / 10.0)
     taper = math.degrees(math.atan(lean / neck))
-    body = extrude(RectangleRounded(iw, il, 2.0), amount=PLATE)
+    body = extrude(RectangleRounded(iw, il, 4.0), amount=PLATE)
     body = chamfer(body.edges().group_by(Axis.Z)[0], 0.5)
     rings_o = Sketch() + [Pos(x, y) * Circle(od / 2) for x, y in pts]
     rings_i = Sketch() + [Pos(x, y) * Circle(bore / 2) for x, y in pts]
     body += extrude(rings_o, amount=hr - neck)
     body += Pos(0, 0, hr - neck) * extrude(rings_o, amount=neck, taper=taper)
-    body += _lift_ends(iw, il, h) & extrude(RectangleRounded(iw, il, 2.0), amount=h)   # with the tray's rounded corners
+    # The web frame: thin walls between the outer rings and the next ones in, 60% of the rings' height.
+    xs, ys = sorted({round(x, 3) for x, _ in pts}), sorted({round(y, 3) for _, y in pts})
+    if len(xs) >= 3 and len(ys) >= 3:
+        wx, wy = (xs[0] + xs[1]) / 2, (ys[0] + ys[1]) / 2
+        wh = 0.6 * hr
+        frame = Sketch() + [Pos(s_ * wx, 0) * Rectangle(0.8, 2 * abs(wy)) for s_ in (-1, 1)] + [Pos(0, s_ * wy) * Rectangle(2 * abs(wx), 0.8) for s_ in (-1, 1)]
+        body += extrude(frame, amount=wh)
+    body += _legs(iw, il, h)
     body -= Pos(0, 0, -1) * extrude(rings_i, amount=hr - neck + 1.01)
     body -= Pos(0, 0, hr - neck) * extrude(rings_i, amount=neck + 0.01, taper=taper)
-    return body.clean(), len(pts), pat, hr
+    lead = Sketch() + [Pos(x, y) * Circle(bore / 2 + 0.5) for x, y in pts]
+    body -= Pos(0, 0, -0.01) * extrude(lead, amount=0.5, taper=45)
+    return body.clean(), len(pts), pat, hr, stand
 
 
 def cell_tray(iw: float, il: float, h: float, nx: int, ny: int, scoop: bool):
@@ -419,16 +444,17 @@ def build(b: FlushBox) -> dict:  # noqa: C901
     iw, il, ih = cw - 2 * PLAY, cl - 2 * PLAY, ch
     bins, bins_placed = [], []
     if b.bins == "ammo":
-        name, d, ln = cartridge(b)
-        tray, n, pat, hr = ammo_tray(iw, il, ih, d, ln, b.pattern)
-        stand = ln - ih                                 # the rounds stand on the floor, through the plate
+        name, d, ln, seat = cartridge(b)
+        tray, n, pat, hr, stand = ammo_tray(iw, il, ih, d, ln, seat, b.pattern)
         if stand > LID_H - FLOOR - 0.5:
             checks.append(f"{name} stand {stand:.1f} mm above the rim, more than the lid's {LID_H - FLOOR:g} mm inside: a taller tier")
         bins.append({"name": "ammo_tray", "shape": tray, "count": 1, "size": [round(iw, 2), round(il, 2), round(ih, 2)]})
-        bins_placed.append(Pos(0, cy, FLOOR + 0.05) * tray)
-        notes.append(f"an ammo tray {iw:.1f} x {il:.1f} x {ih:.1f} mm holding {n} {name} ({pat} rows): each round stands on the box's floor "
-                     f"through a hole in the tray's plate, in a {RING_WALL:g} mm ring {hr:.1f} mm tall that leans in at the top to grip it; "
-                     "raised ends to lift it out by")
+        bins_placed.append(Pos(0, cy, FLOOR + ih + 0.05) * (Rot(180, 0, 0) * tray))     # plate up, legs on the floor
+        rest = "rests on the narrow end of its ring" if seat is not None else "slides down until its nose meets the floor"
+        notes.append(f"an ammo tray {iw:.1f} x {il:.1f} x {ih:.1f} mm holding {n} {name} ({pat} rows). It sits plate up, flush with the rim, "
+                     f"on four corner legs; each round goes in nose first through a hole in the plate and {rest}, its head standing "
+                     f"{stand:.1f} mm above the plate to pick it out by. The rings hang {hr:.1f} mm and narrow over their last 5 mm. "
+                     "Print the tray plate down, as the file lies")
     elif b.bins == "cells":
         nx, ny = (int(v) for v in b.cells)
         tray, a_, c_ = cell_tray(iw, il, ih, nx, ny, bool(b.scoop))

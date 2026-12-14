@@ -558,12 +558,16 @@ the box's own outline, and removable bins to drop in.
 - **Sizes**: single 76 x 165, double 152 x 165, mini 76 x 94 mm outside, base heights 26, 36, 46 or
   56 mm to the seam (tiers 1 to 4) and a 14 mm lid: the outside and the inside (70 x 141 mm a module)
   of a popular modular ammo box, so bins made for either fit the other. Or any inside size.
-- **Bins**: an ammo tray made the way the original's are: a 3 mm plate with a hole through it under each
-  round (so the round stands on the box's floor), a 0.6 mm ring round each, about half the round's height,
-  that leans in 0.75 mm over its top third to grip it, square rows spread evenly (50 x 9mm in a single),
-  and raised ends, full height at the corners and dipping in a V, to lift it out by. 17 calibers, or a
-  round's diameter and length; staggered rows if asked. Or a compartment tray, or open bins in mixed sizes
-  on a grid.
+- **Bins**: an ammo tray made the way the original's are, and used the same way up: a 3 mm plate on top,
+  flush with the rim, with a chamfered hole for each round; a 0.6 mm ring hanging below each hole that
+  narrows 0.75 mm over its last 5 mm; a low web frame under the plate; and four corner legs it stands on
+  (end and side walls full height at the corners, sloping up to the plate), with a groove round their feet
+  that snaps over the bump inside the original boxes. A round goes in nose first and rests on its ring's
+  narrow end (on the bullet for a pistol round, the shoulder for a bottlenecked one) or, if its rim is at
+  the top, slides down to the floor. Rings are at least half the round long and long enough that its head
+  stands about 10 mm above the plate, short of the floor; it warns when the heads would hit the lid. Square
+  rows spread evenly (50 x 9mm in a single), staggered if asked; 17 calibers or a round's size. It prints
+  plate down. Or a compartment tray, or open bins in mixed sizes on a grid.
   "Pick the box for me" finds the smallest standard box for a number of rounds, or sizes a custom one.
 - Text on the lid, inlaid or engraved, as for the hinged case. Links (`#flush=`) open a design.
 - `GET /api/flushbox`: sizes, tiers and calibers. `POST /api/flushbox/fit` {caliber, count}: the box.
