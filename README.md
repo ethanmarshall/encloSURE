@@ -562,12 +562,6 @@ the box's own outline, and removable bins to drop in.
   on the short ends as on the real cans: a half .30 cal can (3.25 x 10.25 in, 3.625 in to the seam, the
   lid on top of that), a .30 cal (M19A1) size 98 x 276 x 178 mm and a .50 cal (M2A1) size 152 x 299 x
   181 mm closed; all fit a 330 x 320 mm bed. Or any inside size.
-- **Handles**: a bolt-on handle for each end, held by four 6 mm dowels (steel dowel pins, or printed ones
-  standing up): a plate against the end, an arm each side and a grip bar 37 mm out with room for the
-  fingers. The dowels go 7 mm into the front wall and into the solid outer hinge pillars at the back, below
-  the latch's finger recess; the handles go on after the lid (the back one sits where the lid passes as it
-  slides onto the hinge), the open lid clears them, and they come off for storage, the dowels staying in
-  the box. Both ends take the same part. They need about 60 mm to the seam.
 - **Bins**: an ammo tray made the way the original's are, and used the same way up: a 3 mm plate on top,
   flush with the rim, with a chamfered hole for each round; a 0.6 mm ring hanging below each hole that
   narrows 0.75 mm over its last 5 mm; a low web frame under the plate; and four corner legs it stands on

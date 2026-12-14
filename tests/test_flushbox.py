@@ -269,25 +269,7 @@ def test_ammo_can_sizes(size, outer):
     assert F.stack_depth(ln, seat, n) <= Hb - F.FLOOR + 1e-6 and (n == F.MAX_LAYERS or F.stack_depth(ln, seat, n + 1) > Hb - F.FLOOR)
 
 
-def test_end_handles_on_dowels():
-    from build123d import Box
-    b = F.FlushBox(size="half30", bins="ammo", caliber="9mm", layers=0, handles="ends", pattern="max")
+def test_no_handles_for_now():
+    b = F.FlushBox(size="half30", bins="ammo", caliber="9mm", layers=0, handles="ends")
     m = F.build(b)
-    assert len(m["handles"]) == 2 and all(h.is_valid and len(h.solids()) == 1 for h in m["handles"])
-    assert m["base"].is_valid and len(m["base"].solids()) == 1
-    for h in m["handles"]:
-        assert vol(h & m["base"]) == 0
-    W, L, Hb = b.dims()
-    z1, z2 = F.handle_rows(Hb)
-    x = F.groups(W)[-1] + 5 + 2 * F.GAP + 10.2 + 5
-    for y0 in (0.0, L - F.DOWEL_IN):                                           # the dowel holes, front and back
-        hole = Pos(x, y0 + F.DOWEL_IN / 2, z2) * Box(2, F.DOWEL_IN - 1, 2)
-        assert vol(hole & m["base"]) == 0
-    yh = L - F.HINGE_OUT + F.AXIS_IN
-    for a in (90, 130, 170):                                                    # the lid opens past the back handle
-        lid = Pos(0, yh, Hb) * (Rot(-a, 0, 0) * (Pos(0, -yh, -Hb) * m["lid"]))
-        assert vol(lid & m["handles"][1]) == 0
-    assert any("bolt-on handle" in n for n in m["notes"])
-    old = F.FlushBox(handles="holds")
-    old.check()
-    assert old.handles == "ends"
+    assert m["handles"] == [] and not any("handle" in n for n in m["notes"])

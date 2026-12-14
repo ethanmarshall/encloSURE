@@ -160,10 +160,7 @@ class FlushBox:
         self.dims()
         if self.grips not in ("auto", "on", "off"):
             raise ValueError("grips: auto, on or off")
-        if self.handles in ("sides", "holds"):     # earlier designs' grips and hand holds: now end handles
-            self.handles = "ends"
-        if self.handles not in ("none", "ends"):
-            raise ValueError("handles: none or ends")
+        self.handles = "none"                      # handles are on hold: none of the designs so far is kept
         if self.bins not in ("none", "ammo", "cells", "open"):
             raise ValueError("bins: none, ammo, cells or open")
         if self.bins == "ammo":
