@@ -276,24 +276,31 @@ def test_no_handles_for_now():
 
 
 @pytest.mark.parametrize("bolt", ["M4", "M5", "M6"])
-def test_handle_mount_stubs(bolt):
-    """A stub near each end of each side, a bolt hole across it and a nut slot from the top, clear of the lid."""
+def test_handle_mounts_at_the_ends(bolt):
+    """A long bolt across each end, no extra length, the lid still going on and opening."""
     from build123d import Box
     b = F.FlushBox(size="half30", bins="ammo", caliber="9mm", layers=0, pattern="max", mounts=bolt)
     m = F.build(b)
-    assert m["base"].is_valid and len(m["base"].solids()) == 1 and len(m["mounts_at"]) == 4
-    hole, af, nt = F.BOLTS[bolt]
-    for x, y, z in m["mounts_at"]:
-        s_ = 1 if x > 0 else -1
-        bore = Pos(x + s_ * (F.STUB_OUT - 1.0), y, z) * Box(1.0, hole * 0.6, hole * 0.6)
-        assert vol(bore & m["base"]) == 0                                       # the bolt hole goes through
-        nut = Pos(x + s_ * (F.STUB_OUT / 2 + 0.5), y, z + 3) * Box(nt * 0.8, af * 0.8, 1.0)
-        assert vol(nut & m["base"]) == 0                                        # the nut slot is open to the top
-        solid = Pos(x + s_ * (F.STUB_OUT / 2 + 0.5), y + af / 2 + 1.5, z) * Box(1.0, 1.0, 1.0)
-        assert vol(solid & m["base"]) == pytest.approx(1.0, rel=1e-3)           # and holds the nut's flats
     W, L, Hb = b.dims()
+    assert m["base"].is_valid and len(m["base"].solids()) == 1
+    bb = m["base"].bounding_box()
+    assert bb.max.Y - bb.min.Y == pytest.approx(L, abs=0.01) and bb.max.X - bb.min.X == pytest.approx(W, abs=0.01)
+    hole, af, nt = F.BOLTS[bolt]
+    add, cut, zb, (x0, x1), blen = F.end_mounts(W, L, L - F.HINGE_OUT, Hb, bolt)
+    for _, yb, z in m["mounts_at"]:
+        for x in (-W / 2 + 1, -(x0 + x1) / 2, 0.0, (x0 + x1) / 2, W / 2 - 1):     # the bolt's way across is clear
+            assert vol(Pos(x, yb, z) * Box(0.8, hole * 0.5, hole * 0.5) & m["base"]) == 0
+        nut = Pos(W / 2 - nt / 2, yb, z + af * 0.3) * Box(nt * 0.6, 1.0, 1.0)
+        assert vol(nut & m["base"]) == 0                                          # the hex pocket
+    lug = Pos((x0 + x1) / 2, (L - F.HINGE_OUT + L) / 2, zb - 15) * Box(x1 - x0 - 0.5, 4, 10)
+    assert vol(lug & m["base"]) == 0                                              # room for the handle's lug at the back
+    lug = Pos((x0 + x1) / 2, 3.0, zb - 15) * Box(x1 - x0 - 0.5, 4, 10)
+    assert vol(lug & m["base"]) == 0                                              # and at the front
     yh = L - F.HINGE_OUT + F.AXIS_IN
     for a in (90, 130, 170):
         lid = Pos(0, yh, Hb) * (Rot(-a, 0, 0) * (Pos(0, -yh, -Hb) * m["lid"]))
         assert vol(lid & m["base"]) < 1e-3
-    assert any("handle mounts" in n for n in m["notes"])
+    for dz in (-30.0, -60.0):                                                      # sliding the lid on, held open flat
+        lid = Pos(0, yh, Hb + dz) * (Rot(-178, 0, 0) * (Pos(0, -yh, -Hb) * m["lid"]))
+        assert vol(lid & m["base"]) < 20.0                                         # only the hinge balls in their grooves
+    assert any("handle mounts at both ends" in n for n in m["notes"])

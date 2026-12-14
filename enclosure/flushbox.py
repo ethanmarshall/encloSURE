@@ -62,7 +62,7 @@ MAX_LAYERS = 6
 STACK_GAP = 1.2      # stacked trays: from the heads of the rounds below to the tubes of the tray above
 # Handle mount stubs: bolt clearance hole, hex nut across flats, nut thickness.
 BOLTS = {"M4": (4.4, 7.0, 3.2), "M5": (5.4, 8.0, 4.0), "M6": (6.4, 10.0, 5.0)}
-STUB_OUT, STUB_IN = 12.0, 20.0      # how far a stub stands out from the side, and its centre in from the end
+MOUNT_CLEAR = 0.4                   # the handle's lug space: clear of the hinge pillar beside it
 FRAME_W = 2.4       # stacked trays: the spacer frame's wall, round the edge of the tray below, clear of its heads
 # Bolt-on end handles: dowel size, how deep into the wall, rows apart, the handle's plate, finger room and grip bar.
 DOWEL_D, DOWEL_IN, DOWEL_ROWS = 6.0, 7.0, 18.0
@@ -97,7 +97,7 @@ class FlushBox:
     scoop: bool = True                   # compartment and open bins: a rounded front inside
     layers: int = 1                      # trays stacked one above another in the same footprint; 0: as many as fit
     handles: str = "none"                # none, or "ends": a bolt-on handle on each end, on dowels
-    mounts: str = "none"                 # handle mounts: none, or a bolt size (M4, M5, M6) for a stub near each end of each side
+    mounts: str = "none"                 # handle mounts: none, or a bolt size (M4, M5, M6) for a long bolt across each end
     swap: bool = True                    # stacked ammo trays all the same, so any can go on any layer
     grips: str = "auto"                  # finger holes to lift ammo trays out: auto (when stacked), on, off
     open_grid: tuple = (2, 4)            # open bins: grid cells across, along
@@ -571,20 +571,44 @@ def _legs(iw: float, il: float, h: float):
     return out - band
 
 
-def mount_stub(bolt: str):
-    """A handle mount stub for the +x side wall, its centre at the origin, the wall face on x = 0: a block
-    standing STUB_OUT out with a 45 degree underside back to the wall, a hole across for the bolt, and a
-    slot from the top that a hex nut drops into and is held in. It prints with the base, standing."""
+def end_mounts(W: float, L: float, Lb: float, Hb: float, bolt: str):
+    """Handle mounts at both ends with no extra length, for one long bolt across each end. At the back, a
+    post in each corner of the strip the hinge pillars stand in, full height; the bolt runs across through
+    both posts and all the pillars, under the hinge. At the front, the same: the bolt runs across inside the
+    thick front wall, and a slot either side, open to the front and the bottom, matches the space beside the
+    pillars at the back, so one handle fits both ends: its lugs go in those spaces, on the bolt. Each post
+    has a hex pocket in its side face for the nut or the bolt's head. Returns (add, cut, bolt height, lug
+    spaces [(x from, x to)], bolt length)."""
     hole, af, nt = BOLTS[bolt]
-    w = max(14.0, af + 6.0)                 # along the wall and up it
-    prof = [(-0.6, w / 2), (STUB_OUT, w / 2), (STUB_OUT, -w / 2), (-0.6, -w / 2 - STUB_OUT - 0.6)]
-    body = extrude(Plane.XZ * Polygon(*prof, align=None), amount=w)
-    bb = body.bounding_box()
-    body = Pos(0, -(bb.min.Y + bb.max.Y) / 2, 0) * body
-    body -= Pos(1.5, 0, 0) * (Rot(0, 90, 0) * Cylinder(hole / 2, STUB_OUT, align=(Align.CENTER, Align.CENTER, Align.MIN)))
-    corner = af / math.cos(math.radians(30))  # across the corners
-    body -= Pos(STUB_OUT / 2 + 0.5, 0, -corner / 2 - 0.2) * Box(nt + 0.4, af + 0.3, w, align=(Align.CENTER, Align.CENTER, Align.MIN))
-    return body
+    P_, K_ = _knuckle_set(W)
+    xc = groups(W)[-1]
+    pill_out = xc + P_ / 2 + 2 * GAP + K_ + P_            # the outer pillar's outer face
+    ck = nt + 2.0                                       # the corner posts' thickness
+    x0, x1 = pill_out + MOUNT_CLEAR, W / 2 - ck         # the lug space each side
+    if x1 - x0 < 5.0:
+        return None
+    pocket_bottom = Hb + LID_H - C.TAB_E - (C.CATCH_MIN + C.TAIL) - 0.6 - 6.0
+    zb = pocket_bottom - 14.0                           # well below the latch's finger recess
+    r = max(5.0, af / 2 / math.cos(math.radians(30)) + 1.5)
+    if zb - r < FLOOR + 4:
+        return None
+    yb_back, yb_front = (Lb + L) / 2, (FRONT - 1.5) / 2
+    add = None
+    cut = None
+    for s_ in (-1, 1):
+        post = Pos(s_ * (W / 2 - ck / 2), (Lb - 0.5 + L - 0.3) / 2, 0) * Box(ck, L - 0.3 - Lb + 0.5, Hb - 1.0, align=(Align.CENTER, Align.CENTER, Align.MIN))
+        add = post if add is None else add + post
+        slot = Pos(s_ * (x0 + x1) / 2, (FRONT - 1.5) / 2 - 0.5, -1) * Box(x1 - x0, FRONT - 1.5 + 1.0, zb + r + 1.0 + 1, align=(Align.CENTER, Align.CENTER, Align.MIN))
+        cut = slot if cut is None else cut + slot
+    hexa = (af + 0.3) / 2 / math.cos(math.radians(30))
+    from build123d import RegularPolygon
+    for yb in (yb_back, yb_front):
+        rod = Pos(-W / 2 - 1, yb, zb) * (Rot(0, 90, 0) * Cylinder(hole / 2, W + 2, align=(Align.CENTER, Align.CENTER, Align.MIN)))
+        cut += rod
+        for s_ in (-1, 1):
+            pk = extrude(Plane.YZ * RegularPolygon(hexa, 6), amount=nt + 0.41)
+            cut += Pos(W / 2 - nt - 0.4 if s_ > 0 else -W / 2 - 0.01, yb, zb) * pk
+    return add, cut, zb, (x0, x1), W - nt - 0.8
 
 
 def handle_rows(Hb: float):
@@ -999,22 +1023,23 @@ def build(b: FlushBox) -> dict:  # noqa: C901
                  "pocket until it clicks, and swing it down")
     checks.append("this box style hasn't been printed yet: print one latch and try it in the lid before printing a set")
     mounts_at = []
-    if b.mounts in BOLTS:
-        # A stub near each end of each side, just under the seam: outside the lid's sweep, so it's on as the
-        # lid slides onto the hinge and as it opens.
-        zp = Hb - 6.0 - max(14.0, BOLTS[b.mounts][1] + 6.0) / 2
-        stub = mount_stub(b.mounts)
-        for y in (STUB_IN, Lb - STUB_IN):
-            for s_ in (-1, 1):
-                st = Pos(W / 2, y, zp) * stub
-                base += mirror(st, about=Plane.YZ) if s_ < 0 else st
-                mounts_at.append((s_ * W / 2, y, zp))
+    em = end_mounts(W, L, Lb, Hb, b.mounts) if b.mounts in BOLTS else None
+    if b.mounts in BOLTS and not em:
+        notes.append("no handle mounts: the box is too small or too short for them")
+    elif em:
+        add, cut, zb, (x0, x1), blen = em
+        base += add
+        base -= cut
+        mounts_at = [("back", (Lb + L) / 2, zb), ("front", (FRONT - 1.5) / 2, zb)]
         hole, af, nt = BOLTS[b.mounts]
-        notes.append(f"handle mounts: a stub near each end of each side, standing {STUB_OUT:g} mm out, {STUB_IN:g} mm in from the end and "
-                     f"{Hb - zp:.1f} mm below the seam, for {b.mounts} bolts: a {hole:g} mm hole across, and a slot from the top that a "
-                     f"{b.mounts} hex nut drops into and stays in. A bolt as long as the handle's arm plus about {STUB_OUT - 1.5:g} mm. The "
-                     "stubs are on the sides, not the ends, because the back end is where the lid passes as it slides onto the hinge; "
-                     "a handle round each end pivots on its two stubs, folding flat against the end or swinging out to carry")
+        notes.append(f"handle mounts at both ends, nothing added to the length: a long {b.mounts} bolt across each end, {Hb - zb:.1f} mm "
+                     f"below the seam, about {blen:.0f} mm under the head (shorter is fine as long as it goes through the nut), its head "
+                     f"and nut sunk in hex pockets in the side faces. At the back it runs through a post in each corner of the hinge "
+                     f"strip and through the hinge pillars, under the hinge; at the front through the front wall. The handle's lugs go "
+                     f"in the space each side, {x1 - x0:.1f} mm wide (from {x0:.1f} to {x1:.1f} mm out from the middle), the same at "
+                     "both ends, so one handle fits either; at the back they can hang flat against the wall. Put the lid on first, "
+                     "held open flat behind the box as it slides up onto the hinge; then the bolt and handle. To take the lid off, take "
+                     "the back bolt out first")
     for hole in dowel_holes:                      # last, once the hinge pillars they go into are there
         base -= hole
     return {"mounts_at": mounts_at, "handles": handles, "base": base.clean(), "lid": lid.clean(), "tab": C.tab(C.CATCH_MIN), "tabs": tabs, "letters": letters,
