@@ -539,13 +539,17 @@ LEDGE_DROP = 0.6      # a label ledge's top edge sits this far below the top of 
 LABEL_RAISE = 0.6   # label ledge text, standing off the ledge
 
 
+LEDGE_LIP = 1.2     # the label shelf's front edge, before its underside runs back to the wall
+
+
 def _ledge(width: float, tape: float):
-    """A label ledge along X, as a prism: a face sloping at 45 degrees, facing up and toward you, a
-    little wider than the tape, and a 45-degree underside back to the wall, so it prints without
-    supports. Its back is on y = 0 and its top edge on z = 0; it reaches toward -y."""
-    h = (tape + 1.0) / math.sqrt(2)
-    prof = Polygon((0, 0), (-h, -h), (0, -2 * h), align=None)
-    return Plane.YZ * prof, h
+    """A label shelf along X, as on a Gridfinity bin: flat on top, a little wider than the tape (or the
+    text), its front edge LEDGE_LIP thick, and a 45-degree underside back to the wall, so it prints
+    without supports. Its back is on y = 0 and its top on z = 0; it reaches toward -y. Returns the
+    profile and how far it reaches."""
+    w = tape + 1.0
+    prof = Polygon((0, 0), (-w, 0), (-w, -LEDGE_LIP), (0, -LEDGE_LIP - w), align=None)
+    return Plane.YZ * prof, w
 
 
 def plan_sections(sections: list, wall: float = RIB) -> dict:  # noqa: C901
@@ -1142,14 +1146,14 @@ def build(c: Case) -> dict:
                 order = sorted(range(len(boxes)), key=lambda i_: (-round((boxes[i_][2] + boxes[i_][3]) / 2, 1), (boxes[i_][0] + boxes[i_][1]) / 2))
                 lab_of = {bi: labs[k] for k, bi in enumerate(order) if k < len(labs) and labs[k]}
                 if tape:
-                    # A ledge across the top of each compartment's back wall, sloping 45 degrees toward you,
-                    # for a strip of label tape: you read it looking down into the open case.
+                    # A shelf across the top of each compartment's back wall, flat on top, for a strip of label
+                    # tape or raised text: you read it looking down into the open case.
                     zt = fl + wall_h - LEDGE_DROP
                     for (X0, X1, Y0, Y1) in boxes:
                         prof, hh = _ledge(X1 - X0, tape)
                         # The ledge sits at the top of the back, the scoop at the bottom of the front: they only
                         # meet if the compartment is too short or too shallow for both.
-                        if 2 * hh > wall_h - 1.5 or hh > (Y1 - Y0) * 0.6 or hh + (scooped or 0.0) > (Y1 - Y0) - 2:
+                        if hh + LEDGE_LIP > wall_h - 1.5 or hh > (Y1 - Y0) * 0.6 or hh + (scooped or 0.0) > (Y1 - Y0) - 2:
                             checks.append(f"{e['name']}: no label ledge for {tape:g} mm tape, the compartments are too small for it")
                             break
                         tray += Pos(X0, Y1 + 0.05, zt) * extrude(prof, amount=X1 - X0)
@@ -1182,8 +1186,9 @@ def build(c: Case) -> dict:
                                 "in another colour (case_tray_with_labels.3mf)")
                 if ledges:
                     hh = _ledge(1, tape)[1]
-                    said.append(f"{e['name']}: a label ledge across the top of the back wall of {'its compartment' if e['count'] == 1 else 'each compartment'}, "
-                                f"sloping 45 degrees toward you, {math.sqrt(2) * hh:.0f} mm across for {tape:g} mm label tape; it reaches {hh:.1f} mm into the compartment")
+                    said.append(f"{e['name']}: a label shelf across the top of the back wall of {'its compartment' if e['count'] == 1 else 'each compartment'}, "
+                                f"flat on top like a Gridfinity bin's, {hh:.0f} mm deep for {tape:g} mm label tape or text, with a 45 degree underside; "
+                                f"it reaches {hh:.1f} mm into the compartment")
             last_end[band] = xb
         # Finger notches: the wall in front of a thing cut down for some of its length, so a finger in the
         # compartment in front can get under the thing's edge or its lid.
@@ -1352,7 +1357,7 @@ def build(c: Case) -> dict:
                 checks.append(f"{name}: the label \"{text}\" is too long for its ledge at {size:.1f} mm letters: shorter text, or smaller letters")
                 continue
             # The text raised off the ledge's sloping face, reading up the slope: a separate part, for another colour.
-            label_parts.append(Pos((X0 + X1) / 2, Y1 + 0.05 - hh / 2, zt - hh / 2) * (Rot(45, 0, 0) * (Pos(0, 0, LABEL_RAISE) * txt)))
+            label_parts.append(Pos((X0 + X1) / 2, Y1 + 0.05 - hh / 2, zt + LABEL_RAISE) * txt)
         notes.append(f"label text all at one size, {size:.1f} mm capitals" + ("" if getattr(c, "label_size", 0) else ", the largest the longest label allows"))
     return {"test_pieces": test_pieces, "base": tray.clean(), "lid": lid.clean(), "tab": one, "tabs": mounted, "n_tabs": n_l, "n_hinges": n_h, "notes": notes,
             "inserts": inserts, "insert_placed": insert_placed,

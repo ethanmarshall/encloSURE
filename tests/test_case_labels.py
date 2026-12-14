@@ -8,8 +8,8 @@ def test_label_ledges_build_and_say_so():
     sec = {"kind": "cells", "name": "inserts", "count": 4, "x": 25, "y": 25, "scoop": 10}
     plain = case.build(case.Case(size=(80, 60, 30), sections=[sec]))
     m = case.build(case.Case(size=(80, 60, 30), sections=[dict(sec, tape=12)]))
-    said = [n for n in m["notes"] if "label ledge" in n]
-    assert said and "12 mm label tape" in said[0] and "9.2 mm into the compartment" in said[0]
+    said = [n for n in m["notes"] if "label shelf" in n]
+    assert said and "12 mm label tape" in said[0] and "13.0 mm into the compartment" in said[0]
     assert m["base"].volume > plain["base"].volume + 4 * 25 * 40       # four ledges of about 42 mm² section, 25 mm long
     assert m["base"].is_valid and len(m["base"].solids()) == 1
 
