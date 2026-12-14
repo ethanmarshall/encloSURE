@@ -578,14 +578,26 @@ the box's own outline, and removable bins to drop in.
   square rows in a double). Where they don't (staggered and packed rows), a 2.4 mm wall with windows runs
   down the middle and the rings are laid out each side of it (120 x 9mm packed in a double). The layout
   keeps whichever holds more.
-- **Layers**: up to four trays stacked in the same footprint. Each stands on the plate of the one below,
-  its legs as tall as a round plus 1.5 mm (2.5 mm for cups), so its rounds' noses clear the heads
-  underneath; the bottom one stands on the floor and the top plate is flush with the rim. The box takes
-  the first tier deep enough, or goes taller than tier 4 on the same footprint; a custom box says how deep
-  it has to be. Compartment trays and open bins stack too, sharing the depth.
+- **Layers**: up to four trays stacked in the same footprint, each standing on the corners of the one
+  below, so the weight goes straight down the corner legs to the floor. By default every tray is the
+  same, with legs as tall as a round plus 1.5 mm (2.5 mm for cups) so its rounds' noses clear the heads
+  underneath: any tray goes on any layer, so the full ones can go on top and the empties to the bottom.
+  That costs about a head's height of box; "every tray the same" off makes the bottom tray shorter
+  instead. The top plate is flush with the rim. The box takes the first tier deep enough, or goes taller
+  than tier 4 on the same footprint; a custom box says how deep it has to be. Compartment trays and open
+  bins stack too, sharing the depth. A fixed ledge at each level can't work with trays that are all the
+  same (a stop that catches one at the middle would catch the next on its way down), so instead:
+- **Click stops**: a 0.5 mm bump in the box's end walls by each corner, 3 mm above each layer's feet,
+  catches the groove round the tray's feet. A tray clicks past the stops above its layer and stays put at
+  its own. The bottom stop is where the original box has its bump, so its trays click into ours.
+- **Finger holes**: a 20 x 12 mm hole through the plate at each end of an ammo tray, with room under it
+  to hook a finger under the end of the plate (the end walls are only plate deep there). On when trays
+  are stacked, or always, or never; they take about three rings at each end.
 - "Pick the box for me" finds the smallest standard box for a number of rounds in one layer, else in the
   fewest stacked layers, or sizes a custom one.
 - Text on the lid, inlaid or engraved, as for the hinged case. Links (`#flush=`) open a design.
+- The viewer can cut any model open ("Section", lengthwise or crosswise, either half, anywhere along it;
+  the cut faces show solid in a darker shade) and lift stacked trays out above the box ("Spread trays").
 - `GET /api/flushbox`: sizes, tiers and calibers. `POST /api/flushbox/fit` {caliber, count}: the box.
   `POST /api/flushbox` {box: {...}, preview: true}: meshes and notes; without preview, a zip of STEP and
   STL for the base, the lid (top down), the latch, each bin, the lid's letters and a two-part 3MF.

@@ -164,7 +164,7 @@ def test_wide_tray_builds_with_its_support():
 
 
 def test_stacked_layers_grow_the_box_and_clear_each_other():
-    b = F.FlushBox(size="single", tier=1, bins="ammo", caliber="9mm", layers=2)
+    b = F.FlushBox(size="single", tier=1, bins="ammo", caliber="9mm", layers=2, swap=False)
     m = F.build(b)
     assert tuple(m["outer"]) == (76, 165, 70) and b.tier == 4                   # tier 4 is the first deep enough
     assert [i["count"] for i in m["bins"]] == [1, 1] and len(m["bins_placed"]) == 2
@@ -177,7 +177,7 @@ def test_stacked_layers_grow_the_box_and_clear_each_other():
     name, d, ln, seat = F.cartridge(b)
     assert top.max.Z - low.max.Z == pytest.approx(F.layer_pitch(ln, seat), abs=0.01)
     assert F.layer_pitch(ln, seat) >= ln + 1.0                                   # upper noses clear the lower heads
-    assert any("2 layers, 100 rounds" in n for n in m["notes"])
+    assert any("2 layers, 88 rounds" in n for n in m["notes"])                 # finger holes take 3 rings at each end
 
 
 def test_layers_past_tier_4_and_too_shallow_custom():
@@ -190,8 +190,10 @@ def test_layers_past_tier_4_and_too_shallow_custom():
 
 
 def test_fit_rounds_stacks_layers():
-    f = F.fit_rounds("9mm", 200)
+    f = F.fit_rounds("9mm", 200, swap=False)
     assert f["layers"] >= 2 and f["holds"] >= 200 and f["size"] != "custom"
+    f = F.fit_rounds("9mm", 200)
+    assert f["layers"] >= 2 and f["holds"] >= 200
     f = F.fit_rounds("556", 200)
     assert f["holds"] >= 200
 
@@ -211,3 +213,46 @@ def test_compartment_trays_stack():
     m = F.build(F.FlushBox(size="single", tier=4, bins="cells", layers=2))
     assert m["bins"][0]["count"] == 2 and len(m["bins_placed"]) == 2
     assert vol(m["bins_placed"][0] & m["bins_placed"][1]) == 0
+
+
+def test_swappable_layers_are_all_the_same_tray():
+    """Every tray alike, so the empties can go to the bottom and the full ones on top."""
+    b = F.FlushBox(size="single", tier=1, bins="ammo", caliber="9mm", layers=3)
+    m = F.build(b)
+    name, d, ln, seat = F.cartridge(b)
+    assert [(i["name"], i["count"]) for i in m["bins"]] == [("ammo_tray", 3)]
+    assert m["bins_layer"] == [0, 1, 2]
+    zs = [t.bounding_box() for t in m["bins_placed"]]
+    pitch = zs[1].max.Z - zs[0].max.Z
+    assert pitch >= F.layer_pitch(ln, seat) - 1e-6 and zs[2].max.Z - zs[1].max.Z == pytest.approx(pitch, abs=0.01)
+    assert zs[0].min.Z == pytest.approx(F.FLOOR + 0.05, abs=0.01)              # the bottom one on the floor
+    assert zs[2].max.Z == pytest.approx(m["inner"][2] + F.FLOOR + 0.05, abs=0.01)  # the top plate flush with the rim
+    for t in m["bins_placed"]:
+        assert vol(t & m["base"]) == 0
+    for a, c in zip(m["bins_placed"], m["bins_placed"][1:]):
+        assert vol(a & c) == 0
+    assert any("any tray goes on any layer" in n for n in m["notes"])
+
+
+def test_finger_holes_and_click_stops():
+    import numpy as np
+    from build123d import Box, Sphere
+    pts, bore, od, pat = F.ammo_layout(69.5, 140.5, 10.0, "square", grips=True)
+    assert len(pts) == 44
+    assert all(F._clear_of(p, F.grip_rects(140.5), od / 2 + 1.0 - 1e-6) for p in pts)
+    tray = F.ammo_tray(69.5, 140.5, 31.0, 10.0, 29.7, 4.0, "square", grips=True)[0]
+    assert tray.is_valid and len(tray.solids()) == 1 and F.tray_grips[0]
+    yc = 140.5 / 2 - F.GRIP_EDGE - F.GRIP_D / 2
+    hole = Pos(0, yc, -1) * Box(F.GRIP_W - 4, F.GRIP_D - 4, 31 + 2, align=(F.Align.CENTER, F.Align.CENTER, F.Align.MIN))
+    assert vol(hole & tray) == 0                                               # a clear way through for a finger
+    # The click stops: a bump in each end wall by each corner, 3 mm above each layer's feet.
+    b = F.FlushBox(size="single", tier=1, bins="ammo", caliber="9mm", layers=2)
+    m = F.build(b)
+    W, L, Hb = b.dims()
+    cy = (F.FRONT + L - F.HINGE_OUT - F.BACK) / 2
+    cl = m["inner"][1]
+    for z in (F.FLOOR + 3.05, F.FLOOR + 3.05 + (Hb - F.FLOOR) / 2):
+        probe = Pos(69.5 / 2 - 5.5, cy + cl / 2 - 0.25, z) * Box(0.4, 0.4, 0.4)   # just inside the cavity wall
+        assert vol(probe & m["base"]) == pytest.approx(probe.volume, rel=1e-3)
+    assert vol(m["bins_placed"][0] & m["base"]) == 0                           # the bump sits in the feet's groove
+    assert any("click stop" in n for n in m["notes"])

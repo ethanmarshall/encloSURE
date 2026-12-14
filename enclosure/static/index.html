@@ -110,8 +110,11 @@
   #canvas > canvas { position: absolute; inset: 0; display: block; width: 100% !important; height: 100% !important; }
   #fitview { flex: 1; border: none; min-height: 300px; background: var(--view); }
   .status { position: absolute; top: 10px; left: 12px; font-size: 12px; color: var(--muted); }
-  .viewopts { position: absolute; top: 8px; right: 12px; display: flex; gap: 10px; }
+  .viewopts { position: absolute; top: 8px; right: 12px; display: flex; gap: 10px; flex-wrap: wrap; justify-content: flex-end; align-items: center; max-width: calc(100% - 24px); }
   .viewopts label.check { margin: 0; font-size: 12.5px; }
+  .viewopts .secopts { display: flex; gap: 6px; align-items: center; background: var(--panel, #fff); border: 1px solid var(--line, #d6dbe0); border-radius: 8px; padding: 3px 6px; }
+  .viewopts .secopts select { width: auto; font-size: 12px; padding: 2px 4px; height: auto; }
+  .viewopts .secopts input[type=range] { width: 130px; padding: 0; }
   .cutbar { padding: 6px 12px 0; }
   .cutbar #cutpanel { border: 1px solid var(--line, #8884); border-radius: 10px; padding: 8px 10px; margin-top: 6px; }
   .cutbar .grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
@@ -917,10 +920,12 @@
       <label class="f">Removable bins<select name="fb_bins"><option value="none">None</option><option value="ammo" selected>Ammo tray: a cup for each round</option><option value="cells">Compartment tray</option><option value="open">Open bins in mixed sizes</option></select></label>
       <label class="f" id="fb_layersl">Layers, stacked<select name="fb_layers"><option value="1">1 layer</option><option value="2">2 layers</option><option value="3">3 layers</option><option value="4">4 layers</option></select></label>
     </div>
+    <label class="check" id="fb_swapl" hidden><input type="checkbox" name="fb_swap" checked> Every tray the same, so any tray can go on any layer (the box is about a head's height taller)</label>
     <p class="hint" id="fb_layershint" hidden style="margin:0">Each tray stands on the one below, the same footprint, and the box grows taller to fit them: the first height deep enough, or taller than tier 4 if it has to be. Lift the top tray out to reach the next.</p>
     <div id="fb_ammo">
       <div class="grid">
         <label class="f">Caliber<select name="fb_cal"><option value="9mm">9mm Luger</option></select></label>
+        <label class="f">Finger holes to lift it out<select name="fb_grips"><option value="auto">When the trays are stacked</option><option value="on">Always</option><option value="off">Never (most rounds)</option></select></label>
         <label class="f">Rows<select name="fb_pat"><option value="square">Square rows</option><option value="staggered">Staggered rows</option><option value="max">Most rounds (fills the leftover space)</option></select></label>
       </div>
       <div class="grid" id="fb_calc" hidden>
@@ -1335,8 +1340,14 @@
   <iframe id="fitview" title="Fit check 3D view" hidden></iframe>
   <div class="status" id="status"></div>
   <div class="viewopts" id="viewopts">
-    <label class="check"><input id="explode" type="checkbox" checked> Lift lid</label>
-    <label class="check"><input id="showlid" type="checkbox" checked> Show lid</label>
+    <label class="check" id="explodel"><input id="explode" type="checkbox" checked> Lift lid</label>
+    <label class="check" id="showlidl"><input id="showlid" type="checkbox" checked> Show lid</label>
+    <label class="check" id="spreadl" hidden title="Lift each tray out of the box, one above the other, to see how they stack"><input id="spread" type="checkbox"> Spread trays</label>
+    <label class="check" title="Slice the model open to see inside it"><input id="secton" type="checkbox"> Section</label>
+    <span class="secopts" id="secopts" hidden>
+      <select id="secaxis" aria-label="Which way to cut"><option value="x-">Cut lengthwise</option><option value="x+">Lengthwise, other half</option><option value="z-">Cut crosswise</option><option value="z+">Crosswise, other half</option></select>
+      <input id="secpos" type="range" min="0" max="100" step="0.5" value="50" aria-label="Where to cut">
+    </span>
   </div>
   <div class="cutbar" id="cutbar" hidden>
     <button class="plain" type="button" id="cutopen" title="Pick any part of the model and get just that as STL and STEP, to print and try before printing the whole thing">Cut a test piece</button>
@@ -1935,6 +1946,7 @@ $("#gf_snap")?.addEventListener("click", () => {
 // ---------- The viewer (Z up in our frame; three.js is Y up) ----------
 const host = $("#canvas");
 const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.localClippingEnabled = true;
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 host.prepend(renderer.domElement);
 const scene = new THREE.Scene();
@@ -1973,32 +1985,78 @@ function makeView(data) {
       m.position.set(x - pb.min.x, -(pb.min.y + pb.max.y) / 2, -pb.min.z); x += pb.max.x - pb.min.x + 10; g.add(m);
     }
   }
-  // Screw-on parts (bar handles, knobs) shown where they go; the ones on the lid lift with it.
-  const onLid = [];
+  // Screw-on parts (bar handles, knobs) shown where they go; the ones on the lid lift with it. Trays in the
+  // base say which layer they're on, so they can be spread out to see how they stack.
+  const onLid = [], trays = [];
   for (const mt of data.mounted || []) {
     const m = mesh(mt.mesh, mt.color ? parseInt(mt.color.slice(1), 16) : 0x9bbf8a); m.userData.noPick = true; g.add(m);
     if (mt.host === "lid" && lid) onLid.push(m);
+    if (mt.host === "base" && mt.layer != null) trays.push({ m, layer: mt.layer });
   }
   const bb = new THREE.Box3().setFromObject(g);
-  return { group: g, lid, onLid, top: bb.max.z - bb.min.z, size: bb.getSize(new THREE.Vector3()), framed: false };
+  return { group: g, lid, onLid, trays, layers: trays.reduce((a, t) => Math.max(a, t.layer + 1), 0), top: bb.max.z - bb.min.z, size: bb.getSize(new THREE.Vector3()), framed: false };
 }
 function showView(v) {
   if (current) world.remove(current.group);
   current = v;
-  $("#viewopts").hidden = !v || !v.lid;
+  $("#viewopts").hidden = !v;
   if (!v) { cutRefresh(); return; }
-  world.add(v.group); placeLid(); cutRefresh();
+  $("#explodel").hidden = $("#showlidl").hidden = !v.lid;
+  $("#spreadl").hidden = !v.trays?.length;
+  world.add(v.group); placeLid(); sectionApply(); cutRefresh();
   if (!v.framed) {
     const r = v.size.length();
     camera.position.set(r * 1.2, r * 1.0, r * 1.4); controls.target.set(0, v.size.z / 2, 0); v.framed = true;
   }
 }
+function spreadStep() { return current?.trays?.length && $("#spread").checked ? Math.max(12, current.top * 0.3) : 0; }
 function placeLid() {
-  if (!current?.lid) return;
-  const z = $("#explode").checked ? Math.max(15, current.top * 0.5) : 0, vis = $("#showlid").checked;
+  if (!current) return;
+  const s = spreadStep();
+  for (const t of current.trays || []) t.m.position.z = (t.layer + 1) * s;     // each tray lifted out above the one below it
+  if (!current.lid) return;
+  const z = ($("#explode").checked ? Math.max(15, current.top * 0.5) : 0) + current.layers * s, vis = $("#showlid").checked;
   for (const m of [current.lid, ...(current.onLid || [])]) { m.position.z = z; m.visible = vis; }
 }
 $("#explode").onchange = () => { placeLid(); cutDraw(); }; $("#showlid").onchange = placeLid;
+function frameAll() {                                // keep the camera's direction, take in the whole model as it now stands
+  if (!current) return;
+  current.group.updateMatrixWorld(true);
+  const bb = new THREE.Box3().setFromObject(current.group), c = bb.getCenter(new THREE.Vector3()), r = bb.getSize(new THREE.Vector3()).length();
+  const dir = camera.position.clone().sub(controls.target).normalize();
+  controls.target.copy(c); camera.position.copy(c.clone().add(dir.multiplyScalar(r * 1.7)));
+}
+$("#spread").onchange = () => { placeLid(); cutDraw(); frameAll(); sectionApply(); };
+// ---------- Section: slice the model open with a clipping plane; the cut faces show solid, in a darker shade ----------
+const secPlane = new THREE.Plane(new THREE.Vector3(-1, 0, 0), 0);
+function sectionMeshes() {
+  const out = [];
+  current?.group.traverse(o => { if (o.isMesh && !o.userData.isCap && o !== cutter.box && o.parent !== cutter.box) out.push(o); });
+  return out;
+}
+function sectionApply() {
+  if (!current) return;
+  const on = $("#secton").checked;
+  $("#secopts").hidden = !on;
+  for (const m of sectionMeshes()) {
+    const want = on ? [secPlane] : [];
+    if ((m.material.clippingPlanes || []).length !== want.length) { m.material.clippingPlanes = want; m.material.needsUpdate = true; }
+    if (on && !m.userData.cap && !m.material.transparent) {
+      const cap = new THREE.Mesh(m.geometry, new THREE.MeshBasicMaterial({ color: m.material.color.clone().multiplyScalar(0.55), side: THREE.BackSide, clippingPlanes: [secPlane] }));
+      cap.userData.isCap = cap.userData.noPick = true; cap.raycast = () => {};
+      m.add(cap); m.userData.cap = cap;
+    }
+    if (m.userData.cap) m.userData.cap.visible = on;
+  }
+  if (!on) return;
+  // The view's frame is Z up inside a group turned to three.js's Y up: its X is the world's X, its Y the world's -Z.
+  current.group.updateMatrixWorld(true);
+  const bb = new THREE.Box3().setFromObject(current.group), ax = $("#secaxis").value, t = +$("#secpos").value / 100;
+  const lo = ax[0] === "x" ? bb.min.x : bb.min.z, hi = ax[0] === "x" ? bb.max.x : bb.max.z, at = lo + (hi - lo) * t, keepLow = ax[1] === "-";
+  secPlane.normal.set(ax[0] === "x" ? (keepLow ? -1 : 1) : 0, 0, ax[0] === "z" ? (keepLow ? -1 : 1) : 0);
+  secPlane.constant = keepLow ? at : -at;
+}
+$("#secton").onchange = sectionApply; $("#secaxis").onchange = sectionApply; $("#secpos").oninput = sectionApply;
 function empty(text) { $("#empty").hidden = !text; $("#empty").textContent = text || ""; }
 
 // ---------- Cut a test piece: box in any part of the model on screen and export just that ----------
@@ -2766,7 +2824,7 @@ async function readEnclosure() {
 }
 $("#readbtn").onclick = readEnclosure;
 $("#pcbbtn").onclick = () => pcbText && saveBlob(new Blob([pcbText], { type: "text/plain" }), `${pcbName}_board.kicad_pcb`);
-function showFitView(on) { $("#fitview").hidden = !on; host.hidden = on; $("#viewopts").hidden = on || !current?.lid; }
+function showFitView(on) { $("#fitview").hidden = !on; host.hidden = on; $("#viewopts").hidden = on || !current; }
 fitform.addEventListener("submit", async ev => {
   ev.preventDefault();
   let fd; try { fd = fitData(true); } catch (e) { report.replaceChildren(msg("err", e.message)); return; }
@@ -3131,8 +3189,9 @@ function fbSync() {
   $("#fb_ammo").hidden = bins !== "ammo"; $("#fb_cells").hidden = bins !== "cells"; $("#fb_open").hidden = bins !== "open";
   $("#fb_scoopl").hidden = !(bins === "cells" || bins === "open");
   $("#fb_layersl").hidden = bins === "none"; $("#fb_layershint").hidden = bins === "none" || e.fb_layers.value === "1";
+  $("#fb_swapl").hidden = bins !== "ammo" || e.fb_layers.value === "1";
   $("#fb_layershint").textContent = bins === "ammo"
-    ? "Each tray stands on the plate of the one below, in the same footprint, spaced so its rounds clear the heads underneath. The box grows taller to fit them: the first height deep enough, or taller than tier 4 if it has to be. Lift the top tray out to reach the next."
+    ? "Each tray stands on the corners of the one below, in the same footprint, spaced so its rounds clear the heads underneath, and clicks into a stop at its layer. The box grows taller to fit them: the first height deep enough, or taller than tier 4 if it has to be. Lift the top tray out by its finger holes to reach the next."
     : "The trays share the box's depth, each standing on the one below. Pick a taller height for deeper trays.";
   $("#fb_calc").hidden = e.fb_cal.value !== "custom";
 }
@@ -3141,7 +3200,7 @@ function fbBody() {
   const e = shapeform.elements, n = k => Math.round(num(e[k].value) || 0);
   return { size: e.fb_size.value, tier: +e.fb_tier.value, inside: [len(e.fb_cw), len(e.fb_cl), len(e.fb_ch)], bins: e.fb_bins.value,
     caliber: e.fb_cal.value, case_d: len(e.fb_cd), case_len: len(e.fb_clen), pattern: e.fb_pat.value,
-    layers: bins_layers(e),
+    layers: bins_layers(e), swap: e.fb_swap.checked, grips: e.fb_grips.value,
     cells: [n("fb_cx"), n("fb_cy")], open_grid: [n("fb_ox"), n("fb_oy")], open_bins: e.fb_ob.value.trim(), scoop: e.fb_scoop.checked,
     lid_text: e.fb_lt.value, lid_font: e.fb_lf.value, lid_text_style: e.fb_ls.value, lid_text_size: len(e.fb_lsz) };
 }
@@ -3151,6 +3210,7 @@ function fbApply(b) {
   if (b.inside) { L("fb_cw", b.inside[0]); L("fb_cl", b.inside[1]); L("fb_ch", b.inside[2]); }
   if (b.bins) e.fb_bins.value = b.bins;
   if (b.layers) e.fb_layers.value = String(b.layers);
+  if (b.swap != null) e.fb_swap.checked = !!b.swap; if (b.grips) e.fb_grips.value = b.grips;
   if (b.caliber) { if (![...e.fb_cal.options].some(o => o.value === b.caliber)) e.fb_cal.append(h("option", { value: b.caliber }, b.caliber)); e.fb_cal.value = b.caliber; }
   L("fb_cd", b.case_d || null); L("fb_clen", b.case_len || null); if (b.pattern) e.fb_pat.value = b.pattern;
   if (b.cells) { e.fb_cx.value = b.cells[0]; e.fb_cy.value = b.cells[1]; }
@@ -3191,7 +3251,8 @@ async function openFlushLink() {
 $("#fbfit").onclick = () => busy($("#fbfit"), "Working it out...", async () => {
   const e = shapeform.elements;
   const res = await fetch("api/flushbox/fit", { method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ caliber: e.fb_cal.value, count: +e.fb_count.value, case_d: len(e.fb_cd), case_len: len(e.fb_clen), pattern: e.fb_pat.value }) });
+    body: JSON.stringify({ caliber: e.fb_cal.value, count: +e.fb_count.value, case_d: len(e.fb_cd), case_len: len(e.fb_clen), pattern: e.fb_pat.value,
+                           swap: e.fb_swap.checked, grips: e.fb_grips.value }) });
   if (!res.ok) { $("#fb_fitnote").textContent = await errorOf(res); return; }
   const f = await res.json();
   if (f.size === "custom") fbApply({ size: "custom", inside: f.inside, layers: f.layers || 1 });
