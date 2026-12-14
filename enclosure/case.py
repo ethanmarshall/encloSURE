@@ -20,7 +20,7 @@ import math
 from dataclasses import dataclass
 from pathlib import Path
 
-from build123d import Align, Box, Cylinder, Polygon, Plane, Pos, Rot, RectangleRounded, Sphere, chamfer, extrude, fillet, Axis
+from build123d import Align, Box, Compound, Cylinder, Polygon, Plane, Pos, Rot, RectangleRounded, Sphere, chamfer, extrude, fillet, Axis
 
 LIP_H = 2.4        # the lip stands this far above the shoulder
 LIP_GAP = 0.25     # between the lip and the lid's rebate, each side
@@ -827,10 +827,22 @@ def grid_size(cols: int, rows: int) -> tuple[float, float]:
 
 
 def _join(parts):
-    out = parts[0]
-    for q in parts[1:]:
-        out = out + q
-    return out
+    """Separate solids kept together as one part without fusing them (they don't touch): a boolean union
+    of dozens of text labels takes a minute and changes nothing."""
+    return parts[0] if len(parts) == 1 else Compound(children=list(parts))
+
+
+def text_fit(text: str, font: str, room: tuple[float, float]) -> float:
+    """The capital height lid_text would fit `text` to `room` at, without building the solid."""
+    lines = [t for t in str(text).splitlines()]
+    while lines and not lines[-1].strip():
+        lines.pop()
+    path, cap = _cad_font(font)
+    g = _text_polys(lines, path, 10.0 / cap, 10.0 * 1.45)
+    if g is None or g.is_empty:
+        raise ValueError("no letters this font can draw")
+    x0, y0, x1, y1 = g.bounds
+    return min(16.0, 10.0 * min(room[0] / (x1 - x0), room[1] / (y1 - y0)))
 
 
 def build(c: Case) -> dict:
@@ -1016,6 +1028,7 @@ def build(c: Case) -> dict:
         wall_h = div_top - fl
         tw = plan["wall"]
         said = []
+        t_add, l_add = [], []
         CM = (Align.CENTER, Align.CENTER, Align.MIN)
 
         swap = bool(plan.get("swap"))
@@ -1053,14 +1066,14 @@ def build(c: Case) -> dict:
             if band not in seen_band:
                 seen_band.add(band)
                 if ya > 0.01:                     # the wall between this row and the one behind it
-                    tray += slab(0, PL, ya - tw, ya)
+                    t_add.append(slab(0, PL, ya - tw, ya))
             elif xa > 0.01:                       # the wall between this section and the last in its row
-                tray += slab(xa - tw, xa, ya, min(yb, PD))
+                t_add.append(slab(xa - tw, xa, ya, min(yb, PD)))
             yb = min(yb, PD)
             xm = (xa + xb) / 2
             if e["kind"] == "space":
                 if e["dep"] - e["across"] > 3:    # shallower than its row: a wall in front keeps the thing from sliding
-                    tray += slab(xa, xb, ya + e["across"], ya + e["across"] + tw)
+                    t_add.append(slab(xa, xb, ya + e["across"], ya + e["across"] + tw))
                 if e.get("notch"):
                     notches.append(e)
                 a, b = (e["y"], e["x"]) if e["turned"] else (e["x"], e["y"])
@@ -1097,7 +1110,7 @@ def build(c: Case) -> dict:
                     X, Y = pt(x_at + e["slot_w"] / 2 - (1.5 if e["count"] else 0.0), yc)
                     sw_, sl_ = e["slot_w"], min(e["slot_l"], e["dep"] - 3.0)
                     block -= Pos(X, Y, top_z - slot_deep) * Box(sl_ if swap else sw_, sw_ if swap else sl_, slot_deep + 1, align=CM)
-                tray += block
+                t_add.append(block)
                 (Xa, Ya), (Xb, Yb) = pt(xa, ya), pt(xb, yb)
                 tests.append((e["name"], min(Xa, Xb), max(Xa, Xb), min(Ya, Yb), max(Ya, Yb), max(deep if e["count"] else 0.0, slot_deep) + 2.0))
                 said.append(f"{e['name']}: a solid block {dims(round(e['len'], 2), round(e['dep'], 2))} mm, level with the top of the tray ({bh:g} mm)"
@@ -1114,15 +1127,15 @@ def build(c: Case) -> dict:
                     left -= n_here
                     xr = xa + r_ * (e["cell_len"] + tw)
                     if r_:
-                        tray += slab(xr - tw, xr, ya, yb)
+                        t_add.append(slab(xr - tw, xr, ya, yb))
                         if ribbed:
-                            lid += rib(xr - tw, xr, ya, yb)
+                            l_add.append(rib(xr - tw, xr, ya, yb))
                     cw = (e["dep"] - (n_here - 1) * tw) / n_here
                     for k in range(1, n_here):
                         yk = ya + k * (cw + tw)
-                        tray += slab(xr, xr + e["cell_len"], yk - tw, yk)
+                        t_add.append(slab(xr, xr + e["cell_len"], yk - tw, yk))
                         if ribbed:
-                            lid += rib(xr, xr + e["cell_len"], yk - tw, yk)
+                            l_add.append(rib(xr, xr + e["cell_len"], yk - tw, yk))
                     sizes_.append((n_here, cw))
                     for k in range(n_here):
                         (X0, Y0), (X1, Y1) = pt(xr, ya + k * (cw + tw)), pt(xr + e["cell_len"], ya + k * (cw + tw) + cw)
@@ -1138,7 +1151,7 @@ def build(c: Case) -> dict:
                                 continue
                             ramp = Box(X1 - X0 + 0.02, sr, sr, align=(Align.CENTER, Align.MIN, Align.MIN))
                             ramp -= Pos(0, sr, sr) * (Rot(0, 90, 0) * Cylinder(sr, X1 - X0 + 2, align=(Align.CENTER, Align.CENTER, Align.CENTER)))
-                            tray += Pos((X0 + X1) / 2, Y0 - 0.01, fl - 0.01) * ramp
+                            t_add.append(Pos((X0 + X1) / 2, Y0 - 0.01, fl - 0.01) * ramp)
                             scooped = sr
                 ledges, tape = 0, e.get("tape") or 0.0
                 labs = e.get("labels") or []
@@ -1156,7 +1169,7 @@ def build(c: Case) -> dict:
                         if hh + LEDGE_LIP > wall_h - 1.5 or hh > (Y1 - Y0) * 0.6 or hh + (scooped or 0.0) > (Y1 - Y0) - 2:
                             checks.append(f"{e['name']}: no label ledge for {tape:g} mm tape, the compartments are too small for it")
                             break
-                        tray += Pos(X0, Y1 + 0.05, zt) * extrude(prof, amount=X1 - X0)
+                        t_add.append(Pos(X0, Y1 + 0.05, zt) * extrude(prof, amount=X1 - X0))
                         ledges += 1
                         bi = boxes.index((X0, X1, Y0, Y1))
                         if bi in lab_of:
@@ -1164,13 +1177,13 @@ def build(c: Case) -> dict:
                             label_jobs.append((e["name"], lab_of[bi], X0, X1, Y1, zt, hh, tape))
                 if ribbed:                        # and over the walls round the compartments, where they are not the case's own
                     if ya > 0.01:
-                        lid += rib(max(0.0, xa - tw), min(PL, xb + tw), ya - tw, ya)
+                        l_add.append(rib(max(0.0, xa - tw), min(PL, xb + tw), ya - tw, ya))
                     if yb < PD - 0.01:
-                        lid += rib(max(0.0, xa - tw), min(PL, xb + tw), yb, yb + tw)
+                        l_add.append(rib(max(0.0, xa - tw), min(PL, xb + tw), yb, yb + tw))
                     if xa > 0.01:
-                        lid += rib(xa - tw, xa, ya, yb)
+                        l_add.append(rib(xa - tw, xa, ya, yb))
                     if xb < PL - 0.01:
-                        lid += rib(xb, xb + tw, ya, yb)
+                        l_add.append(rib(xb, xb + tw, ya, yb))
                     lid_ribs_over.append(e["name"])
                 same = len({round(cw, 1) for _, cw in sizes_}) == 1
                 a_, b_ = (e["per_row"], cols) if swap else (cols, e["per_row"])
@@ -1192,6 +1205,11 @@ def build(c: Case) -> dict:
             last_end[band] = xb
         # Finger notches: the wall in front of a thing cut down for some of its length, so a finger in the
         # compartment in front can get under the thing's edge or its lid.
+        # All the walls, ramps and shelves added in one go: one boolean, not one per wall.
+        if t_add:
+            tray = tray.fuse(*t_add).clean()
+        if l_add:
+            lid = lid.fuse(*l_add).clean()
         for e in notches:
             y_wall = e["y0"] + (e["across"] if e["dep"] - e["across"] > 3 else e["dep"])
             if y_wall > PD - 0.5:
@@ -1346,7 +1364,7 @@ def build(c: Case) -> dict:
             fits = []
             for name, text, X0, X1, Y1, zt, hh, tape in label_jobs:
                 try:
-                    fits.append(lid_text(text, font, 0.0, (X1 - X0 - 2.0, tape - 1.5), LABEL_RAISE)[1])
+                    fits.append(text_fit(text, font, (X1 - X0 - 2.0, tape - 1.5)))
                 except ValueError:
                     pass
             size = min(fits) if fits else 3.0
