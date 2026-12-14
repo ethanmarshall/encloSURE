@@ -562,13 +562,12 @@ the box's own outline, and removable bins to drop in.
   on the short ends as on the real cans: a half .30 cal can (3.25 x 10.25 in, 3.625 in to the seam, the
   lid on top of that), a .30 cal (M19A1) size 98 x 276 x 178 mm and a .50 cal (M2A1) size 152 x 299 x
   181 mm closed; all fit a 330 x 320 mm bed. Or any inside size.
-- **Handles**: a recessed hand hold in each side wall (the ends carry the hinge and latch), so nothing
-  sticks out: an 84 mm pocket just under the seam, 15 mm deep, whose top is a lip sloping up into the wall
-  at 45 degrees. Fingers go in and up behind it, so the pull draws them in rather than out, and it prints
-  without supports. The wall thickens to 18 mm inside around each pocket, and the ammo trays have a matching
-  notch in each side (it costs the rings there: about 20 a tray in the half .30 cal can). The weight goes
-  into the side walls, not the hinge or latch. Ammo-can sizes get them by default, with "as many layers as
-  fit" and "most rounds" rows.
+- **Handles**: a bolt-on handle for each end, held by four 6 mm dowels (steel dowel pins, or printed ones
+  standing up): a plate against the end, an arm each side and a grip bar 37 mm out with room for the
+  fingers. The dowels go 7 mm into the front wall and into the solid outer hinge pillars at the back, below
+  the latch's finger recess; the handles go on after the lid (the back one sits where the lid passes as it
+  slides onto the hinge), the open lid clears them, and they come off for storage, the dowels staying in
+  the box. Both ends take the same part. They need about 60 mm to the seam.
 - **Bins**: an ammo tray made the way the original's are, and used the same way up: a 3 mm plate on top,
   flush with the rim, with a chamfered hole for each round; a 0.6 mm ring hanging below each hole that
   narrows 0.75 mm over its last 5 mm; a low web frame under the plate; and four corner legs it stands on
@@ -590,15 +589,13 @@ the box's own outline, and removable bins to drop in.
   keeps whichever holds more.
 - **Layers**: up to six trays stacked in the same footprint (or as many as fit), all alike, so any tray
   goes on any layer: the full ones on top, the empties at the bottom, or a full one in place of an empty.
-  A stacking tray's rings run on down as tubes to its feet, just long enough for its rounds' noses; posts
-  at its corners stand up from the plate, just taller than its rounds' heads, and the next tray stands on
-  them, so the weight goes straight down the corners and no height is lost: each layer takes a round's
-  length plus about 1.5 mm. The top tray's posts reach up into the lid, which holds the stack down. They
-  print legs down, plate up (the plate bridges between the tubes, and its edge has a 45 degree underside).
-  The box takes the first tier deep enough, or goes taller than tier 4 on the same footprint; a custom box
-  says how deep it has to be. Compartment trays and open bins stack too, sharing the depth. A fixed ledge at
-  each level can't work with trays that are all the same (a stop that catches one at the middle would catch
-  the next on its way down), so instead:
+  Between each tray and the next is a spacer frame, a 2.4 mm wall round the edge of the plate below (clear
+  of its rounds' heads), just taller than the heads; the tray above stands on it, so the weight goes down
+  the corners and no height is lost (each layer takes a round's length plus about 1.5 mm), and nothing
+  sticks up from the top tray, whose plate is flush with the rim. The box takes the first tier deep enough,
+  or goes taller than tier 4 on the same footprint; a custom box says how deep it has to be. Compartment
+  trays and open bins stack too, sharing the depth. A fixed ledge at each level can't work with trays that
+  are all the same (a stop that catches one at the middle would catch the next on its way down), so instead:
 - **Click stops**: a 0.5 mm bump in the box's end walls by each corner, 3 mm above each layer's feet,
   catches the groove round the tray's feet. A tray clicks past the stops above its layer and stays put at
   its own. The bottom stop is where the original box has its bump, so its trays click into ours.

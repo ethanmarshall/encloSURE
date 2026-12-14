@@ -693,7 +693,7 @@ def flushbox_fit(body: dict):
         return fb.fit_rounds(str(body.get("caliber") or "9mm"), int(body.get("count") or 50), float(body.get("case_d") or 0),
                              float(body.get("case_len") or 0), pat, bool(body.get("swap", True)),
                              str(body.get("grips") or "auto") if str(body.get("grips") or "auto") in ("auto", "on", "off") else "auto",
-                             "holds" if body.get("handles") in ("holds", "sides") else "none")
+                             "ends" if body.get("handles") in ("ends", "holds", "sides") else "none")
     except (ValueError, TypeError) as e:
         _bad(e)
 
@@ -717,6 +717,7 @@ def flush_box(body: dict):
                                    "mounted": [{"name": f"latch_{i + 1}", "host": "lid", "mesh": enc(t)} for i, t in enumerate(m["tabs"])]
                                    + [{"name": f"bin_{i + 1}", "host": "base", "color": "#5aa58a", "layer": m["bins_layer"][i] if i < len(m["bins_layer"]) else 0, "mesh": enc(t)}
                                       for i, t in enumerate(m["bins_placed"])]
+                                   + [{"name": f"handle_{i + 1}", "host": "base", "color": "#c9a46a", "mesh": enc(t)} for i, t in enumerate(m["handles"])]
                                    + ([{"name": "lid_text", "host": "lid", "color": "#f4f4f0", "mesh": enc(m["letters"])}] if m["letters"] is not None else []),
                                    "inserts": [{"name": i["name"], "count": i["count"], "size": i["size"]} for i in m["bins"]],
                                    "inner": m["inner"], "outer": m["outer"], "tier": int(b.tier)})
