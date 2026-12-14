@@ -686,7 +686,11 @@ def flushbox_fit(body: dict):
     """The smallest standard box (or a custom one) for this many rounds."""
     from . import flushbox as fb
     try:
-        return fb.fit_rounds(str(body.get("caliber") or "9mm"), int(body.get("count") or 50), float(body.get("case_d") or 0), float(body.get("case_len") or 0))
+        pat = str(body.get("pattern") or "square")
+        if pat not in ("square", "staggered", "auto", "max"):
+            raise ValueError("pattern: square, staggered, auto or max")
+        return fb.fit_rounds(str(body.get("caliber") or "9mm"), int(body.get("count") or 50), float(body.get("case_d") or 0),
+                             float(body.get("case_len") or 0), pat)
     except (ValueError, TypeError) as e:
         _bad(e)
 

@@ -107,3 +107,28 @@ def test_rounds_clear_the_lid_only_in_a_tall_enough_box(cal, tier, ok):
     assert (stand <= F.LID_H - F.FLOOR - 0.5) == ok
     if seat is not None:
         assert F.TIERS[tier] - F.FLOOR - hr - seat >= 0.49 or not ok          # the nose clears the floor
+
+
+def test_latch_sockets_stay_in_the_pocket_side_walls():
+    """The catch and pivot sockets mustn't dig into the solid wall behind the latch pocket."""
+    from build123d import Box, Align
+    b = F.FlushBox(size="single", tier=1)
+    m = F.build(b)
+    W, L, Hb = b.dims()
+    behind = Pos(0, F.POCKET_D + 0.3, F.FLOOR + 1) * Box(C.TAB_W - 1, F.FRONT - F.POCKET_D - 0.6, Hb - F.FLOOR - 2, align=(Align.CENTER, Align.MIN, Align.MIN))
+    assert vol(behind & m["base"]) == pytest.approx(behind.volume, rel=1e-3)
+    lid_behind = Pos(0, F.POCKET_D + 0.3, Hb + 1) * Box(C.TAB_W - 1, F.FRONT - F.POCKET_D - 0.6, F.LID_H - F.FLOOR - 2, align=(Align.CENTER, Align.MIN, Align.MIN))
+    assert vol(lid_behind & m["lid"]) == pytest.approx(lid_behind.volume, rel=1e-3)
+
+
+def test_most_rounds_packs_more_without_overlap():
+    import numpy as np
+    from scipy.spatial.distance import pdist
+    sq = F.ammo_layout(145.5, 140.5, 10.0, "square")
+    mx = F.ammo_layout(145.5, 140.5, 10.0, "max")
+    assert len(mx[0]) > len(sq[0]) * 1.1
+    P = np.array(mx[0])
+    assert pdist(P).min() >= mx[2] + 0.8 - 1e-6
+    room_x, room_y = 145.5 - 6, 140.5 - 2 * (F.END_WALL + 1)
+    assert (np.abs(P[:, 0]) <= room_x / 2 - mx[2] / 2 + 1e-6).all() and (np.abs(P[:, 1]) <= room_y / 2 - mx[2] / 2 + 1e-6).all()
+    assert F.fit_rounds("9mm", 108, pattern="max")["holds"] >= 108

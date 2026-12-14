@@ -553,7 +553,8 @@ the box's own outline, and removable bins to drop in.
   are rounded about the axis, so the lid opens past 170 degrees without touching the base.
 - **Latch**: the hinged case's latch tab (pivot balls, sprung arms with catch balls, finger lip), flush
   in a pocket across the seam: it pivots in sockets in the lid's pocket walls and its catches click into
-  sockets in the base's, set 0.45 mm low so it pulls the lid down. A finger recess sits under it.
+  sockets in the base's, set 0.45 mm low so it pulls the lid down. Each socket is cut only into its own
+  side wall. The base's half of the pocket runs on below the tab and ends round, for a fingertip.
 - **Seam**: a bead on the base's rim into a groove in the lid's.
 - **Sizes**: single 76 x 165, double 152 x 165, mini 76 x 94 mm outside, base heights 26, 36, 46 or
   56 mm to the seam (tiers 1 to 4) and a 14 mm lid: the outside and the inside (70 x 141 mm a module)
@@ -566,8 +567,10 @@ the box's own outline, and removable bins to drop in.
   narrow end (on the bullet for a pistol round, the shoulder for a bottlenecked one) or, if its rim is at
   the top, slides down to the floor. Rings are at least half the round long and long enough that its head
   stands about 10 mm above the plate, short of the floor; it warns when the heads would hit the lid. Square
-  rows spread evenly (50 x 9mm in a single), staggered if asked; 17 calibers or a round's size. It prints
-  plate down. Or a compartment tray, or open bins in mixed sizes on a grid.
+  rows spread evenly (50 x 9mm in a single), staggered rows, or "most rounds": square and staggered grids
+  both ways round and a hex grid set into a corner, each topped up by dropping more rings into the space
+  left (a fine scan, corner first), keeping whichever holds most (130 x 9mm in a double, against 110 in
+  square rows). 17 calibers or a round's size. It prints plate down. Or a compartment tray, or open bins in mixed sizes on a grid.
   "Pick the box for me" finds the smallest standard box for a number of rounds, or sizes a custom one.
 - Text on the lid, inlaid or engraved, as for the hinged case. Links (`#flush=`) open a design.
 - `GET /api/flushbox`: sizes, tiers and calibers. `POST /api/flushbox/fit` {caliber, count}: the box.

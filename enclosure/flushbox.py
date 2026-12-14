@@ -76,7 +76,7 @@ class FlushBox:
     caliber: str = "9mm"                 # a CALIBERS key, or "custom" with case_d and case_len
     case_d: float = 0.0
     case_len: float = 0.0
-    pattern: str = "square"              # ammo rings: square | staggered | auto (whichever holds more)
+    pattern: str = "square"              # ammo rings: square | staggered | auto (whichever of those holds more) | max (most rounds)
     cells: tuple = (2, 4)                # compartment tray: across, along
     scoop: bool = True                   # compartment and open bins: a rounded front inside
     open_grid: tuple = (2, 4)            # open bins: grid cells across, along
@@ -159,6 +159,11 @@ def ammo_layout(iw: float, il: float, d: float, pattern: str = "square"):
     od = bore + 2 * RING_WALL
     gap = 0.8
     room_x, room_y = iw - 2 * 3.0, il - 2 * (END_WALL + 1.0)
+    if pattern == "max":
+        pts = _pack_max(room_x, room_y, od, gap)
+        if not pts:
+            raise ValueError(f"no room for a {d:g} mm round in a {iw:.0f} x {il:.0f} mm tray")
+        return pts, bore, od, "packed for the most"
     best = None
     for pat in (("square", "staggered") if pattern == "auto" else (pattern,)):
         pts = []
@@ -190,6 +195,63 @@ def ammo_layout(iw: float, il: float, d: float, pattern: str = "square"):
     return best[0], bore, od, best[1]
 
 
+def _pack_max(room_x: float, room_y: float, od: float, gap: float) -> list[tuple[float, float]]:
+    """As many circles od across as fit in room_x x room_y, at least gap apart: square and staggered
+    grids both ways round, and a hex grid set into a corner, each topped up by dropping more circles into
+    whatever space is left (scanning it finely, nearest the corner first); the one that holds most wins."""
+    import numpy as np
+    from scipy.spatial import cKDTree
+    D = od + gap
+    x0, x1, y0, y1 = -room_x / 2 + od / 2, room_x / 2 - od / 2, -room_y / 2 + od / 2, room_y / 2 - od / 2
+    if x1 < x0 - 1e-9 or y1 < y0 - 1e-9:
+        return []
+    step = max(0.2, od / 40)
+    gx, gy = np.meshgrid(np.arange(x0, x1 + 1e-9, step), np.arange(y0, y1 + 1e-9, step))
+    cand = np.column_stack([gx.ravel(), gy.ravel()])
+    tree = cKDTree(cand)
+
+    def top_up(pts):
+        free = np.ones(len(cand), bool)
+        for p in pts:
+            free[tree.query_ball_point(p, D - 1e-6)] = False
+        out = list(pts)
+        order = np.lexsort((cand[:, 0], cand[:, 1]))
+        for i in order:
+            if free[i]:
+                out.append(tuple(cand[i]))
+                free[tree.query_ball_point(cand[i], D - 1e-6)] = False
+        return out
+
+    def hexgrid(rows_along_x: bool, anchored: bool):
+        a, b = (room_x, room_y) if rows_along_x else (room_y, room_x)
+        dy = D * math.sqrt(3) / 2
+        n_rows = int((b - od) // dy) + 1
+        pts = []
+        for j in range(n_rows):
+            off = D / 2 if j % 2 else 0.0
+            n = int((a - od - off) // D) + 1
+            for i in range(n):
+                u = -a / 2 + od / 2 + off + i * D
+                v = -b / 2 + od / 2 + j * dy
+                pts.append((u, v) if rows_along_x else (v, u))
+        if not anchored and pts:
+            xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+            mx, my = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
+            pts = [(x - mx, y - my) for x, y in pts]
+        return pts
+
+    nx, ny = int((room_x - od) // D) + 1, int((room_y - od) // D) + 1
+    square = [(-room_x / 2 + od / 2 + i * D, -room_y / 2 + od / 2 + j * D) for j in range(ny) for i in range(nx)]
+    best = []
+    for start in (square, hexgrid(True, True), hexgrid(False, True), []):
+        got = top_up(start)
+        if len(got) > len(best):
+            best = got
+    xs, ys = [p[0] for p in best], [p[1] for p in best]
+    mx, my = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
+    return [(x - mx, y - my) for x, y in best]
+
+
 def ring_fit(ln: float, seat: float | None, h: float) -> tuple[float, float]:
     """How long the rings hang below the plate (plate included), and how far the rounds' heads then stand
     above the plate. The tray sits plate up, flush with the rim; a round goes in nose first and rests on
@@ -203,7 +265,7 @@ def ring_fit(ln: float, seat: float | None, h: float) -> tuple[float, float]:
     return hr, ln - hr - seat
 
 
-def fit_rounds(caliber: str, count: int, case_d: float = 0, case_len: float = 0) -> dict:
+def fit_rounds(caliber: str, count: int, case_d: float = 0, case_len: float = 0, pattern: str = "square") -> dict:
     """The smallest standard box (by volume) whose ammo tray holds `count` rounds with the lid shut."""
     probe = FlushBox(bins="ammo", caliber=caliber, case_d=case_d, case_len=case_len)
     name, d, ln, seat = cartridge(probe)
@@ -215,7 +277,7 @@ def fit_rounds(caliber: str, count: int, case_d: float = 0, case_len: float = 0)
             if stand > LID_H - FLOOR - 0.5:                  # the rounds' heads must clear the lid
                 continue
             try:
-                n = len(ammo_layout(iw, il, d, "square")[0])
+                n = len(ammo_layout(iw, il, d, pattern)[0])
             except ValueError:
                 continue
             if n >= count and (best is None or W * L * (Hb + LID_H) < best["volume"]):
@@ -227,7 +289,7 @@ def fit_rounds(caliber: str, count: int, case_d: float = 0, case_len: float = 0)
         for cw in (70.0, 146.0, 222.0):
             for cl in range(40, 381, 5):
                 try:
-                    n = len(ammo_layout(cw - 2 * PLAY, cl - 2 * PLAY, d, "square")[0])
+                    n = len(ammo_layout(cw - 2 * PLAY, cl - 2 * PLAY, d, pattern)[0])
                 except ValueError:
                     continue
                 if n >= count:
@@ -303,7 +365,7 @@ def ammo_tray(iw: float, il: float, h: float, d: float, ln: float, seat: float |
     body += Pos(0, 0, hr - neck) * extrude(rings_o, amount=neck, taper=taper)
     # The web frame: thin walls between the outer rings and the next ones in, 60% of the rings' height.
     xs, ys = sorted({round(x, 3) for x, _ in pts}), sorted({round(y, 3) for _, y in pts})
-    if len(xs) >= 3 and len(ys) >= 3:
+    if pat == "square" and len(xs) >= 3 and len(ys) >= 3:
         wx, wy = (xs[0] + xs[1]) / 2, (ys[0] + ys[1]) / 2
         wh = 0.6 * hr
         frame = Sketch() + [Pos(s_ * wx, 0) * Rectangle(0.8, 2 * abs(wy)) for s_ in (-1, 1)] + [Pos(0, s_ * wy) * Rectangle(2 * abs(wx), 0.8) for s_ in (-1, 1)]
@@ -408,16 +470,19 @@ def build(b: FlushBox) -> dict:  # noqa: C901
     for xc in groups(W):
         px0, px1 = xc - hw - C.SIDE, xc + hw + C.SIDE
         lid -= Pos(xc, -1, Hb - 0.5) * Box(px1 - px0, POCKET_D + 1, LID_H + 2, align=(Align.CENTER, Align.MIN, Align.MIN))
-        base -= Pos(xc, -1, zp - end - 0.6) * Box(px1 - px0, POCKET_D + 1, top, align=(Align.CENTER, Align.MIN, Align.MIN))
-        # A finger recess under the tab's free end, to flick it open.
+        # The base's half of the pocket runs on below the tab's free end and ends in a round bottom, so a
+        # fingertip gets under the tab to flick it open.
         fz = zp - end - 0.6
-        rec_h = min(7.0, fz - FLOOR - 1.0)
-        if rec_h > 2:
-            rec = extrude(RectangleRounded(px1 - px0 - 4, 2 * rec_h, min(rec_h - 0.1, 6.0)), amount=4.5)
-            base -= Pos(xc, -0.01, fz) * (Rot(-90, 0, 0) * rec)
+        ext = max(0.0, min(6.0, fz - FLOOR - 1.5))
+        base -= Pos(xc, -1, fz) * Box(px1 - px0, POCKET_D + 1, top, align=(Align.CENTER, Align.MIN, Align.MIN))
+        if ext > 1:
+            u = extrude(RectangleRounded(px1 - px0, 2 * ext, min(ext - 0.01, 8.0)), amount=POCKET_D + 1)
+            base -= Pos(xc, -1, fz) * (Rot(-90, 0, 0) * u)
         for s in (-1, 1):
-            lid -= C._socket(xc + s * (hw + C.SIDE), s, C.TAB_T / 2, zp, C.PIVOT_BALL)
-            base -= C._socket(xc + s * (hw + C.SIDE), s, C.TAB_T / 2, zp - C.CATCH_MIN - C.PRELOAD, C.CATCH_BALL)
+            # Each socket only in its own side wall: the ball's sphere would otherwise dig into the pocket's back.
+            side = Pos(xc + s * (hw + C.SIDE + 10), 0, 0) * Box(20, 4 * L, 4 * top)
+            lid -= C._socket(xc + s * (hw + C.SIDE), s, C.TAB_T / 2, zp, C.PIVOT_BALL) & side
+            base -= C._socket(xc + s * (hw + C.SIDE), s, C.TAB_T / 2, zp - C.CATCH_MIN - C.PRELOAD, C.CATCH_BALL) & side
         tabs.append(Pos(xc, C.TAB_T / 2, zp) * (Rot(-90, 0, 0) * Pos(0, 0, -C.TAB_T / 2) * C.tab(C.CATCH_MIN)))
     if zp - end - 0.6 < FLOOR + 2:
         checks.append("the base is too shallow for the latch: make it deeper (a taller tier)")

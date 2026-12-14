@@ -917,7 +917,7 @@
     <div id="fb_ammo">
       <div class="grid">
         <label class="f">Caliber<select name="fb_cal"><option value="9mm">9mm Luger</option></select></label>
-        <label class="f">Rows<select name="fb_pat"><option value="square">Square rows</option><option value="staggered">Staggered rows</option><option value="auto">Whichever fits more</option></select></label>
+        <label class="f">Rows<select name="fb_pat"><option value="square">Square rows</option><option value="staggered">Staggered rows</option><option value="max">Most rounds (fills the leftover space)</option></select></label>
       </div>
       <div class="grid" id="fb_calc" hidden>
         <label class="f">Round's case diameter<span class="unit" data-unit="mm"><input name="fb_cd" type="number" min="4" step="0.1" value="10"></span></label>
@@ -3180,7 +3180,7 @@ async function openFlushLink() {
 $("#fbfit").onclick = () => busy($("#fbfit"), "Working it out...", async () => {
   const e = shapeform.elements;
   const res = await fetch("api/flushbox/fit", { method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ caliber: e.fb_cal.value, count: +e.fb_count.value, case_d: len(e.fb_cd), case_len: len(e.fb_clen) }) });
+    body: JSON.stringify({ caliber: e.fb_cal.value, count: +e.fb_count.value, case_d: len(e.fb_cd), case_len: len(e.fb_clen), pattern: e.fb_pat.value }) });
   if (!res.ok) { $("#fb_fitnote").textContent = await errorOf(res); return; }
   const f = await res.json();
   if (f.size === "custom") fbApply({ size: "custom", inside: f.inside });
