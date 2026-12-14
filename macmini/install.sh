@@ -43,7 +43,7 @@ else
   git clone https://github.com/ethanmarshall/enclosure "$APP"
 fi
 cd "$APP"
-uv venv --python 3.12 .venv >/dev/null
+[ -x .venv/bin/python ] || uv venv --python 3.12 .venv >/dev/null
 uv pip install --python .venv/bin/python -e ".[web]"
 
 EXTRA_ENV=""
