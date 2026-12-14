@@ -186,7 +186,7 @@ def test_layers_past_tier_4_and_too_shallow_custom():
     with pytest.raises(ValueError, match="need"):
         F.FlushBox(size="custom", inside=(146, 141, 40), bins="ammo", caliber="45acp", layers=2).dims()
     with pytest.raises(ValueError, match="layers"):
-        F.FlushBox(layers=5).dims()
+        F.FlushBox(layers=F.MAX_LAYERS + 1).dims()
 
 
 def test_fit_rounds_stacks_layers():
@@ -256,3 +256,33 @@ def test_finger_holes_and_click_stops():
         assert vol(probe & m["base"]) == pytest.approx(probe.volume, rel=1e-3)
     assert vol(m["bins_placed"][0] & m["base"]) == 0                           # the bump sits in the feet's groove
     assert any("click stop" in n for n in m["notes"])
+
+
+@pytest.mark.parametrize("size,outer", [("half30", (82.55, 260.35, 92.08 + F.LID_H)), ("m19a1", (98.4, 276.2, 163.8 + F.LID_H)),
+                                        ("m2a1", (152.4, 298.5, 167.0 + F.LID_H))])
+def test_ammo_can_sizes(size, outer):
+    b = F.FlushBox(size=size, bins="ammo", caliber="9mm", layers=0)
+    W, L, Hb = b.dims()
+    assert (W, L, Hb + F.LID_H) == pytest.approx(outer)
+    n = b.n_layers()
+    name, d, ln, seat = F.cartridge(b)
+    assert F.stack_depth(ln, seat, n) <= Hb - F.FLOOR + 1e-6 and (n == F.MAX_LAYERS or F.stack_depth(ln, seat, n + 1) > Hb - F.FLOOR)
+
+
+def test_half_30_cal_can_with_grips():
+    """The half .30 cal can (3.25 x 10.25 x 3.625 in plus its lid), filled with 9mm, with a grip on each side."""
+    b = F.FlushBox(size="half30", bins="ammo", caliber="9mm", layers=0, handles="sides")
+    m = F.build(b)
+    assert b.n_layers() == 2 and [(i["name"], i["count"]) for i in m["bins"]] == [("ammo_tray", 2)]
+    assert m["base"].is_valid and len(m["base"].solids()) == 1
+    bb = m["base"].bounding_box()
+    assert bb.max.X - bb.min.X == pytest.approx(82.55 + 2 * F.GRIP_REACH, abs=0.05)
+    from build123d import Box
+    grip = m["base"] & (Pos(82.55 / 2 + 1, 0, 0) * Box(100, 600, 400, align=(F.Align.MIN, F.Align.CENTER, F.Align.MIN)))
+    gb = grip.bounding_box()
+    assert gb.max.Z <= 92.08 - 6 + 1e-3 and gb.max.X == pytest.approx(82.55 / 2 + F.GRIP_REACH, abs=0.05)   # under the seam, clear of the lid
+    for t in m["bins_placed"]:
+        assert vol(t & m["base"]) == 0
+    assert any("grip on each side" in n for n in m["notes"]) and any("as many layers as fit: 2" in n for n in m["notes"])
+    with pytest.raises(ValueError, match="fewer layers"):
+        F.FlushBox(size="half30", bins="ammo", caliber="9mm", layers=3).dims()

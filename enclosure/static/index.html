@@ -908,7 +908,7 @@
     <legend>Hinged box, flush (ammo-box style)</legend>
     <p class="hint">The hinge and latch sit inside the box's outline, so nothing sticks out. The lid slides up into the hinge from below and clicks in; a flush latch clips it shut. The standard sizes match a popular modular ammo box, so bins and inserts made for either fit the other.</p>
     <div class="grid">
-      <label class="f">Size<select name="fb_size"><option value="single">Single: 76 × 165 mm</option><option value="double">Double: 152 × 165 mm</option><option value="mini">Mini: 76 × 94 mm</option><option value="custom">Any size (type the inside)</option></select></label>
+      <label class="f">Size<select name="fb_size"><option value="single">Single: 76 × 165 mm</option><option value="double">Double: 152 × 165 mm</option><option value="mini">Mini: 76 × 94 mm</option><option value="half30">Half .30 cal ammo can: 83 × 260 mm, 92 tall</option><option value="m19a1">.30 cal ammo can (M19A1) size: 98 × 276 mm</option><option value="m2a1">.50 cal ammo can (M2A1) size: 152 × 299 mm</option><option value="custom">Any size (type the inside)</option></select></label>
       <label class="f">Height<select name="fb_tier"><option value="1">Tier 1: 40 mm closed</option><option value="2">Tier 2: 50 mm closed</option><option value="3">Tier 3: 60 mm closed</option><option value="4">Tier 4: 70 mm closed</option></select></label>
     </div>
     <div class="grid" id="fb_custom" hidden>
@@ -918,7 +918,8 @@
     </div>
     <div class="grid">
       <label class="f">Removable bins<select name="fb_bins"><option value="none">None</option><option value="ammo" selected>Ammo tray: a cup for each round</option><option value="cells">Compartment tray</option><option value="open">Open bins in mixed sizes</option></select></label>
-      <label class="f" id="fb_layersl">Layers, stacked<select name="fb_layers"><option value="1">1 layer</option><option value="2">2 layers</option><option value="3">3 layers</option><option value="4">4 layers</option></select></label>
+      <label class="f" id="fb_layersl">Layers, stacked<select name="fb_layers"><option value="0">As many as fit</option><option value="1" selected>1 layer</option><option value="2">2 layers</option><option value="3">3 layers</option><option value="4">4 layers</option><option value="5">5 layers</option><option value="6">6 layers</option></select></label>
+      <label class="f">Handles<select name="fb_handles"><option value="none">None</option><option value="sides">A fixed grip on each side</option></select></label>
     </div>
     <label class="check" id="fb_swapl" hidden><input type="checkbox" name="fb_swap" checked> Every tray the same, so any tray can go on any layer (the box is about a head's height taller)</label>
     <p class="hint" id="fb_layershint" hidden style="margin:0">Each tray stands on the one below, the same footprint, and the box grows taller to fit them: the first height deep enough, or taller than tier 4 if it has to be. Lift the top tray out to reach the next.</p>
@@ -2573,6 +2574,7 @@ const BOXES = [
   ["Box to a size", "An enclosure from inside sizes: lid, holes, vents, text, handles, magnets, mounting, Gridfinity feet or bins inside.", "enclosure case project box lid", () => selectTab("box")],
   ["Box round a circuit board", "Fit an enclosure to a KiCad board or a board's size, with standoffs and connector openings.", "pcb kicad enclosure fit", () => selectTab("fit")],
   ["Ammo box, flush hinge", "A hinged box with the hinge and latch inside its outline, and a removable tray with a cup for every round: pick a caliber and how many.", "ammo ammunition box cartridge 9mm 556 223 45 rounds tray flush hinge latch", () => { selectShape("flush"); fbLoad(); }],
+  ["Ammo can, half .30 cal size", "A flush ammo box 3.25 × 10.25 in, stacked with as many layers of ammo trays as fit, with a grip on each side.", "ammo can 30 cal half m19a1 50 cal m2a1 army stacked layers trays grips handles", () => { selectShape("flush"); fbLoad(); const e = shapeform.elements; e.fb_size.value = "half30"; e.fb_bins.value = "ammo"; e.fb_layers.value = "0"; e.fb_handles.value = "sides"; fbSync(); }],
   ["Flush hinged box with bins", "The flush hinged box with a compartment tray or open bins in mixed sizes to lift out.", "flush hinged box bins compartments tray organiser organizer removable", () => { selectShape("flush"); fbLoad(); const e = shapeform.elements; e.fb_bins.value = "cells"; fbSync(); }],
   ["Hinged case with snap latches", "A parts-organiser case: tray, hinged lid, latch tabs, with dividers, lift-out bins or Gridfinity bins.", "organiser organizer storage case inserts bins latch", () => selectShape("case")],
   ["Box with Gridfinity bins inside", "A lidded box with a Gridfinity baseplate in its floor and bins to drop in.", "gridfinity bins organiser organizer storage box baseplate", () => { selectTab("box"); const c = $("#gi_on"); if (!c.checked) c.click(); c.scrollIntoView({ block: "center" }); }],
@@ -3185,7 +3187,7 @@ async function fbLoad() {
 function fbSync() {
   const e = shapeform.elements, bins = e.fb_bins.value;
   $("#fb_custom").hidden = e.fb_size.value !== "custom";
-  e.fb_tier.closest("label").hidden = e.fb_size.value === "custom";
+  e.fb_tier.closest("label").hidden = !["single", "double", "mini"].includes(e.fb_size.value);
   $("#fb_ammo").hidden = bins !== "ammo"; $("#fb_cells").hidden = bins !== "cells"; $("#fb_open").hidden = bins !== "open";
   $("#fb_scoopl").hidden = !(bins === "cells" || bins === "open");
   $("#fb_layersl").hidden = bins === "none"; $("#fb_layershint").hidden = bins === "none" || e.fb_layers.value === "1";
@@ -3195,12 +3197,12 @@ function fbSync() {
     : "The trays share the box's depth, each standing on the one below. Pick a taller height for deeper trays.";
   $("#fb_calc").hidden = e.fb_cal.value !== "custom";
 }
-const bins_layers = e => e.fb_bins.value === "none" ? 1 : +e.fb_layers.value || 1;
+const bins_layers = e => { const v = parseInt(e.fb_layers.value, 10); return e.fb_bins.value === "none" ? 1 : Number.isFinite(v) ? v : 1; };
 function fbBody() {
   const e = shapeform.elements, n = k => Math.round(num(e[k].value) || 0);
   return { size: e.fb_size.value, tier: +e.fb_tier.value, inside: [len(e.fb_cw), len(e.fb_cl), len(e.fb_ch)], bins: e.fb_bins.value,
     caliber: e.fb_cal.value, case_d: len(e.fb_cd), case_len: len(e.fb_clen), pattern: e.fb_pat.value,
-    layers: bins_layers(e), swap: e.fb_swap.checked, grips: e.fb_grips.value,
+    layers: bins_layers(e), swap: e.fb_swap.checked, grips: e.fb_grips.value, handles: e.fb_handles.value,
     cells: [n("fb_cx"), n("fb_cy")], open_grid: [n("fb_ox"), n("fb_oy")], open_bins: e.fb_ob.value.trim(), scoop: e.fb_scoop.checked,
     lid_text: e.fb_lt.value, lid_font: e.fb_lf.value, lid_text_style: e.fb_ls.value, lid_text_size: len(e.fb_lsz) };
 }
@@ -3209,7 +3211,8 @@ function fbApply(b) {
   if (b.size) e.fb_size.value = b.size; if (b.tier) e.fb_tier.value = String(b.tier);
   if (b.inside) { L("fb_cw", b.inside[0]); L("fb_cl", b.inside[1]); L("fb_ch", b.inside[2]); }
   if (b.bins) e.fb_bins.value = b.bins;
-  if (b.layers) e.fb_layers.value = String(b.layers);
+  if (b.layers != null) e.fb_layers.value = String(b.layers);
+  if (b.handles) e.fb_handles.value = b.handles;
   if (b.swap != null) e.fb_swap.checked = !!b.swap; if (b.grips) e.fb_grips.value = b.grips;
   if (b.caliber) { if (![...e.fb_cal.options].some(o => o.value === b.caliber)) e.fb_cal.append(h("option", { value: b.caliber }, b.caliber)); e.fb_cal.value = b.caliber; }
   L("fb_cd", b.case_d || null); L("fb_clen", b.case_len || null); if (b.pattern) e.fb_pat.value = b.pattern;
@@ -3233,6 +3236,11 @@ async function fbFonts(want) {
 $("#fb_textopt").addEventListener("toggle", () => { if ($("#fb_textopt").open) fbFonts(); });
 shapeform.elements.fb_lt.addEventListener("input", () => shapeform.elements.fb_lf._fp?.refresh());
 for (const k of ["fb_size", "fb_bins", "fb_cal", "fb_layers"]) shapeform.elements[k].addEventListener("change", fbSync);
+// An ammo-can size: fill it with as many layers of trays as fit, and give it grips to carry it by.
+shapeform.elements.fb_size.addEventListener("change", () => {
+  const e = shapeform.elements;
+  if (["half30", "m19a1", "m2a1"].includes(e.fb_size.value)) { e.fb_layers.value = "0"; e.fb_handles.value = "sides"; fbSync(); }
+});
 function fbLink() {
   const bytes = new TextEncoder().encode(JSON.stringify(fbBody()));
   return location.origin + location.pathname + "#flush=" + btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -3267,7 +3275,7 @@ $("#fbshow").onclick = () => busy($("#fbshow"), "Making...", async () => {
   const res = await fetch("api/flushbox", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ box: sent, preview: true }) });
   if (!res.ok) { report.replaceChildren(msg("err", await errorOf(res))); return; }
   const d = await res.json();
-  if (sent.size !== "custom" && d.tier && String(d.tier) !== shapeform.elements.fb_tier.value) shapeform.elements.fb_tier.value = String(d.tier);
+  if (["single", "double", "mini"].includes(sent.size) && d.tier && String(d.tier) !== shapeform.elements.fb_tier.value) shapeform.elements.fb_tier.value = String(d.tier);
   showShape(d, `Flush hinged box: inside ${d.inner.map(v => +(v / U).toFixed(2)).join(" × ")} ${UNIT()}`, { api: "flushbox", request: { box: sent } });
 });
 $("#fbdl").onclick = () => busy($("#fbdl"), "Making...", async () => {

@@ -28,7 +28,7 @@ import numpy as np
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from build123d import Align, Box, Circle, Cylinder, Plane, Polygon, Pos, Rectangle, RectangleRounded, Rot, Sketch, Sphere, chamfer, extrude, Axis
+from build123d import Align, Box, Circle, Cylinder, Plane, Polygon, Pos, Rectangle, RectangleRounded, Rot, Sketch, Sphere, chamfer, extrude, mirror, Axis
 
 from . import case as C
 
@@ -53,6 +53,13 @@ GROOVE = (1.4, 0.7)
 # Standard sizes: outside width and length (hinge included), and the base's height to the seam by tier.
 SIZES = {"single": (76.0, 165.0), "double": (152.0, 165.0), "mini": (76.0, 94.0)}
 TIERS = {1: 26.0, 2: 36.0, 3: 46.0, 4: 56.0}
+# Ammo-can sizes: outside width, length (hinge to latch, the long way, as on the real cans) and the base's height
+# to the seam; the lid adds LID_H. The half .30 cal can is 3.25 x 10.25 x 3.625 in without its lid.
+CANS = {"half30": (82.55, 260.35, 92.08, "half .30 cal can"),
+        "m19a1": (98.4, 276.2, 163.8, ".30 cal can (M19A1) size"),
+        "m2a1": (152.4, 298.5, 167.0, ".50 cal can (M2A1) size")}
+MAX_LAYERS = 6
+GRIP_REACH, GRIP_BAR, GRIP_CHEEK = 30.0, 10.0, 8.0   # side grips: how far out, the bar's thickness, its end cheeks
 
 # Cartridges: (case rim diameter, overall length), mm. Typical figures; type your own for anything else.
 # Cartridges: (name, case rim diameter, overall length, seat), mm. A round goes into its ring nose first and
@@ -81,7 +88,8 @@ class FlushBox:
     pattern: str = "square"              # ammo rings: square | staggered | auto (whichever of those holds more) | max (most rounds)
     cells: tuple = (2, 4)                # compartment tray: across, along
     scoop: bool = True                   # compartment and open bins: a rounded front inside
-    layers: int = 1                      # trays stacked one above another in the same footprint
+    layers: int = 1                      # trays stacked one above another in the same footprint; 0: as many as fit
+    handles: str = "none"                # none, or "sides": a fixed grip on each side wall
     swap: bool = True                    # stacked ammo trays all the same, so any can go on any layer
     grips: str = "auto"                  # finger holes to lift ammo trays out: auto (when stacked), on, off
     open_grid: tuple = (2, 4)            # open bins: grid cells across, along
@@ -92,12 +100,38 @@ class FlushBox:
     lid_text_style: str = "inlay"
     lid_text_depth: float = 0.6
 
+    def room(self) -> float:
+        """The inside depth the box offers before stacked trays have their say."""
+        if self.size in SIZES:
+            return TIERS.get(int(self.tier), 26.0) - FLOOR
+        if self.size in CANS:
+            return CANS[self.size][2] - FLOOR
+        return float(self.inside[2])
+
+    def n_layers(self) -> int:
+        """Layers of trays: as asked, or for 0, as many ammo trays as fit the depth (at least one)."""
+        n = int(self.layers)
+        if not 0 <= n <= MAX_LAYERS:
+            raise ValueError(f"layers: 1 to {MAX_LAYERS}, or 0 for as many as fit")
+        if n:
+            return n
+        if self.bins != "ammo":
+            return 1
+        ln, seat = cartridge(self)[2:]
+        fit = [k for k in range(1, MAX_LAYERS + 1) if stack_depth(ln, seat, k, bool(self.swap)) <= self.room() + 1e-6]
+        return max(fit) if fit else 1
+
     def dims(self) -> tuple[float, float, float]:
         """Outside width, outside length (hinge included) and the base's height to the seam."""
-        if not 1 <= int(self.layers) <= 4:
-            raise ValueError("layers: 1 to 4")
-        stacked = self.bins == "ammo" and int(self.layers) > 1
-        need = stack_depth(*cartridge(self)[2:], int(self.layers), bool(self.swap)) if stacked else 0.0
+        n_l = self.n_layers()
+        stacked = self.bins == "ammo" and n_l > 1
+        need = stack_depth(*cartridge(self)[2:], n_l, bool(self.swap)) if stacked else 0.0
+        if self.size in CANS:
+            W, L, Hb, label = CANS[self.size]
+            if stacked and Hb - FLOOR < need - 1e-6:
+                raise ValueError(f"{n_l} layers of these rounds need {math.ceil(need)} mm inside; the {label} has {Hb - FLOOR:.0f}: "
+                                 "fewer layers, or as many as fit")
+            return W, L, Hb
         if self.size in SIZES:
             if int(self.tier) not in TIERS:
                 raise ValueError("tier: 1 to 4")
@@ -110,18 +144,20 @@ class FlushBox:
                     return W, L, TIERS[t]
             return W, L, float(math.ceil(need)) + FLOOR
         if self.size != "custom":
-            raise ValueError(f"size: {', '.join(SIZES)} or custom")
+            raise ValueError(f"size: {', '.join(SIZES)}, {', '.join(CANS)} or custom")
         cw, cl, ch = (float(v) for v in self.inside)
         if not (20 <= cw <= 380 and 20 <= cl <= 380 and 8 <= ch <= 300):
             raise ValueError("inside: 20 to 380 mm wide and long, 8 to 300 mm deep")
         if stacked and ch < need - 1e-6:
-            raise ValueError(f"{int(self.layers)} layers of these rounds need {math.ceil(need)} mm inside depth; this box has {ch:g}")
+            raise ValueError(f"{n_l} layers of these rounds need {math.ceil(need)} mm inside depth; this box has {ch:g}")
         return cw + 2 * WALL, cl + FRONT + BACK + HINGE_OUT, ch + FLOOR
 
     def check(self) -> None:
         self.dims()
         if self.grips not in ("auto", "on", "off"):
             raise ValueError("grips: auto, on or off")
+        if self.handles not in ("none", "sides"):
+            raise ValueError("handles: none or sides")
         if self.bins not in ("none", "ammo", "cells", "open"):
             raise ValueError("bins: none, ammo, cells or open")
         if self.bins == "ammo":
@@ -506,6 +542,31 @@ def _legs(iw: float, il: float, h: float):
     return out - band
 
 
+def _side_grips(W: float, Lb: float, Hb: float):
+    """A fixed grip on each side wall, centred along it just under the seam: a bar along the wall standing
+    GRIP_REACH out, round on top where the fingers hook over it, its underside a 45 degree V, held at each end
+    by a cheek whose underside runs back to the wall at 45 degrees, so it all prints standing up, unsupported."""
+    reach, t, ck = GRIP_REACH, GRIP_BAR, GRIP_CHEEK
+    lg = min(110.0, max(70.0, 0.45 * Lb))
+    zt = Hb - 6.0                                     # top of the bar
+    z_v = zt - t / 2 - 8.0                            # where the bar's sides end and its V starts
+    z_lo = z_v - t / 2                                # the V's point
+    x0, x1 = reach - t, reach                         # the bar, measured out from the wall face
+    arc = [(x0 + t / 2 + t / 2 * math.cos(a), zt - t / 2 + t / 2 * math.sin(a)) for a in [math.pi * k / 12 for k in range(13)]]
+    bar_prof = [(x1, z_v)] + arc[::1] + [(x0, z_v), ((x0 + x1) / 2, z_lo)]
+    bar_prof = [(x1, z_v)] + [p for p in arc] + [(x0, z_v), ((x0 + x1) / 2, z_lo)]
+    def slab(profile, thick):
+        sh = extrude(Plane.XZ * Polygon(*profile, align=None), amount=thick)
+        bb = sh.bounding_box()
+        return Pos(0, -bb.min.Y, 0) * sh                # y from 0 to thick
+    bar = slab(bar_prof, lg)
+    cheek_prof = [(-1.0, zt), (x1, zt), (x1, z_lo), (-1.0, z_lo - reach - 1.0)]
+    cheek = slab(cheek_prof, ck)
+    one = bar + cheek + Pos(0, lg - ck, 0) * cheek
+    one = Pos(W / 2, Lb / 2 - lg / 2, 0) * one
+    return one + mirror(one, about=Plane.YZ)
+
+
 def _center_wall(il: float, h: float, grips: bool = False):
     """The support wall down the middle of a wide tray, plate to floor, with windows between posts; short
     of the finger holes, if there are any."""
@@ -631,6 +692,8 @@ def build(b: FlushBox) -> dict:  # noqa: C901
     base = chamfer(base.edges().group_by(Axis.Z)[0], 1.0)
     base -= Pos(0, cy, FLOOR) * extrude(RectangleRounded(cw, cl, 2.0), amount=Hb)
     base += Pos(0, 0, Hb - 0.01) * extrude(outline(1.5 - BEAD[0] / 2) - outline(1.5 + BEAD[0] / 2), amount=BEAD[1] + 0.01)
+    if b.handles == "sides":
+        base += _side_grips(W, Lb, Hb)
 
     # ---- the lid, closed ----
     lid = Pos(0, 0, Hb) * extrude(outline(), amount=LID_H)
@@ -718,7 +781,7 @@ def build(b: FlushBox) -> dict:  # noqa: C901
     bins, bins_placed, bins_layer = [], [], []
     if b.bins == "ammo":
         name, d, ln, seat = cartridge(b)
-        n_l = int(b.layers)
+        n_l = b.n_layers()
         swap = n_l > 1 and bool(b.swap)
         pitch = layer_pitch(ln, seat)
         if swap:
@@ -781,7 +844,7 @@ def build(b: FlushBox) -> dict:  # noqa: C901
                      "put once it's seated (the bottom stop is where the original box has its bump, so its trays click in too)")
     elif b.bins == "cells":
         nx, ny = (int(v) for v in b.cells)
-        n_l = int(b.layers)
+        n_l = b.n_layers()
         th = ih / n_l - (0.1 if n_l > 1 else 0.0)
         tray, a_, c_ = cell_tray(iw, il, th, nx, ny, bool(b.scoop))
         bins.append({"name": "compartment_tray", "shape": tray, "count": n_l, "size": [round(iw, 2), round(il, 2), round(th, 2)]})
@@ -792,7 +855,7 @@ def build(b: FlushBox) -> dict:  # noqa: C901
                      f"{nx} x {ny} compartments of {a_:.1f} x {c_:.1f} mm" + (", each with a scoop at the front" if b.scoop else ""))
     elif b.bins == "open":
         cols, rows = (int(v) for v in b.open_grid)
-        n_l = int(b.layers)
+        n_l = b.n_layers()
         bh = ih / n_l - 0.2
         px, py = (cw - 2 * C.INSERT_EDGE + C.INSERT_GAP) / cols, (cl - 2 * C.INSERT_EDGE + C.INSERT_GAP) / rows
         placed = C.lay_out(cols, rows, C.parse_bins(b.open_bins))
@@ -814,14 +877,22 @@ def build(b: FlushBox) -> dict:  # noqa: C901
                      + ", ".join(f"{bn['count']} x {bn['name'][4:]}" for bn in bins))
 
     std = next((k for k, v in SIZES.items() if b.size == k), None)
+    n_all = b.n_layers()
     if std and Hb not in TIERS.values():
         std = None
-        notes.insert(0, f"the {int(b.layers)} layers of trays need more height than tier 4: the box is {Hb:g} mm to the seam, on the {b.size} footprint")
+        notes.insert(0, f"the {n_all} layers of trays need more height than tier 4: the box is {Hb:g} mm to the seam, on the {b.size} footprint")
     elif std and Hb != TIERS[int(b.tier)]:
         tier_now = next(t for t, v in TIERS.items() if v == Hb)
-        notes.insert(0, f"tier {tier_now}, the first deep enough for {int(b.layers)} layers of trays")
+        notes.insert(0, f"tier {tier_now}, the first deep enough for {n_all} layers of trays")
         b.tier = tier_now
-    notes.insert(0, f"flush hinged box{' (' + std + ', tier ' + str(int(b.tier)) + ')' if std else ''}: outside {W:g} x {L:g} x {top:g} mm, "
+    if int(b.layers) == 0 and b.bins == "ammo":
+        notes.insert(0, f"as many layers as fit: {n_all}")
+    if b.handles == "sides":
+        notes.append(f"a fixed grip on each side wall, just under the seam, standing {GRIP_REACH:g} mm out ({W + 2 * GRIP_REACH:g} mm across "
+                     "the grips): hook your fingers over the bar and lift with both hands. They print with the base, no supports "
+                     "(45 degree undersides)")
+    can = CANS.get(b.size)
+    notes.insert(0, f"flush hinged box{' (' + std + ', tier ' + str(int(b.tier)) + ')' if std else (' (' + can[3] + ')' if can else '')}: outside {W:g} x {L:g} x {top:g} mm, "
                     f"inside {cw:g} x {cl:g} x {ch:g} mm in the base and {LID_H - FLOOR:g} mm more under the lid")
     notes.append(f"{n_sets} hinge set{'s' if n_sets > 1 else ''} along the back, inside the outline: each lid knuckle has a ball both sides that "
                  "rides up a groove in the pillars beside it and clicks into their sockets")

@@ -678,6 +678,7 @@ def flushbox_info():
     """The flush box's standard sizes, tiers and calibers."""
     from . import flushbox as fb
     return {"sizes": {k: list(v) for k, v in fb.SIZES.items()}, "tiers": fb.TIERS, "lid": fb.LID_H,
+            "cans": {k: {"outside": [w, l, h + fb.LID_H], "label": n} for k, (w, l, h, n) in fb.CANS.items()},
             "calibers": [{"key": k, "label": v[0], "d": v[1], "len": v[2]} for k, v in fb.CALIBERS.items()]}
 
 
