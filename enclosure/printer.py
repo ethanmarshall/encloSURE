@@ -1,15 +1,18 @@
 """Slice with the Bambu Studio on this computer and send the job to a Bambu Lab printer on the home network.
 
 The page's Printer tab uses this: a model (an upload, an Onshape Part Studio or the print plate) is sliced
-by Bambu Studio's command line into a .gcode.3mf, and then, with the printer in LAN mode with Developer
-Mode on, uploaded to the printer over FTPS and started with an MQTT command. Status, pause, resume, stop and
-a camera snapshot go the same way. Nothing passes through Bambu's cloud.
+by Bambu Studio's command line into a .gcode.3mf and copied to the printer's storage over FTPS, to start
+from Bambu Handy. With the printer in LAN Only mode with Developer Mode on (BAMBU_DEVELOPER_MODE=1) the page
+also starts it with an MQTT command, and shows status, pause, resume, stop and a camera snapshot.
 
 Settings (environment, or ~/EncloSURE/.env on the Mac):
 
   BAMBU_HOST          the printer's address on your network, e.g. 192.168.1.50
-  BAMBU_SERIAL        its serial number (printer screen: Settings > Device)
   BAMBU_ACCESS_CODE   its LAN access code (printer screen: Settings > Network / LAN Only)
+  BAMBU_DEVELOPER_MODE  1 only if the printer is in LAN Only mode with Developer Mode on (no cloud, no
+                      Bambu Handy). Then the page starts, pauses and stops prints itself. Left off, the
+                      printer keeps the cloud and the page copies sliced files to it to start from Handy.
+  BAMBU_SERIAL        its serial number (printer screen: Settings > Device), for Developer Mode
   BAMBU_MODEL         h3c (default), h2 (H2D, H2S, H2C), x1 (X1, P1), a1 or p2s: how it takes files
   BAMBU_PRINT_PIN     the PIN the page asks for before it starts, pauses, stops or watches a print.
                       Without it the page can still slice, but never touches the printer.
@@ -72,12 +75,25 @@ def model() -> str:
 
 
 def configured() -> bool:
-    return all(os.environ.get(k) for k in ("BAMBU_HOST", "BAMBU_SERIAL", "BAMBU_ACCESS_CODE"))
+    """Enough to copy files to the printer: its address and access code."""
+    return all(os.environ.get(k) for k in ("BAMBU_HOST", "BAMBU_ACCESS_CODE"))
+
+
+def developer_mode() -> bool:
+    """BAMBU_DEVELOPER_MODE=1 says the printer is in LAN Only mode with Developer Mode on, so the page may
+    start, pause and stop prints and read its status. Without it the printer stays on Bambu's cloud and the
+    page only copies sliced files to it: you start them from Bambu Handy."""
+    return (os.environ.get("BAMBU_DEVELOPER_MODE") or "").strip().lower() in ("1", "true", "yes", "on")
+
+
+def copy_enabled() -> bool:
+    """The page may copy a sliced file to the printer: printer set up and a PIN to guard it."""
+    return configured() and bool(os.environ.get("BAMBU_PRINT_PIN"))
 
 
 def control_enabled() -> bool:
-    """The page may act on the printer only with the printer set up and a PIN to guard it."""
-    return configured() and bool(os.environ.get("BAMBU_PRINT_PIN"))
+    """The page may start, pause, stop and watch prints: all of the above, Developer Mode, and the serial."""
+    return copy_enabled() and developer_mode() and bool(os.environ.get("BAMBU_SERIAL"))
 
 
 def pin_ok(given: str | None) -> bool:
@@ -499,8 +515,10 @@ def upload(remote: str, data: bytes) -> None:
         ftp.prot_p()
         ftp.put(remote, data)
     except (OSError, ftplib.Error, EOFError) as e:
-        raise PrinterError(f"couldn't copy the file to the printer: {e}. Is it on, in LAN mode with Developer Mode on, "
-                           "and are BAMBU_HOST and BAMBU_ACCESS_CODE right?") from None
+        hint = "" if developer_mode() else (" With the printer on the cloud, its firmware may refuse outside file copies;"
+                                            " if so, Developer Mode is the way")
+        raise PrinterError(f"couldn't copy the file to the printer: {e}. Is it on, and are BAMBU_HOST and "
+                           f"BAMBU_ACCESS_CODE right?{hint}") from None
     finally:
         with contextlib.suppress(Exception):
             ftp.close()
@@ -663,10 +681,26 @@ def print_command(name: str, url: str, result: dict, slots: dict[int, int], opts
     return cmd
 
 
+def copy(job_id: str) -> dict:
+    """Copy a sliced job to the printer's storage without starting it (works with the printer on the cloud,
+    if its firmware allows the copy): start it from Bambu Handy, under the printer's files."""
+    if not copy_enabled():
+        raise PrinterError("copying to the printer is off: set BAMBU_HOST, BAMBU_ACCESS_CODE and BAMBU_PRINT_PIN")
+    job = read_job(job_id)
+    path = sliced_path(job)
+    d = _job_dir(job_id)
+    name = f"{safe_name(job['name'])}_{job_id[-6:]}.gcode.3mf"
+    remote, _ = remote_layout(name)
+    with _file_lock("printer"):
+        upload(remote, path.read_bytes())
+    _update(d, copied={"at": time.time(), "file": name})
+    return {"copied": name, "where": remote}
+
+
 def send(job_id: str, slots: dict[int, int], opts: dict) -> dict:
     """Upload a sliced job and start it, if the printer is idle and the plate was confirmed clear."""
     if not control_enabled():
-        raise PrinterError("printing from the page is off: set BAMBU_HOST, BAMBU_SERIAL, BAMBU_ACCESS_CODE and BAMBU_PRINT_PIN")
+        raise PrinterError("printing from the page needs Developer Mode (BAMBU_DEVELOPER_MODE=1) and BAMBU_SERIAL")
     if not opts.get("plate_clear"):
         raise ValueError("confirm the build plate is clear first")
     job = read_job(job_id)

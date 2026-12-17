@@ -4955,7 +4955,7 @@ async function prJobs() {
     const { jobs } = await (await fetch("api/printer/jobs")).json();
     $("#pr_jobs").replaceChildren(...(jobs.length ? jobs.slice(0, 8).map(j => h("div", { class: "links", style: "align-items:center;margin:2px 0" },
       h("button", { class: "plain", type: "button", onclick: () => prPick(j.id) }, j.name),
-      h("span", { class: "hint", style: "margin:0" }, `${j.state}${j.result ? ", " + prTime(j.result.seconds) + ", " + j.result.grams + " g" : ""}`))) : [h("p", { class: "hint" }, "Nothing sliced yet.")]));
+      h("span", { class: "hint", style: "margin:0" }, `${j.copied && j.state === "sliced" ? "copied to printer" : j.state}${j.result ? ", " + prTime(j.result.seconds) + ", " + j.result.grams + " g" : ""}`))) : [h("p", { class: "hint" }, "Nothing sliced yet.")]));
   } catch {}
 }
 async function prPick(id) {
@@ -5014,9 +5014,9 @@ function prStatusLine(st) {
 }
 function prPrinterPanel() {
   const info = pr.info?.printer;
-  if (!info?.configured) return h("p", { class: "hint" }, "To print from here, set the printer up on the server (see the README, \"Printing from the page\"). You can still download the sliced file.");
-  if (!info.control) return h("p", { class: "hint" }, "Printing from the page is off until BAMBU_PRINT_PIN is set on the server. You can still download the sliced file.");
-  if (!pr.pin) return h("div", {}, h("p", { class: "hint" }, `Enter the printer PIN to see and run the ${info.name}.`), prPinBox());
+  if (!info?.copy) return h("p", { class: "hint" }, "To send files to the printer from here, run macmini/printer-setup.sh on the Mac (see the README, \"Printing from the page\"). You can still download the sliced file.");
+  if (!pr.pin) return h("div", {}, h("p", { class: "hint" }, `Enter the printer PIN to send files to the ${info.name}.`), prPinBox());
+  if (!info.control) return prCopyPanel(info);
   const statusEl = h("p", { class: "hint" }, "Checking the printer...");
   const cam = h("img", { alt: "The printer's camera", style: "display:none;max-width:100%;border-radius:6px;margin:6px 0" });
   const say = h("span", { class: "hint", style: "margin:0" });
@@ -5077,6 +5077,25 @@ function prPrinterPanel() {
   refresh();
   return h("div", {}, ...parts);
 }
+// Cloud mode: copy the sliced file to the printer's storage, then start it from Bambu Handy.
+function prCopyPanel(info) {
+  const j = pr.job, ready = j && (j.state === "sliced" || j.state === "sent") && j.result;
+  const parts = [h("b", {}, info.name)];
+  if (!ready) {
+    parts.push(h("p", { class: "hint" }, "Slice something, then copy it to the printer here."));
+    return h("div", {}, ...parts);
+  }
+  const out = h("span", { class: "hint", style: "margin:0" }, j.copied ? `Copied as ${j.copied.file}.` : "");
+  const btn = h("button", { class: "go", type: "button", onclick: () => busy(btn, "Copying...", async () => {
+    const res = await prCall(`api/printer/jobs/${j.id}/copy`, { method: "POST" });
+    if (!res.ok) { out.textContent = await errorOf(res); if (!pr.pin) { pr.panel = null; prShow(); } return; }
+    const r = await res.json(); out.textContent = `Copied as ${r.copied}.`; prJobs();
+  }) }, j.copied ? "Copy it again" : "Copy to printer");
+  parts.push(h("div", { class: "links", style: "align-items:center" }, btn, out),
+    h("p", { class: "hint" }, "Then start it in Bambu Handy: open the printer, go to its files on the printer's storage, pick this one, set the filament docks, and print. Handy's camera shows whether the plate is clear."),
+    h("p", { class: "hint" }, "The printer stays on Bambu's cloud, so Handy keeps working. If its firmware refuses the copy, the error says so; Developer Mode is the other way (see the README)."));
+  return h("div", {}, ...parts);
+}
 function prShow() {
   if (tab !== "printer") return;
   const j = pr.job, nodes = [];
@@ -5098,7 +5117,7 @@ function prShow() {
     nodes.push(h("div", { style: "padding:4px 0 10px" }, ...card));
   }
   if (pr.info) {
-    const key = `${j?.id}:${j?.state}:${pr.pin ? 1 : 0}`;
+    const key = `${j?.id}:${j?.state}:${j?.copied?.at || 0}:${pr.pin ? 1 : 0}`;
     if (key !== pr.panelKey || !pr.panel) { pr.panelKey = key; pr.panel = prPrinterPanel(); }
     nodes.push(pr.panel);
   }

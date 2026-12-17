@@ -1848,12 +1848,16 @@ async def from_board(board: UploadFile | None = File(None), pcb: UploadFile | No
 
 # ---------- Printer: slice with this computer's Bambu Studio and send it to the printer at home ----------
 
-def _printer_pin(request: Request) -> None:
-    """Every call that touches the printer carries the PIN (BAMBU_PRINT_PIN) in X-Printer-Pin."""
+def _printer_pin(request: Request, control: bool = True) -> None:
+    """Every call that touches the printer carries the PIN (BAMBU_PRINT_PIN) in X-Printer-Pin. Starting,
+    stopping, status and the camera also need Developer Mode; copying a file does not."""
     from . import printer
-    if not printer.control_enabled():
-        raise HTTPException(status_code=403, detail="printing from the page is off on this server: set BAMBU_HOST, BAMBU_SERIAL, "
-                                                    "BAMBU_ACCESS_CODE and BAMBU_PRINT_PIN")
+    if not printer.copy_enabled():
+        raise HTTPException(status_code=403, detail="the printer isn't set up on this server: set BAMBU_HOST, BAMBU_ACCESS_CODE "
+                                                    "and BAMBU_PRINT_PIN")
+    if control and not printer.control_enabled():
+        raise HTTPException(status_code=403, detail="that needs the printer in Developer Mode (BAMBU_DEVELOPER_MODE=1 and BAMBU_SERIAL); "
+                                                    "on the cloud, use Bambu Handy")
     if not printer.pin_ok(request.headers.get("x-printer-pin")):
         import time as _t
         _t.sleep(2)  # slows guessing
@@ -1864,7 +1868,8 @@ def _printer_pin(request: Request) -> None:
 def printer_info(machine: str = ""):
     from . import bambu_slice, onshape_push, printer
     exe, _ = bambu_slice.find_studio()
-    out = {"slicer": bool(exe), "printer": {"configured": printer.configured(), "control": printer.control_enabled(),
+    out = {"slicer": bool(exe), "printer": {"configured": printer.configured(), "copy": printer.copy_enabled(),
+                                            "control": printer.control_enabled(), "developer_mode": printer.developer_mode(),
                                             "model": printer.model(), "name": printer.MODELS[printer.model()]},
            "onshape": onshape_push.mode(), "docks": printer.H3C_DOCKS if printer.model() == "h3c" else 16}
     if exe:
@@ -2006,9 +2011,23 @@ def printer_job_print(job_id: str, body: dict, request: Request):
         raise HTTPException(status_code=502, detail=str(e)) from None
 
 
+@app.post("/api/printer/jobs/{job_id}/copy")
+def printer_job_copy(job_id: str, request: Request):
+    """Copy the sliced job to the printer's storage without starting it: start it from Bambu Handy."""
+    from . import printer
+    _printer_pin(request, control=False)
+    _job(job_id)
+    try:
+        return printer.copy(job_id)
+    except ValueError as e:
+        _bad(e)
+    except printer.PrinterError as e:
+        raise HTTPException(status_code=502, detail=str(e)) from None
+
+
 @app.post("/api/printer/pin")
 def printer_pin_check(request: Request):
-    _printer_pin(request)
+    _printer_pin(request, control=False)
     return {"ok": True}
 
 

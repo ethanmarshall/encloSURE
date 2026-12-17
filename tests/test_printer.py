@@ -74,7 +74,7 @@ def studio(tmp_path, monkeypatch):
     monkeypatch.setattr(bambu_slice, "find_studio", lambda: (exe, prof))
     monkeypatch.setenv("BAMBU_USER_PRESETS", str(tmp_path / "user"))
     monkeypatch.setenv("ENCLOSURE_PRINT_DIR", str(tmp_path / "jobs"))
-    for k in ("BAMBU_HOST", "BAMBU_SERIAL", "BAMBU_ACCESS_CODE", "BAMBU_PRINT_PIN", "BAMBU_MODEL", "BAMBU_MACHINE"):
+    for k in ("BAMBU_HOST", "BAMBU_SERIAL", "BAMBU_ACCESS_CODE", "BAMBU_PRINT_PIN", "BAMBU_MODEL", "BAMBU_MACHINE", "BAMBU_DEVELOPER_MODE"):
         monkeypatch.delenv(k, raising=False)
     return exe
 
@@ -216,6 +216,9 @@ def test_printer_calls_need_the_printer_set_up_and_the_pin(studio, monkeypatch, 
         monkeypatch.setenv(k, v)
     assert client.get("/api/printer/status").status_code == 403  # no PIN set: the page never touches the printer
     monkeypatch.setenv("BAMBU_PRINT_PIN", "246810")
+    r = client.get("/api/printer/status", headers={"X-Printer-Pin": "246810"})
+    assert r.status_code == 403 and "Developer Mode" in r.json()["error"]  # on the cloud: copying only
+    monkeypatch.setenv("BAMBU_DEVELOPER_MODE", "1")
     assert client.get("/api/printer/status", headers={"X-Printer-Pin": "nope"}).status_code == 401
     assert client.post("/api/printer/pin", headers={"X-Printer-Pin": "246810"}).json() == {"ok": True}
     monkeypatch.setattr(printer, "_session", lambda **kw: {"gcode_state": "RUNNING", "mc_percent": 40, "mc_remaining_time": 75,
@@ -225,7 +228,8 @@ def test_printer_calls_need_the_printer_set_up_and_the_pin(studio, monkeypatch, 
 
 
 def test_send_a_sliced_job(studio, monkeypatch, no_wait):
-    for k, v in {"BAMBU_HOST": "10.0.0.9", "BAMBU_SERIAL": "31B00A", "BAMBU_ACCESS_CODE": "12345678", "BAMBU_PRINT_PIN": "2468"}.items():
+    for k, v in {"BAMBU_HOST": "10.0.0.9", "BAMBU_SERIAL": "31B00A", "BAMBU_ACCESS_CODE": "12345678", "BAMBU_PRINT_PIN": "2468",
+                 "BAMBU_DEVELOPER_MODE": "1"}.items():
         monkeypatch.setenv(k, v)
     r = client.post("/api/printer/slice", data=slice_form(name="bracket"), files={"file": ("b.stl", cube_stl(), "model/stl")})
     job = wait_for(r.json()["job"]["id"])
@@ -254,7 +258,8 @@ def test_send_a_sliced_job(studio, monkeypatch, no_wait):
 
 
 def test_control_commands(studio, monkeypatch, no_wait):
-    for k, v in {"BAMBU_HOST": "10.0.0.9", "BAMBU_SERIAL": "31B00A", "BAMBU_ACCESS_CODE": "12345678", "BAMBU_PRINT_PIN": "2468"}.items():
+    for k, v in {"BAMBU_HOST": "10.0.0.9", "BAMBU_SERIAL": "31B00A", "BAMBU_ACCESS_CODE": "12345678", "BAMBU_PRINT_PIN": "2468",
+                 "BAMBU_DEVELOPER_MODE": "1"}.items():
         monkeypatch.setenv(k, v)
     sent = []
     monkeypatch.setattr(printer, "_session", lambda publish=None, **kw: sent.extend(publish or []) or {"gcode_state": "PAUSE"})
@@ -293,3 +298,36 @@ def test_an_already_sliced_file_skips_slicing(studio, tmp_path):
     assert [f["id"] for f in job["result"]["filaments"]] == [1, 3]
     cmd = printer.print_command("x.gcode.3mf", "ftp://x.gcode.3mf", job["result"], {1: 1, 3: 9}, {})["print"]
     assert cmd["ams_mapping"] == [28, -1, 36]
+
+
+def test_copy_only_on_the_cloud(studio, monkeypatch, no_wait):
+    """Without Developer Mode the page copies the sliced file to the printer and touches nothing else."""
+    for k, v in {"BAMBU_HOST": "10.0.0.9", "BAMBU_ACCESS_CODE": "12345678", "BAMBU_PRINT_PIN": "2468"}.items():
+        monkeypatch.setenv(k, v)
+    info = client.get("/api/printer/info").json()["printer"]
+    assert info["copy"] is True and info["control"] is False and info["developer_mode"] is False
+    r = client.post("/api/printer/slice", data=slice_form(name="hook"), files={"file": ("h.stl", cube_stl(), "model/stl")})
+    job = wait_for(r.json()["job"]["id"])
+    uploads = []
+    monkeypatch.setattr(printer, "upload", lambda remote, data: uploads.append(remote))
+    monkeypatch.setattr(printer, "_session", lambda **kw: pytest.fail("no MQTT on the cloud"))
+    url = f"/api/printer/jobs/{job['id']}/copy"
+    assert client.post(url, headers={"X-Printer-Pin": "nope"}).status_code == 401
+    r = client.post(url, headers={"X-Printer-Pin": "2468"})
+    assert r.status_code == 200, r.text
+    assert uploads == [r.json()["where"]] and r.json()["where"].startswith("/hook_")
+    assert client.get(f"/api/printer/jobs/{job['id']}").json()["copied"]["file"] == r.json()["copied"]
+    r = client.post(f"/api/printer/jobs/{job['id']}/print", json={"slots": {"1": 1}, "plate_clear": True}, headers={"X-Printer-Pin": "2468"})
+    assert r.status_code == 403 and not uploads[1:]
+
+
+def test_a_refused_copy_says_why(studio, monkeypatch):
+    monkeypatch.setenv("BAMBU_HOST", "127.0.0.1")
+    monkeypatch.setenv("BAMBU_ACCESS_CODE", "x")
+
+    class Refusing(printer._ImplicitFTPS):
+        def connect(self, *a, **kw):
+            raise ConnectionRefusedError("refused")
+    monkeypatch.setattr(printer, "_ImplicitFTPS", Refusing)
+    with pytest.raises(printer.PrinterError, match="Developer Mode is the way"):
+        printer.upload("/a.gcode.3mf", b"x")

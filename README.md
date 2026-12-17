@@ -817,30 +817,36 @@ press Slice it. You get the time, grams and the plate picture, and a .gcode.3mf 
 Onshape Part Studio goes on the plate with each body its own object, standing the way it is modelled
 (Onshape's Z is up), unless you tick "Let Bambu Studio turn it to the best side down".
 
-With the printer set up, the same page shows its state, takes a camera picture, pauses, resumes and
-stops, and prints the sliced job: say which dock (H3C) or AMS slot each filament comes from, confirm the
-plate is clear, and press Print it. It refuses to start unless the printer reports idle or finished.
+With the printer set up, there are two ways to get the sliced job onto it:
 
-The printer is reached on your home network, never through Bambu's cloud, so it has to be in **LAN Only
-mode with Developer Mode on** (printer screen: Settings, then LAN Only, then Developer Mode). That also turns
-off Bambu Handy and cloud printing for it. Bambu's firmware refuses print commands from anything but its
-own apps otherwise.
+- **Keeping Bambu's cloud (the default).** "Copy to printer" puts the .gcode.3mf on the printer's storage
+  over FTPS. Start it from Bambu Handy: open the printer, go to its files, pick the job, set the docks
+  and print. Handy, cloud printing and the camera keep working as before. Bambu's newer firmware limits
+  what outside programs may do with a printer on the cloud; if it refuses the copy, the page says so,
+  and Developer Mode is the way left.
+- **Developer Mode.** With the printer in LAN Only mode with Developer Mode on (printer screen: Settings,
+  then LAN Only, then Developer Mode) and `BAMBU_DEVELOPER_MODE=1`, the page also shows the printer's
+  state, takes a camera picture, pauses, resumes and stops, and starts the job itself: say which dock
+  (H3C) or AMS slot each filament comes from, confirm the plate is clear, and press Print it. It refuses
+  to start unless the printer reports idle or finished. This turns off Bambu Handy and cloud printing
+  for the printer.
 
 Set it up once on the Mac:
 
     bash ~/EncloSURE/macmini/printer-setup.sh
 
-It asks for the printer's IP address, serial number, LAN access code, model and a PIN, keeps them in
-`~/EncloSURE/.env` (readable only by you, never in git), installs ffmpeg for the camera picture, and
-restarts the site. The page asks for the PIN before it shows or touches the printer; without a PIN set it
-only slices. Since the Funnel address is public, the script also asks for a site password
-(`ENCLOSURE_PASSWORD`) if there isn't one.
+It asks for the printer's IP address, LAN access code, model, whether it's in Developer Mode (and then
+its serial number) and a PIN, keeps them in `~/EncloSURE/.env` (readable only by you, never in git),
+installs ffmpeg for the camera picture, and restarts the site. The page asks for the PIN before it sends
+anything to the printer; without a PIN set it only slices. Since the Funnel address is public, the script
+also asks for a site password (`ENCLOSURE_PASSWORD`) if there isn't one.
 
 | Setting | What |
 |---|---|
-| `BAMBU_HOST`, `BAMBU_SERIAL`, `BAMBU_ACCESS_CODE` | the printer on your network |
+| `BAMBU_HOST`, `BAMBU_ACCESS_CODE` | the printer on your network |
+| `BAMBU_DEVELOPER_MODE`, `BAMBU_SERIAL` | `1` and the serial number only with Developer Mode on: the page then starts, pauses and stops prints |
 | `BAMBU_MODEL` | `h3c` (default), `h2` (H2D, H2S, H2C), `x1` (X1, P1), `a1`, `p2s`: where it takes files and how it names filament slots |
-| `BAMBU_PRINT_PIN` | the PIN for printing, status, camera and stop |
+| `BAMBU_PRINT_PIN` | the PIN for copying, printing, status, camera and stop |
 | `BAMBU_MACHINE` | the machine preset to start with (default: the model's 0.4 nozzle) |
 | `BAMBU_STUDIO` | Bambu Studio's program, if it isn't in /Applications |
 | `ENCLOSURE_PRINT_DIR` | where slice jobs are kept (a week, 30 at most) |
@@ -853,7 +859,7 @@ a real H3C yet: watch the first print start on the camera.
 
 Endpoints: `GET /api/printer/info`, `POST /api/printer/slice` (form: `file` or `onshape_url` or `plate`,
 with `machine`, `process`, `filament`, `orient`, `name`), `GET /api/printer/jobs[/{id}[/thumb|/file|/log]]`,
-and with the `X-Printer-Pin` header `GET /api/printer/status`, `GET /api/printer/camera`,
+and with the `X-Printer-Pin` header `POST /api/printer/jobs/{id}/copy` and, in Developer Mode, `GET /api/printer/status`, `GET /api/printer/camera`,
 `POST /api/printer/control` (`{"action": "pause" | "resume" | "stop"}`) and
 `POST /api/printer/jobs/{id}/print` (`{"slots": {"1": 3}, "plate_clear": true, "bed_leveling": true, "timelapse": false}`).
 
