@@ -807,6 +807,56 @@ again when it applies the changes.
 STEP files are limited to 30 MB and mesh files to 60 MB. Sizes are millimetres; a part under
 0.5 mm or over 3 m across is refused as probably saved in the wrong units.
 
+### Printing from the page (the Printer tab)
+
+Slice with the Bambu Studio on the computer the site runs on and send the job to your printer, from any
+browser: a work PC with nothing installed is enough. Pick the model (an STL, 3MF, OBJ or STEP upload, a link
+to an Onshape Part Studio, or the Print tab's plate, where "Send to my printer" brings it over), pick the
+printer, process and filament presets (Bambu's, plus your own from that Bambu Studio, marked "yours"), and
+press Slice it. You get the time, grams and the plate picture, and a .gcode.3mf to download. A STEP or an
+Onshape Part Studio goes on the plate with each body its own object, standing the way it is modelled
+(Onshape's Z is up), unless you tick "Let Bambu Studio turn it to the best side down".
+
+With the printer set up, the same page shows its state, takes a camera picture, pauses, resumes and
+stops, and prints the sliced job: say which dock (H3C) or AMS slot each filament comes from, confirm the
+plate is clear, and press Print it. It refuses to start unless the printer reports idle or finished.
+
+The printer is reached on your home network, never through Bambu's cloud, so it has to be in **LAN Only
+mode with Developer Mode on** (printer screen: Settings, then LAN Only, then Developer Mode). That also turns
+off Bambu Handy and cloud printing for it. Bambu's firmware refuses print commands from anything but its
+own apps otherwise.
+
+Set it up once on the Mac:
+
+    bash ~/EncloSURE/macmini/printer-setup.sh
+
+It asks for the printer's IP address, serial number, LAN access code, model and a PIN, keeps them in
+`~/EncloSURE/.env` (readable only by you, never in git), installs ffmpeg for the camera picture, and
+restarts the site. The page asks for the PIN before it shows or touches the printer; without a PIN set it
+only slices. Since the Funnel address is public, the script also asks for a site password
+(`ENCLOSURE_PASSWORD`) if there isn't one.
+
+| Setting | What |
+|---|---|
+| `BAMBU_HOST`, `BAMBU_SERIAL`, `BAMBU_ACCESS_CODE` | the printer on your network |
+| `BAMBU_MODEL` | `h3c` (default), `h2` (H2D, H2S, H2C), `x1` (X1, P1), `a1`, `p2s`: where it takes files and how it names filament slots |
+| `BAMBU_PRINT_PIN` | the PIN for printing, status, camera and stop |
+| `BAMBU_MACHINE` | the machine preset to start with (default: the model's 0.4 nozzle) |
+| `BAMBU_STUDIO` | Bambu Studio's program, if it isn't in /Applications |
+| `ENCLOSURE_PRINT_DIR` | where slice jobs are kept (a week, 30 at most) |
+
+Slicing runs one job at a time, and each slice uses the one filament you pick. For a multi-colour print,
+slice it in Bambu Studio and upload the .gcode.3mf: it skips slicing, and the page asks for a dock per
+colour. The print command follows
+what Bambu Studio sends for each model, but the H3C route has only been checked against the protocol, not
+a real H3C yet: watch the first print start on the camera.
+
+Endpoints: `GET /api/printer/info`, `POST /api/printer/slice` (form: `file` or `onshape_url` or `plate`,
+with `machine`, `process`, `filament`, `orient`, `name`), `GET /api/printer/jobs[/{id}[/thumb|/file|/log]]`,
+and with the `X-Printer-Pin` header `GET /api/printer/status`, `GET /api/printer/camera`,
+`POST /api/printer/control` (`{"action": "pause" | "resume" | "stop"}`) and
+`POST /api/printer/jobs/{id}/print` (`{"slots": {"1": 3}, "plate_clear": true, "bed_leveling": true, "timelapse": false}`).
+
 ### Print quotes (PrintQuote at /quote/)
 
 The "Print quote" link opens [PrintQuote](https://github.com/ethanmarshall/printquote), a 3D print

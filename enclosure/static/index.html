@@ -321,6 +321,7 @@
     <button role="tab" aria-selected="true" id="boxestab">Boxes</button>
     <button role="tab" aria-selected="false" data-tab="parts">Parts</button>
     <button role="tab" aria-selected="false" data-tab="print">Print <span id="platecount"></span></button>
+    <button role="tab" aria-selected="false" data-tab="printer" title="Slice in Bambu Studio on the Mac and send it to the printer">Printer</button>
     <button role="tab" aria-selected="false" data-tab="optimize">Optimize</button>
     <button role="tab" aria-selected="false" data-tab="stencil">Stencil</button>
     <button role="tab" aria-selected="false" data-tab="ornament">Ornament</button>
@@ -1093,8 +1094,36 @@
       <label class="f">Filament price<span class="unit" data-unit="$/kg"><input name="plate_price" type="number" min="1" step="1" value="25"></span></label>
     </div>
   </fieldset>
-  <div class="actions"><button class="go" type="button" id="plateshow">Lay it out and slice</button><button class="plain" type="button" id="platedl">Download 3MF</button><button class="plain" type="button" id="platekit">Print folder</button>
+  <div class="actions"><button class="go" type="button" id="plateshow">Lay it out and slice</button><button class="plain" type="button" id="platedl">Download 3MF</button><button class="plain" type="button" id="platekit">Print folder</button><button class="plain" type="button" id="platesend">Send to my printer</button>
     <p class="hint" style="width:100%">Laying it out turns each part the way it prints best, packs the bed (more plates if it overflows) and gives the print time, grams and cost. The 3MF opens in any slicer. A print folder is one zip with the 3MF, every part as STL and STEP, pictures and a README, and for a Bambu bed a script that slices it in your Bambu Studio.</p></div>
+</form>
+
+<form id="printerform" autocomplete="off" novalidate hidden>
+  <p class="intro">Slice a model with the Bambu Studio on the computer this site runs on, then send it to the printer at home. Works from any browser: nothing to install where you are.</p>
+  <fieldset class="first">
+    <legend>The model</legend>
+    <div class="seg" role="radiogroup" aria-label="Where the model comes from"><input type="radio" name="pr_src" id="pr_s_file" value="file" checked><label for="pr_s_file">A file</label><input type="radio" name="pr_src" id="pr_s_onshape" value="onshape"><label for="pr_s_onshape">Onshape</label><input type="radio" name="pr_src" id="pr_s_plate" value="plate"><label for="pr_s_plate">The print plate</label></div>
+    <div id="pr_filebox"><label class="f">STL, 3MF, OBJ or STEP (or a .gcode.3mf already sliced in Bambu Studio)<input type="file" id="pr_file" accept=".stl,.3mf,.obj,.step,.stp"></label></div>
+    <div id="pr_osbox" hidden>
+      <label class="f">Link to the Part Studio (copy it from Edge's address bar in Onshape)<input type="url" id="pr_osurl" placeholder="https://cad.onshape.com/documents/.../w/.../e/..."></label>
+      <p class="hint" id="pr_ossay">Every body in the Part Studio goes on the plate, standing the way it's modelled (Onshape's Z is up).</p>
+    </div>
+    <div id="pr_platebox" hidden><p class="hint" id="pr_platesay">Uses what's on the Print tab's plate.</p></div>
+    <label class="f">Name (optional)<input type="text" id="pr_name" maxlength="50" placeholder="bracket_v2"></label>
+  </fieldset>
+  <fieldset>
+    <legend>Slice with</legend>
+    <label class="f">Printer<select id="pr_machine"></select></label>
+    <label class="f">Process<select id="pr_process"></select></label>
+    <label class="f">Filament<select id="pr_filament"></select></label>
+    <label class="check"><input type="checkbox" id="pr_orient"> Let Bambu Studio turn it to the best side down</label>
+    <p class="hint" id="pr_presetsay">Bambu's presets, plus your own from Bambu Studio on that computer (marked "yours").</p>
+  </fieldset>
+  <fieldset>
+    <legend>Recent</legend>
+    <div id="pr_jobs"><p class="hint">Nothing sliced yet.</p></div>
+  </fieldset>
+  <div class="actions"><button class="go" type="button" id="pr_slice">Slice it</button><span class="hint" id="pr_say" style="margin:0"></span></div>
 </form>
 
 <form id="optform" autocomplete="off" novalidate hidden>
@@ -4871,11 +4900,216 @@ async function orFile(format) {
 for (const [id, fmt] of [["#or_dl_3mf", "3mf"], ["#or_dl_zip", "zip"], ["#or_dl_stl", "stl"]])
   $(id).onclick = () => busy($(id), "Making it...", async () => { const b = await orFile(fmt); if (b) saveBlob(b, orName(fmt)); });
 $("#or_quote").onclick = () => busy($("#or_quote"), "Opening...", async () => { const b = await orFile("stl"); if (b) await toQuote([new File([b], orName("stl"))]); });
+// ---------- Printer: slice in this computer's Bambu Studio, send it to the printer at home ----------
+const pr = { info: null, job: null, poll: null, pin: "", panel: null, panelKey: "" };
+try { pr.pin = sessionStorage.getItem("enclosure.printerpin") || ""; } catch {}
+const prSrc = () => $("input[name=pr_src]:checked").value;
+function prPlateCount() { const b = plateBody(); return (b.box ? 1 : 0) + b.parts.length + b.cases.length + b.customs.length; }
+function prSrcShow() {
+  const s = prSrc();
+  $("#pr_filebox").hidden = s !== "file"; $("#pr_osbox").hidden = s !== "onshape"; $("#pr_platebox").hidden = s !== "plate";
+  if (s === "plate") { const n = prPlateCount(); $("#pr_platesay").textContent = n ? `Uses the ${n} thing${n === 1 ? "" : "s"} on the Print tab's plate.` : "The Print tab's plate is empty: add a box or parts to it first."; }
+}
+for (const r of $$("input[name=pr_src]")) r.onchange = prSrcShow;
+function prOptions(sel, list, want) {
+  sel.replaceChildren(...list.map(p => h("option", { value: p.name, selected: p.name === want }, p.mine ? `${p.name} (yours)` : p.name)));
+}
+async function prLoad(machine) {
+  const res = await fetch("api/printer/info" + (machine ? "?machine=" + encodeURIComponent(machine) : ""));
+  pr.info = await res.json();
+  const p = pr.info.presets;
+  if (!pr.info.slicer || !p) {
+    for (const id of ["#pr_machine", "#pr_process", "#pr_filament"]) $(id).replaceChildren();
+    $("#pr_presetsay").textContent = "Bambu Studio isn't installed on the computer this site runs on, so it can't slice here.";
+    $("#pr_slice").disabled = true; return;
+  }
+  $("#pr_slice").disabled = false;
+  let keep = {};
+  try { keep = JSON.parse(localStorage.getItem("enclosure.printerpresets") || "{}"); } catch {}
+  prOptions($("#pr_machine"), p.machines, p.machine);
+  const has = (list, n) => list.some(x => x.name === n);
+  prOptions($("#pr_process"), p.processes, has(p.processes, keep.process) ? keep.process : p.default_process);
+  prOptions($("#pr_filament"), p.filaments, has(p.filaments, keep.filament) ? keep.filament : p.default_filament);
+  const os = pr.info.onshape;
+  $("#pr_s_onshape").disabled = os === "off";
+  if (os === "oauth") {
+    let me = {}; try { me = await (await fetch("api/onshape/me")).json(); } catch {}
+    $("#pr_ossay").replaceChildren(me.connected ? `Exports as ${me.name || "your Onshape account"}. ` : h("a", { href: "api/onshape/login?next=/" }, "Connect your Onshape account first. "),
+      "Every body in the Part Studio goes on the plate, standing the way it's modelled (Onshape's Z is up).");
+  } else if (os === "off") $("#pr_ossay").textContent = "Onshape isn't set up on this server (ONSHAPE_ACCESS_KEY and ONSHAPE_SECRET_KEY).";
+}
+$("#pr_machine").onchange = () => prLoad($("#pr_machine").value);
+for (const id of ["#pr_process", "#pr_filament"]) $(id).onchange = () => {
+  try { localStorage.setItem("enclosure.printerpresets", JSON.stringify({ process: $("#pr_process").value, filament: $("#pr_filament").value })); } catch {}
+};
+async function prOpen() {
+  showView(null); empty(""); prSrcShow();
+  if (!pr.info) await prLoad();
+  prJobs();
+  prShow();
+}
+const prTime = s => { const m = Math.round(s / 60); return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`; };
+const prBusy = j => ["preparing", "queued", "slicing", "sending"].includes(j?.state);
+async function prJobs() {
+  try {
+    const { jobs } = await (await fetch("api/printer/jobs")).json();
+    $("#pr_jobs").replaceChildren(...(jobs.length ? jobs.slice(0, 8).map(j => h("div", { class: "links", style: "align-items:center;margin:2px 0" },
+      h("button", { class: "plain", type: "button", onclick: () => prPick(j.id) }, j.name),
+      h("span", { class: "hint", style: "margin:0" }, `${j.state}${j.result ? ", " + prTime(j.result.seconds) + ", " + j.result.grams + " g" : ""}`))) : [h("p", { class: "hint" }, "Nothing sliced yet.")]));
+  } catch {}
+}
+async function prPick(id) {
+  const res = await fetch("api/printer/jobs/" + id);
+  if (!res.ok) { $("#pr_say").textContent = await errorOf(res); return; }
+  pr.job = await res.json(); prShow(); prWatch();
+}
+function prWatch() {
+  clearTimeout(pr.poll);
+  if (!prBusy(pr.job)) return;
+  pr.poll = setTimeout(async () => {
+    try { const res = await fetch("api/printer/jobs/" + pr.job.id); if (res.ok) { pr.job = await res.json(); if (tab === "printer") prShow(); } } catch {}
+    if (prBusy(pr.job)) prWatch(); else prJobs();
+  }, 2000);
+}
+$("#pr_slice").onclick = () => busy($("#pr_slice"), "Starting...", async () => {
+  const fd = new FormData(), s = prSrc();
+  if (s === "file") { const f = $("#pr_file").files[0]; if (!f) { $("#pr_say").textContent = "Pick a file first."; return; } fd.append("file", f); }
+  else if (s === "onshape") { const u = $("#pr_osurl").value.trim(); if (!u) { $("#pr_say").textContent = "Paste the Part Studio's link first."; return; } fd.append("onshape_url", u); }
+  else { if (!prPlateCount()) { $("#pr_say").textContent = "The print plate is empty."; return; } fd.append("plate", JSON.stringify(plateBody())); }
+  for (const [k, id] of [["machine", "#pr_machine"], ["process", "#pr_process"], ["filament", "#pr_filament"], ["name", "#pr_name"]]) fd.append(k, $(id).value);
+  fd.append("orient", $("#pr_orient").checked ? "1" : "0");
+  const res = await fetch("api/printer/slice", { method: "POST", body: fd });
+  if (!res.ok) { $("#pr_say").textContent = await errorOf(res); return; }
+  $("#pr_say").textContent = "";
+  pr.job = (await res.json()).job; prShow(); prWatch(); prJobs();
+});
+function prPinBox() {
+  const inp = h("input", { type: "password", inputmode: "numeric", autocomplete: "off", value: pr.pin, placeholder: "Printer PIN", style: "width:9em" });
+  const say = h("span", { class: "hint", style: "margin:0" });
+  const btn = h("button", { class: "plain", type: "button", onclick: async () => {
+    const res = await fetch("api/printer/pin", { method: "POST", headers: { "X-Printer-Pin": inp.value } });
+    if (!res.ok) { say.textContent = await errorOf(res); return; }
+    pr.pin = inp.value; try { sessionStorage.setItem("enclosure.printerpin", pr.pin); } catch {}
+    pr.panel = null; prShow();
+  } }, "Unlock");
+  return h("div", { class: "links", style: "align-items:center" }, inp, btn, say);
+}
+const prHead = () => ({ "X-Printer-Pin": pr.pin });
+async function prCall(url, opts = {}) {
+  const res = await fetch(url, { ...opts, headers: { ...(opts.headers || {}), ...prHead() } });
+  if (res.status === 401) { pr.pin = ""; try { sessionStorage.removeItem("enclosure.printerpin"); } catch {} }
+  return res;
+}
+function prStatusLine(st) {
+  if (!st.online) return "The printer didn't answer.";
+  const bits = [st.state.toLowerCase()];
+  if (st.job && !st.can_print) bits.push(st.job);
+  if (st.percent != null && !st.can_print) bits.push(`${st.percent}%`);
+  if (st.minutes_left && !st.can_print) bits.push(`${prTime(st.minutes_left * 60)} left`);
+  if (st.layers) bits.push(`layer ${st.layer} of ${st.layers}`);
+  if (st.nozzle != null) bits.push(`nozzle ${Math.round(st.nozzle)}°C`);
+  if (st.bed != null) bits.push(`bed ${Math.round(st.bed)}°C`);
+  if (st.errors?.length) bits.push(`${st.errors.length} warning${st.errors.length === 1 ? "" : "s"} on the printer`);
+  return "Printer: " + bits.join(", ");
+}
+function prPrinterPanel() {
+  const info = pr.info?.printer;
+  if (!info?.configured) return h("p", { class: "hint" }, "To print from here, set the printer up on the server (see the README, \"Printing from the page\"). You can still download the sliced file.");
+  if (!info.control) return h("p", { class: "hint" }, "Printing from the page is off until BAMBU_PRINT_PIN is set on the server. You can still download the sliced file.");
+  if (!pr.pin) return h("div", {}, h("p", { class: "hint" }, `Enter the printer PIN to see and run the ${info.name}.`), prPinBox());
+  const statusEl = h("p", { class: "hint" }, "Checking the printer...");
+  const cam = h("img", { alt: "The printer's camera", style: "display:none;max-width:100%;border-radius:6px;margin:6px 0" });
+  const say = h("span", { class: "hint", style: "margin:0" });
+  let last = null;
+  const refresh = async () => {
+    const res = await prCall("api/printer/status");
+    if (!res.ok) { statusEl.textContent = await errorOf(res); if (!pr.pin) { pr.panel = null; prShow(); } return; }
+    last = await res.json(); statusEl.textContent = prStatusLine(last);
+    printBtn && (printBtn.disabled = !last.can_print);
+  };
+  const snap = async () => {
+    const res = await prCall("api/printer/camera");
+    if (!res.ok) { say.textContent = await errorOf(res); return; }
+    if (cam.src) URL.revokeObjectURL(cam.src);
+    cam.src = URL.createObjectURL(await res.blob()); cam.style.display = "block"; say.textContent = "";
+  };
+  const ctl = action => async () => {
+    if (action === "stop" && !confirm("Stop the print? It can't be resumed.")) return;
+    const res = await prCall("api/printer/control", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action }) });
+    if (!res.ok) { say.textContent = await errorOf(res); return; }
+    last = await res.json(); statusEl.textContent = prStatusLine(last);
+  };
+  // What to print with: one slot per filament the plate uses.
+  const j = pr.job, ready = j && (j.state === "sliced" || j.state === "sent") && j.result;
+  let printBtn = null; const clear = h("input", { type: "checkbox" });
+  const slotSel = {};
+  const parts = [h("b", {}, info.name), statusEl,
+    h("div", { class: "links" }, h("button", { class: "plain", type: "button", onclick: refresh }, "Refresh"),
+      h("button", { class: "plain", type: "button", onclick: ev => busy(ev.currentTarget, "Looking...", snap) }, "Camera picture"),
+      h("button", { class: "plain", type: "button", onclick: ctl("pause") }, "Pause"), h("button", { class: "plain", type: "button", onclick: ctl("resume") }, "Resume"),
+      h("button", { class: "plain", type: "button", onclick: ctl("stop") }, "Stop"), say), cam];
+  if (ready) {
+    const docks = pr.info.docks, h3c = info.model === "h3c";
+    const rows = j.result.filaments.map(f => {
+      const sel = h("select", {}, ...(h3c ? [] : [h("option", { value: "0" }, "External spool")]),
+        ...Array.from({ length: docks }, (_, i) => h("option", { value: String(i + 1), selected: i + 1 === f.id }, h3c ? `Dock ${i + 1}` : `AMS ${Math.floor(i / 4) + 1} slot ${i % 4 + 1}`)));
+      slotSel[f.id] = sel;
+      return h("label", { class: "f" }, h("span", {}, h("span", { style: `display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;background:${f.color || "#999"}` }),
+        `Filament ${f.id}${f.type ? " (" + f.type + ")" : ""}: ${f.grams} g from`), sel);
+    });
+    const lev = h("input", { type: "checkbox", checked: true }), lapse = h("input", { type: "checkbox" });
+    const out = h("span", { class: "hint", style: "margin:0" });
+    printBtn = h("button", { class: "go", type: "button", disabled: true, onclick: () => busy(printBtn, "Sending...", async () => {
+      if (!clear.checked) { out.textContent = "Confirm the build plate is clear first."; return; }
+      const slots = Object.fromEntries(Object.entries(slotSel).map(([k, s]) => [k, +s.value]));
+      const res = await prCall(`api/printer/jobs/${j.id}/print`, { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ slots, plate_clear: true, bed_leveling: lev.checked, timelapse: lapse.checked }) });
+      if (!res.ok) { out.textContent = await errorOf(res); return; }
+      const r = await res.json(); out.textContent = "Sent. " + prStatusLine(r.printer); statusEl.textContent = prStatusLine(r.printer);
+      clear.checked = false; prPick(j.id); prJobs();
+    }) }, j.state === "sent" ? "Print it again" : "Print it");
+    parts.push(h("hr", { style: "border:none;border-top:1px solid var(--line);margin:10px 0" }), h("b", {}, `Print ${j.name}`), ...rows,
+      h("label", { class: "check" }, clear, " The build plate is clear and ready (check the camera picture)"),
+      h("label", { class: "check" }, lev, " Bed leveling first"), h("label", { class: "check" }, lapse, " Timelapse"),
+      h("div", { class: "links", style: "align-items:center" }, printBtn, out),
+      h("p", { class: "hint" }, "The printer must be in LAN mode with Developer Mode on. Nobody's in the garage to catch a bad start, so watch the first layer on the camera."));
+  }
+  refresh();
+  return h("div", {}, ...parts);
+}
+function prShow() {
+  if (tab !== "printer") return;
+  const j = pr.job, nodes = [];
+  if (!j) { empty("Pick a model and press Slice it. The sliced plate shows here, ready to send to the printer."); }
+  else {
+    empty("");
+    const card = [h("h3", { style: "margin:0 0 4px" }, j.name), h("p", { class: "hint" }, `${j.message}${prBusy(j) ? "..." : ""}`)];
+    for (const n of j.notes || []) card.push(h("p", { class: "hint" }, n));
+    if (j.state === "failed") {
+      if (j.log) card.push(h("details", {}, h("summary", {}, "What Bambu Studio said"), h("pre", { style: "white-space:pre-wrap;font-size:11px;max-height:240px;overflow:auto" }, j.log)));
+    }
+    if (j.result) {
+      const r = j.result;
+      if (r.thumbnail) card.push(h("img", { src: `api/printer/jobs/${j.id}/thumb`, alt: "The sliced plate", style: "max-width:260px;display:block;margin:6px 0;border-radius:6px;background:#222" }));
+      card.push(h("p", {}, `${prTime(r.seconds)}, ${r.grams} g of filament`));
+      if (r.note) card.push(h("p", { class: "hint" }, r.note));
+      card.push(h("div", { class: "links" }, h("a", { class: "plain", href: `api/printer/jobs/${j.id}/file`, download: "" }, "Download .gcode.3mf")));
+    }
+    nodes.push(h("div", { style: "padding:4px 0 10px" }, ...card));
+  }
+  if (pr.info) {
+    const key = `${j?.id}:${j?.state}:${pr.pin ? 1 : 0}`;
+    if (key !== pr.panelKey || !pr.panel) { pr.panelKey = key; pr.panel = prPrinterPanel(); }
+    nodes.push(pr.panel);
+  }
+  report.replaceChildren(...nodes);
+}
+$("#platesend").onclick = () => { $("#pr_s_plate").checked = true; selectTab("printer"); };
 function selectTab(name) {
   tab = name;
   for (const b of $$("[data-tab]")) b.setAttribute("aria-selected", b.dataset.tab === name && (!b.dataset.shape || b.dataset.shape === shapeKind));
   for (const fs of $$("#shapeform fieldset[data-shape]")) fs.hidden = fs.dataset.shape !== shapeKind;
-  printform.hidden = name !== "print"; $("#optform").hidden = name !== "optimize"; $("#stencilform").hidden = name !== "stencil"; $("#ornform").hidden = name !== "ornament";
+  printform.hidden = name !== "print"; $("#optform").hidden = name !== "optimize"; $("#stencilform").hidden = name !== "stencil"; $("#ornform").hidden = name !== "ornament"; $("#printerform").hidden = name !== "printer"; $("#canvas").style.display = name === "printer" ? "none" : "";
   if (name !== "optimize" && tourOn()) tourShow(-1);
   const isBox = BOX_TABS.includes(name);
   if (isBox) lastBox = name;
@@ -4898,6 +5132,7 @@ function selectTab(name) {
   else if (name === "print") { showPlate(); empty(views.print ? "" : "Press Lay it out and slice to see the bed."); showView(views.print); report.replaceChildren(...printNodes); }
   else if (name === "optimize") { optShow(); }
   else if (name === "ornament") { orOpen(); }
+  else if (name === "printer") { prOpen(); }
   else if (name === "stencil") { stShow(); stFontsLoad(); if (!st.made && stMode() === "text") stMake(); }
   else if (name === "custom") { empty(views.custom ? "" : "Describe a part on the Make page to see it here."); showView(views.custom); customReport(); }
   else { showView(null); empty("Your bought box's holes come back as STEP and a drilling template PDF."); report.replaceChildren(); }

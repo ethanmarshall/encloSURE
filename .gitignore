@@ -5,3 +5,4 @@ __pycache__/
 /board/
 *.kicad_prl
 web.log
+.env

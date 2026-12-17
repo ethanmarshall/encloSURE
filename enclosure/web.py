@@ -27,6 +27,27 @@ from starlette.concurrency import run_in_threadpool
 from . import box as boxmod
 from .presets import GLANDS, PRESETS, resolve
 
+def _load_env_file(path: Path) -> None:
+    """Server settings from a .env file beside the code (KEY=VALUE lines, # comments), for the Mac, where
+    the background service has no other place to keep them. Real environment variables win."""
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return
+    for line in lines:
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        key, value = key.strip().removeprefix("export ").strip(), value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"":
+            value = value[1:-1]
+        if key:
+            os.environ.setdefault(key, value)
+
+
+_load_env_file(Path(os.environ.get("ENCLOSURE_ENV_FILE") or Path(__file__).resolve().parent.parent / ".env"))
+
 STATIC = Path(__file__).parent / "static"
 FIELDS = {f.name for f in fields(boxmod.BoxSpec)}
 LISTS = {"cutouts", "vents", "labels", "windows"}
@@ -1823,6 +1844,204 @@ async def from_board(board: UploadFile | None = File(None), pcb: UploadFile | No
                     "warnings": j["warnings"], "findings": j["findings"]}
     except (ValueError, RuntimeError) as e:
         _bad(e)
+
+
+# ---------- Printer: slice with this computer's Bambu Studio and send it to the printer at home ----------
+
+def _printer_pin(request: Request) -> None:
+    """Every call that touches the printer carries the PIN (BAMBU_PRINT_PIN) in X-Printer-Pin."""
+    from . import printer
+    if not printer.control_enabled():
+        raise HTTPException(status_code=403, detail="printing from the page is off on this server: set BAMBU_HOST, BAMBU_SERIAL, "
+                                                    "BAMBU_ACCESS_CODE and BAMBU_PRINT_PIN")
+    if not printer.pin_ok(request.headers.get("x-printer-pin")):
+        import time as _t
+        _t.sleep(2)  # slows guessing
+        raise HTTPException(status_code=401, detail="wrong printer PIN")
+
+
+@app.get("/api/printer/info")
+def printer_info(machine: str = ""):
+    from . import bambu_slice, onshape_push, printer
+    exe, _ = bambu_slice.find_studio()
+    out = {"slicer": bool(exe), "printer": {"configured": printer.configured(), "control": printer.control_enabled(),
+                                            "model": printer.model(), "name": printer.MODELS[printer.model()]},
+           "onshape": onshape_push.mode(), "docks": printer.H3C_DOCKS if printer.model() == "h3c" else 16}
+    if exe:
+        out["presets"] = printer.presets(machine or None)
+    return out
+
+
+@app.post("/api/printer/slice")
+async def printer_slice(request: Request, file: UploadFile | None = File(None), onshape_url: str = Form(""), plate: str = Form(""),
+                        machine: str = Form(...), process: str = Form(...), filament: str = Form(...), orient: int = Form(0),
+                        name: str = Form("")):
+    """Start slicing: an uploaded model, an Onshape Part Studio, or the page's print plate (its JSON)."""
+    from . import printer
+    settings = {"machine": machine, "process": process, "filament": filament, "orient": bool(orient)}
+    picked = [k for k, v in (("file", file is not None and file.filename), ("onshape", onshape_url.strip()), ("plate", plate.strip())) if v]
+    if len(picked) != 1:
+        _bad(ValueError("give one model: a file, an Onshape link or the print plate"))
+    source = picked[0]
+    bed = printer.machine_bed(machine)
+    if source == "file":
+        data = await file.read()
+        job_id, d = printer.new_job(name or file.filename, "file", settings)
+        fname = file.filename
+
+        def make_input(folder):
+            return printer.model_input(folder, fname, data, bed)
+    elif source == "onshape":
+        from . import onshape_push
+        try:
+            onshape_push.parse_link(onshape_url)
+        except ValueError as e:
+            _bad(e)
+        conn = _os_conn(request)
+        if conn is None:
+            _bad(ValueError("Onshape isn't set up on this server"))
+        if conn.oauth and conn.token.get("expires_at", 0) < __import__("time").time() + 900:
+            try:  # a fresh token now, so the export in the background doesn't have to refresh it
+                onshape_push.refresh(conn)
+            except onshape_push.NeedLogin as e:
+                raise HTTPException(status_code=401, detail=str(e)) from None
+        job_id, d = printer.new_job(name or "onshape_part", "onshape", settings)
+        url = onshape_url.strip()
+
+        def make_input(folder):
+            step = folder / "model.step"
+            onshape_push.export_step(url, step, conn=conn)
+            info = printer.step_to_3mf(step, folder / "model.3mf", bed)
+            if info["notes"]:
+                printer._update(folder, notes=info["notes"])
+            return folder / "model.3mf"
+        printer.start(job_id, d, make_input)
+        out = JSONResponse({"job": printer.read_job(job_id)})
+        _os_keep(conn, request, out)
+        return out
+    else:
+        try:
+            body = json.loads(plate)
+            if not isinstance(body, dict):
+                raise ValueError("the print plate didn't come through")
+        except ValueError as e:
+            _bad(e)
+        job_id, d = printer.new_job(name or "print_plate", "plate", settings)
+
+        def make_input(folder):
+            from . import plate as platemod
+            with _PART_LOCK:
+                laid = platemod.make(_plate_items(body), bed)
+            out = folder / "model.3mf"
+            platemod.export_3mf(laid["plates"][0], out)
+            left = sum(len(p) for p in laid["plates"][1:])
+            notes = list(laid["checks"]) + ([f"{left} part{'s' if left != 1 else ''} didn't fit on one plate and were left off"] if left else [])
+            if notes:
+                printer._update(folder, notes=notes)
+            return out
+    printer.start(job_id, d, make_input)
+    return {"job": printer.read_job(job_id)}
+
+
+@app.get("/api/printer/jobs")
+def printer_jobs():
+    from . import printer
+    return {"jobs": printer.list_jobs()}
+
+
+def _job(job_id: str) -> dict:
+    from . import printer
+    try:
+        return printer.read_job(job_id)
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e)) from None
+
+
+@app.get("/api/printer/jobs/{job_id}")
+def printer_job(job_id: str):
+    return _job(job_id)
+
+
+@app.get("/api/printer/jobs/{job_id}/thumb")
+def printer_job_thumb(job_id: str):
+    from . import printer
+    job = _job(job_id)
+    try:
+        return Response(printer.thumbnail(job), media_type="image/png", headers={"Cache-Control": "max-age=3600"})
+    except (KeyError, OSError, TypeError, ValueError, zipfile.BadZipFile):
+        raise HTTPException(status_code=404, detail="no picture for that job") from None
+
+
+@app.get("/api/printer/jobs/{job_id}/file")
+def printer_job_file(job_id: str):
+    from . import printer
+    job = _job(job_id)
+    try:
+        path = printer.sliced_path(job)
+    except ValueError as e:
+        raise HTTPException(status_code=409, detail=str(e)) from None
+    return FileResponse(path, media_type="application/octet-stream", filename=path.name)
+
+
+@app.get("/api/printer/jobs/{job_id}/log")
+def printer_job_log(job_id: str):
+    from . import printer
+    _job(job_id)
+    p = printer._job_dir(job_id) / "slice_log.txt"
+    return Response(p.read_text(encoding="utf-8") if p.exists() else "", media_type="text/plain")
+
+
+@app.post("/api/printer/jobs/{job_id}/print")
+def printer_job_print(job_id: str, body: dict, request: Request):
+    """Copy the sliced job to the printer and start it. body: {slots: {"1": 3}, plate_clear: true, timelapse, bed_leveling}."""
+    from . import printer
+    _printer_pin(request)
+    _job(job_id)
+    try:
+        slots = {int(k): int(v) for k, v in (body.get("slots") or {}).items()}
+        return printer.send(job_id, slots, body)
+    except (ValueError, TypeError) as e:
+        _bad(e if isinstance(e, ValueError) else ValueError(str(e)))
+    except printer.PrinterError as e:
+        raise HTTPException(status_code=502, detail=str(e)) from None
+
+
+@app.post("/api/printer/pin")
+def printer_pin_check(request: Request):
+    _printer_pin(request)
+    return {"ok": True}
+
+
+@app.get("/api/printer/status")
+def printer_status(request: Request):
+    from . import printer
+    _printer_pin(request)
+    try:
+        return printer.status()
+    except printer.PrinterError as e:
+        raise HTTPException(status_code=502, detail=str(e)) from None
+
+
+@app.post("/api/printer/control")
+def printer_control(body: dict, request: Request):
+    from . import printer
+    _printer_pin(request)
+    try:
+        return printer.control(str(body.get("action") or ""))
+    except ValueError as e:
+        _bad(e)
+    except printer.PrinterError as e:
+        raise HTTPException(status_code=502, detail=str(e)) from None
+
+
+@app.get("/api/printer/camera")
+def printer_camera(request: Request):
+    from . import printer
+    _printer_pin(request)
+    try:
+        return Response(printer.camera_jpeg(), media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+    except (printer.PrinterError, OSError) as e:
+        raise HTTPException(status_code=502, detail=str(e)) from None
 
 
 @app.exception_handler(HTTPException)
