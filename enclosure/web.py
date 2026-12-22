@@ -1024,6 +1024,51 @@ async def ornament_file(opts: str = Form("{}"), format: str = Form("3mf"), font_
     return Response(r["files"][format], media_type=kind, headers={"Content-Disposition": f'attachment; filename="ornament.{format}"'})
 
 
+@app.get("/api/hoop")
+def hoop_ready():
+    """The kinds, hoop sizes and default settings for the Hoop tab."""
+    from dataclasses import asdict
+
+    from . import hoop
+    return {"kinds": hoop.KINDS, "sizes": hoop.SIZES, "defaults": asdict(hoop.Hoop())}
+
+
+async def _hoop_run(opts: str, picture: UploadFile | None, font_file: UploadFile | None, files: bool):
+    from . import hoop, stencil
+    try:
+        given = json.loads(opts)
+        if not isinstance(given, dict):
+            raise ValueError
+    except ValueError:
+        raise HTTPException(status_code=400, detail="opts: a JSON object of settings") from None
+    data = await picture.read() if picture is not None else None
+    if data is not None and len(data) > stencil.MAX_BYTES:
+        raise HTTPException(status_code=400, detail=f"the picture is over {stencil.MAX_BYTES // (1024 * 1024)} MB")
+    fdata = await font_file.read() if font_file is not None else None
+    try:
+        o = hoop.options(given)
+        return await run_in_threadpool(hoop.make, o, data, picture.filename if picture is not None else "", fdata, files)
+    except ValueError as e:
+        _bad(e)
+
+
+@app.post("/api/hoop")
+async def hoop_make(opts: str = Form("{}"), picture: UploadFile | None = File(None), font_file: UploadFile | None = File(None)):
+    """An embroidery hoop disc: an STL per colour for the 3D view, a picture and the numbers."""
+    return await _hoop_run(opts, picture, font_file, False)
+
+
+@app.post("/api/hoop/file")
+async def hoop_file(opts: str = Form("{}"), format: str = Form("3mf"), picture: UploadFile | None = File(None),
+                    font_file: UploadFile | None = File(None)):
+    """A hoop download: the 3MF (every copy, a part per colour), one joined STL, or a ZIP of an STL per colour."""
+    if format not in ("3mf", "stl", "zip"):
+        raise HTTPException(status_code=400, detail="format: 3mf, stl or zip")
+    r = await _hoop_run(opts, picture, font_file, True)
+    kind = {"3mf": "model/3mf", "stl": "model/stl", "zip": "application/zip"}[format]
+    return Response(r["files"][format], media_type=kind, headers={"Content-Disposition": f'attachment; filename="hoop.{format}"'})
+
+
 @app.get("/api/stencil")
 def stencil_ready():
     """The fonts and the default settings for the Stencil tab."""

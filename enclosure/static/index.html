@@ -325,6 +325,7 @@
     <button role="tab" aria-selected="false" data-tab="optimize">Optimize</button>
     <button role="tab" aria-selected="false" data-tab="stencil">Stencil</button>
     <button role="tab" aria-selected="false" data-tab="ornament">Ornament</button>
+    <button role="tab" aria-selected="false" data-tab="hoop" title="Embroidery hoop tracing templates, backing discs and fabric guides">Hoop</button>
     <a class="tablink" href="quote/" title="PrintQuote: price and quote 3D prints, sliced with PrusaSlicer">Print quote</a>
     <button role="tab" aria-selected="false" data-tab="guide">Design guide</button>
   </div>
@@ -1249,6 +1250,77 @@
   </fieldset>
 </form>
 
+<form id="hoopform" autocomplete="off" novalidate hidden>
+  <p class="intro">Flat discs for embroidery hoops: a tracing template with the design on it, a plain disc, a backing disc for the back of a finished hoop, or a fabric cutting guide. Sizes are the hoop's size, the one printed on it.</p>
+  <fieldset class="first">
+    <legend>What and how big</legend>
+    <div class="fchips" id="hp_kinds" role="group" aria-label="What to make"></div>
+    <p class="hint" id="hp_kindhint" style="margin:6px 0 0"></p>
+    <div class="grid g2">
+      <label class="f">Hoop size<select id="hp_size"></select></label>
+      <label class="f">Or a size in mm (0 = use the hoop size)<input id="hp_custom" type="number" min="0" max="620" step="0.5" value="0"></label>
+      <label class="f" id="hp_gapbox">Backing: smaller across than the hoop by (mm)<input id="hp_gap" type="number" min="0" max="20" step="0.5" value="3"></label>
+      <label class="f" id="hp_allowbox">Fabric past the hoop, each side (mm)<input id="hp_allow" type="number" min="5" max="80" step="1" value="25"></label>
+      <label class="f">Thickness (layers)<input id="hp_layers" type="number" min="1" max="20" step="1" value="3"></label>
+      <label class="f">Layer height (mm)<input id="hp_lh" type="number" min="0.08" max="0.4" step="0.02" value="0.2"></label>
+      <label class="f">How many<input id="hp_copies" type="number" min="1" max="12" step="1" value="1"></label>
+    </div>
+  </fieldset>
+  <fieldset id="hp_designbox">
+    <legend>Design</legend>
+    <div class="seg" role="radiogroup" aria-label="Design">
+      <input type="radio" name="hp_design" id="hp_d_text" value="text" checked><label for="hp_d_text">Words</label>
+      <input type="radio" name="hp_design" id="hp_d_pic" value="picture"><label for="hp_d_pic">A drawing or picture</label>
+      <input type="radio" name="hp_design" id="hp_d_none" value="none"><label for="hp_d_none">Just the ring</label>
+    </div>
+    <div id="hp_textbox">
+      <label class="f">Text (Enter starts a new line)<textarea id="hp_text" rows="3" maxlength="300">Your Name
+2027</textarea></label>
+      <div class="grid g2">
+        <label class="f">Font<select id="hp_font"></select></label>
+        <label class="f">Line up<select id="hp_align"><option value="center">Centred</option><option value="left">Left</option><option value="right">Right</option><option value="justify">Same width</option></select></label>
+        <div class="f"><span class="lbl">Line spacing <b id="hp_lsv">110 %</b></span><input id="hp_lspace" type="range" min="50" max="250" step="5" value="110" aria-label="Line spacing"></div>
+      </div>
+    </div>
+    <div id="hp_picbox" hidden>
+      <label class="f">Picture (PNG, JPG or a PDF page): dark lines on a light background<input id="hp_pic" type="file" accept="image/*,.pdf"></label>
+      <div class="grid g2">
+        <label class="f">The picture is<select id="hp_fit"><option value="drawing">A drawing with the hoop's circle in it</option><option value="inside">Just the design, fit it inside</option></select></label>
+        <label class="f" id="hp_circlebox">Which circle (1 = the biggest)<input id="hp_circle" type="number" min="1" max="6" step="1" value="1"></label>
+        <label class="f">Threshold (-1 = automatic)<input id="hp_thr" type="number" min="-1" max="255" step="1" value="-1"></label>
+      </div>
+      <label class="check"><input type="checkbox" id="hp_invert"> Light lines on a dark background</label>
+      <p class="hint">With a drawing, its circle becomes the edge of the hoop, so draw the circle and the design together and they come out the right size. If the drawing has several circles, make each one on its own.</p>
+    </div>
+    <div class="grid g2" id="hp_placebox">
+      <div class="f"><span class="lbl">Design size <b id="hp_tsv">80 %</b></span><input id="hp_tsize" type="range" min="20" max="100" step="1" value="80" aria-label="Design size"></div>
+      <div class="f"><span class="lbl">Move it up or down <b id="hp_tyv">0 mm</b></span><input id="hp_ty" type="range" min="-60" max="60" step="0.5" value="0" aria-label="Move the design"></div>
+    </div>
+    <div class="grid g2">
+      <label class="f">Ring line width (mm)<input id="hp_rw" type="number" min="0.4" max="4" step="0.1" value="0.8"></label>
+      <label class="f">Widen lines by (mm)<input id="hp_thicken" type="number" min="0" max="2" step="0.1" value="0"></label>
+    </div>
+    <label class="check"><input type="checkbox" id="hp_ring" checked> A line round the edge (on a fabric guide, where the hoop sits)</label>
+  </fieldset>
+  <fieldset>
+    <legend>Colours and printing</legend>
+    <div class="grid g2">
+      <label class="f" id="hp_stylebox">Lines are<select id="hp_style"><option value="inlay">Their own colour, flat (two filaments)</option><option value="raised">Raised one layer (fine on one filament)</option></select></label>
+      <label class="f" id="hp_lcbox">Line colour<input id="hp_lc" type="color" value="#111111"></label>
+      <label class="f">Disc colour<input id="hp_bc" type="color" value="#ffffff"></label>
+      <label class="f">Printer<select id="hp_printer"><option value="bambu-h3c" selected>Bambu H3C (330 x 320)</option><option value="bambu-x1">Bambu X1 / P1 (256 x 256)</option><option value="prusa-mk4">Prusa MK4 / MK3 (250 x 210)</option><option value="prusa-mini">Prusa Mini (180 x 180)</option><option value="ender-3">Ender 3 (220 x 220)</option><option value="prusa-xl">Prusa XL (360 x 360)</option><option value="voron-350">Voron 350</option></select></label>
+      <label class="f">Plastic<select id="hp_mat"><option>PLA</option><option>PETG</option><option>ABS</option><option>ASA</option></select></label>
+    </div>
+  </fieldset>
+  <div class="actions"><button class="go" type="button" id="hp_go">Make it</button><span class="hint" id="hp_say"></span></div>
+  <fieldset id="hp_out" hidden>
+    <legend>Download</legend>
+    <div class="links"><button class="go" type="button" id="hp_dl_3mf">All copies and colours (3MF)</button><button class="plain" type="button" id="hp_dl_zip">One STL per colour (ZIP)</button>
+      <button class="plain" type="button" id="hp_dl_stl">One piece (STL)</button></div>
+    <div id="hp_how" class="hint"></div>
+  </fieldset>
+</form>
+
 <form id="ornform" autocomplete="off" novalidate hidden>
   <p class="intro">Design a Christmas ornament to print: pick a shape, add a name or a year, and print it in as many colours as you like, up to what your printer holds. The 3D view and the picture update as you go.</p>
   <fieldset class="first">
@@ -1409,6 +1481,7 @@
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin:0 0 12px;max-width:1060px">
     <a class="card" id="quotecard" href="quote/" style="text-decoration:none;margin:0"><b>Price a 3D print</b><span>PrintQuote: drop in STL, 3MF, OBJ or STEP files and get print time, cost and a PDF quote, sliced with PrusaSlicer.</span></a>
     <button class="card" type="button" id="orcard" style="margin:0"><b>Design a Christmas ornament</b><span>Gingerbread, gifts, Santa hats, snow globes, snowmen, gnomes, snowflakes, 3D fluted balls and more, with a name or a year, in up to as many colours as your printer holds.</span></button>
+    <button class="card" type="button" id="hpcard" style="margin:0"><b>Embroidery hoop templates</b><span>A disc the size of the hoop with the design on it to trace onto fabric, from text or a drawing. Also plain discs, backing discs and fabric cutting guides for finishing.</span></button>
     <button class="card" type="button" id="stcard" style="margin:0"><b>Make a stencil</b><span>Type text, or upload a picture, PDF or Word file, and get a printable stencil. Loose middles of letters get bridges automatically.</span></button>
     <button class="card" type="button" id="optcard" style="margin:0"><b>Optimize a part for printing</b><span>An AI print engineer reviews your STL or STEP and recommends changes, each with the reason. Accept, decline or tweak each one.</span></button>
   </div>
@@ -1991,7 +2064,7 @@ scene.add(new THREE.HemisphereLight(0xffffff, 0x666666, 2.2));
 const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(1, 2, 1.5); scene.add(sun);
 const world = new THREE.Group(); world.rotation.x = -Math.PI / 2; scene.add(world);
 const loader = new STLLoader();
-const views = { box: null, fit: null, stock: null, parts: null, shapes: null, custom: null, print: null };
+const views = { box: null, fit: null, stock: null, parts: null, shapes: null, custom: null, print: null, hoop: null };
 let current = null, tab = "box";
 function themeColors() { scene.background = new THREE.Color(getComputedStyle(document.documentElement).getPropertyValue("--view").trim()); }
 themeColors(); matchMedia("(prefers-color-scheme: dark)").addEventListener("change", themeColors);
@@ -4176,17 +4249,20 @@ async function bodyFile(cut, target, fmt) {
   const name = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") || "")?.[1] || `part.${fmt}`;
   return new File([await res.blob()], name);
 }
-const TAB_NAMES = { box: "Boxes", shapes: "Boxes", parts: "Parts", custom: "your described part", stencil: "Stencil", ornament: "Ornament" };
+const TAB_NAMES = { box: "Boxes", shapes: "Boxes", parts: "Parts", custom: "your described part", stencil: "Stencil", ornament: "Ornament", hoop: "Hoop" };
 function sendRefresh() {
-  const v = current, cut = v?.cut, stl = v?.stl, ornamentView = tab === "ornament" && v === views.ornament;
-  const ok = (cut || stl || ornamentView) && ["box", "shapes", "parts", "custom", "stencil", "ornament"].includes(tab);
+  const v = current, cut = v?.cut, stl = v?.stl, ornamentView = !!v && tab === "ornament" && v === views.ornament, hoopView = !!v && tab === "hoop" && v === views.hoop;
+  const ok = (cut || stl || ornamentView || hoopView) && ["box", "shapes", "parts", "custom", "stencil", "ornament", "hoop"].includes(tab);
   $("#sendbar").hidden = !ok; $("#sendsay").textContent = "";
   if (!ok) return;
   const from = TAB_NAMES[tab] || "this page", hasLid = !!v.lid && cut?.api !== "part";
   const say = t => { $("#sendsay").textContent = t; };
   const run = (btn, work) => busy(btn, "Getting it ready...", async () => { try { say(""); await work(); } catch (e) { say(String(e.message || e)); } });
   const btns = [];
-  if (ornamentView) {
+  if (hoopView) {
+    const file = async () => new File([await hpFile("stl")], hpName("stl"));
+    btns.push(h("button", { class: "plain", type: "button", onclick: ev => run(ev.target, async () => toQuote([await file()])) }, "Price it in Print quote"));
+  } else if (ornamentView) {
     const file = async () => new File([await orFile("stl")], orName("stl"));
     btns.push(h("button", { class: "plain", type: "button", onclick: ev => run(ev.target, async () => toOptimize(await file(), from)) }, "Optimize it"));
     btns.push(h("button", { class: "plain", type: "button", onclick: ev => run(ev.target, async () => toQuote([await file()])) }, "Price it in Print quote"));
@@ -4900,6 +4976,132 @@ async function orFile(format) {
 for (const [id, fmt] of [["#or_dl_3mf", "3mf"], ["#or_dl_zip", "zip"], ["#or_dl_stl", "stl"]])
   $(id).onclick = () => busy($(id), "Making it...", async () => { const b = await orFile(fmt); if (b) saveBlob(b, orName(fmt)); });
 $("#or_quote").onclick = () => busy($("#or_quote"), "Opening...", async () => { const b = await orFile("stl"); if (b) await toQuote([new File([b], orName("stl"))]); });
+// ---------- Embroidery hoops: tracing templates, plain discs, backing discs and fabric guides ----------
+const hp = { kind: "template", result: null, seq: 0, timer: 0, ready: false };
+const HP_KINDS = [["template", "Tracing template"], ["blank", "Plain disc"], ["backing", "Backing disc"], ["fabric", "Fabric cutting guide"]];
+const HP_HINTS = {
+  template: "The hoop's size, with the design on it. Lay it under the fabric on a light box or a window and trace.",
+  blank: "A plain disc the size of the hoop.",
+  backing: "A little smaller than the hoop, so it sits inside the inner ring. Trace it onto felt or card for the back of a finished hoop.",
+  fabric: "Bigger than the hoop by the allowance, with a line where the hoop sits. Trace round it to cut the fabric with enough to gather or glue round the back.",
+};
+const hpDesign = () => $("[name=hp_design]:checked").value;
+function hpKinds() {
+  $("#hp_kinds").replaceChildren(...HP_KINDS.map(([k, label]) => {
+    const b = h("button", { type: "button", "aria-pressed": String(hp.kind === k) }, label);
+    b.onclick = () => { hp.kind = k; hpKinds(); hpSoon(true); };
+    return b;
+  }));
+  const lined = hp.kind === "template" || hp.kind === "fabric";
+  $("#hp_kindhint").textContent = HP_HINTS[hp.kind];
+  $("#hp_designbox").hidden = !lined;
+  $("#hp_gapbox").hidden = hp.kind !== "backing"; $("#hp_allowbox").hidden = hp.kind !== "fabric";
+  $("#hp_stylebox").hidden = $("#hp_lcbox").hidden = !lined;
+  hpDesignShow();
+}
+function hpDesignShow() {
+  const d = hpDesign(), drawing = d === "picture" && $("#hp_fit").value === "drawing";
+  $("#hp_textbox").hidden = d !== "text"; $("#hp_picbox").hidden = d !== "picture";
+  $("#hp_placebox").hidden = d === "none" || drawing; $("#hp_circlebox").hidden = !drawing;
+}
+function hpOpts() {
+  const v = id => $(id).value === "" ? undefined : +$(id).value;
+  const fontSel = $("#hp_font").value;
+  return {
+    kind: hp.kind, hoop: +$("#hp_size").value, custom_mm: v("#hp_custom"), layers: v("#hp_layers"), layer_height: v("#hp_lh"), copies: v("#hp_copies"),
+    backing_gap: v("#hp_gap"), allowance: v("#hp_allow"), design: hpDesign(), text: $("#hp_text").value,
+    font: fontSel.startsWith("mine:") ? "upload" : (fontSel || "dancing-script"), align: $("#hp_align").value, line_spacing: +$("#hp_lspace").value / 100,
+    text_size: +$("#hp_tsize").value, text_y: +$("#hp_ty").value, picture_fit: $("#hp_fit").value, picture_circle: v("#hp_circle"),
+    threshold: v("#hp_thr"), invert: $("#hp_invert").checked, ring: $("#hp_ring").checked, ring_width: v("#hp_rw"), thicken: v("#hp_thicken"),
+    style: $("#hp_style").value, line_color: $("#hp_lc").value, back_color: $("#hp_bc").value, printer: $("#hp_printer").value, material: $("#hp_mat").value,
+  };
+}
+function hpForm(extra) {
+  const fd = new FormData();
+  fd.append("opts", JSON.stringify(hpOpts()));
+  const pic = $("#hp_pic").files[0];
+  if (pic && hpDesign() === "picture") fd.append("picture", pic);
+  const fsel = $("#hp_font").value;
+  if (fsel.startsWith("mine:")) { const m = st.mine.find(x => "mine:" + x.id === fsel); if (m) fd.append("font_file", new File([m.data], m.file)); }
+  for (const [k, val] of Object.entries(extra || {})) fd.append(k, val);
+  return fd;
+}
+async function hpMake() {
+  const my = ++hp.seq, say = $("#hp_say");
+  if (hpDesign() === "picture" && !$("#hp_pic").files[0] && (hp.kind === "template" || hp.kind === "fabric")) { say.textContent = "Choose a picture of the design."; return; }
+  say.textContent = "Making it..."; $("#hp_go").disabled = true;
+  try {
+    const res = await fetch("api/hoop", { method: "POST", body: hpForm() });
+    if (my !== hp.seq) return;
+    if (!res.ok) { say.textContent = await errorOf(res); return; }
+    hp.result = await res.json();
+    const col = hx => parseInt(hx.slice(1), 16), [first, ...rest] = hp.result.bodies;
+    views.hoop = makeView({ base: first.stl, baseColor: col(first.color), inlays: rest.map(b => ({ mesh: b.stl, color: col(b.color) })) });
+    views.hoop.stl = null;
+    say.textContent = ""; $("#hp_out").hidden = false;
+    hpShow();
+  } catch (e) { if (my === hp.seq) say.textContent = "Couldn't reach the server: " + (e.message || e); }
+  finally { if (my === hp.seq) $("#hp_go").disabled = false; }
+}
+function hpSoon(now) { clearTimeout(hp.timer); hp.timer = setTimeout(hpMake, now ? 50 : 700); }
+function hpShow() {
+  if (tab !== "hoop") return;
+  if (views.hoop) { empty(""); showView(views.hoop); } else { showView(null); empty("Your hoop disc shows here."); }
+  const r = hp.result;
+  if (!r) { report.replaceChildren(); return; }
+  const two = r.filaments > 1 && hpOpts().style === "inlay";
+  $("#hp_how").replaceChildren(
+    two ? h("p", { style: "margin:6px 0" }, h("b", {}, "Two filaments: "), "open the 3MF. Each copy loads as one object with a part per colour, already set to filaments 1 and 2; load those colours in those slots.") : null,
+    r.swap_layer ? h("p", { style: "margin:6px 0" }, h("b", {}, "On one filament: "), `print the one-piece STL and change filament at ${r.swap_mm} mm, the start of layer ${r.swap_layer}.`) : null,
+    two ? h("p", { style: "margin:6px 0" }, "On a one-colour printer, switch \"Lines are\" to Raised one layer.") : null,
+    h("p", { style: "margin:6px 0" }, "Print it flat as it is, no supports. Let the plate cool and flex it to pop the disc off."));
+  report.replaceChildren(...[
+    h("div", { class: "dims" }, h("b", {}, `${r.diameter_mm} mm (${r.diameter_in} in) across, ${r.thickness_mm} mm thick`),
+      `, ${r.copies > 1 ? r.copies + " copies, " : ""}about ${r.grams} g`, r.letter_mm ? `, capital letters ${r.letter_mm} mm tall` : ""),
+    h("img", { id: "hp_preview", src: "data:image/png;base64," + r.preview, alt: "The disc in your colours", style: "max-width:100%;max-height:420px;display:block;margin:8px 0;background:#dfe5ec;border-radius:8px;padding:10px;box-sizing:border-box" }),
+    ...r.warnings.map(w => msg("warn", w)),
+  ]);
+}
+function hpName(ext) {
+  const first = hpDesign() === "text" ? ($("#hp_text").value.split("\n").find(l => l.trim()) || "").trim() : "";
+  const slug = first.slice(0, 30).replace(/[^\w-]+/g, "-").replace(/^-+|-+$/g, "").toLowerCase();
+  const size = +$("#hp_custom").value > 0 ? `${$("#hp_custom").value}mm` : `${$("#hp_size").value}in`;
+  return `${slug ? slug + "-" : ""}${hp.kind}-${size}-hoop.${ext}`;
+}
+async function hpFile(format) {
+  const res = await fetch("api/hoop/file", { method: "POST", body: hpForm({ format }) });
+  if (!res.ok) { $("#hp_say").textContent = await errorOf(res); return null; }
+  return await res.blob();
+}
+function hpOpen() {
+  hpShow();
+  if (hp.ready) return;
+  hp.ready = true;
+  $("#hp_size").replaceChildren(...[3, 4, 5, 6, 7, 8, 9, 10, 12, 14].map(n => h("option", { value: n }, `${n} in`)));
+  $("#hp_size").value = "4";
+  hpKinds();
+  (async () => {
+    await stFontsLoad();
+    const sel = $("#hp_font");
+    const groups = Object.entries(st.cats).map(([c, label]) => h("optgroup", { label }, ...st.fonts.filter(f => f.category === c).map(f => h("option", { value: f.key }, f.label))));
+    if (st.mine.length) groups.push(h("optgroup", { label: "Yours (from Stencil)" }, ...st.mine.map(m => h("option", { value: "mine:" + m.id }, m.name))));
+    sel.replaceChildren(...groups); sel.value = "dancing-script";
+    fontPicker(sel, { sample: () => ($("#hp_text").value.split("\n").find(t => t.trim()) || "").trim().slice(0, 22) || "Your Name", mine: true });
+    hpMake();
+  })();
+}
+for (const r of $$("[name=hp_design]")) r.addEventListener("change", () => { hpDesignShow(); hpSoon(true); });
+$("#hp_fit").addEventListener("change", hpDesignShow);
+$("#hp_text").addEventListener("input", () => { $("#hp_font")._fp?.refresh(); hpSoon(); });
+$("#hp_tsize").addEventListener("input", () => { $("#hp_tsv").textContent = $("#hp_tsize").value + " %"; hpSoon(); });
+$("#hp_ty").addEventListener("input", () => { $("#hp_tyv").textContent = $("#hp_ty").value + " mm"; hpSoon(); });
+$("#hp_lspace").addEventListener("input", () => { $("#hp_lsv").textContent = $("#hp_lspace").value + " %"; hpSoon(); });
+for (const id of ["#hp_size", "#hp_custom", "#hp_gap", "#hp_allow", "#hp_layers", "#hp_lh", "#hp_copies", "#hp_font", "#hp_align", "#hp_pic", "#hp_fit",
+  "#hp_circle", "#hp_thr", "#hp_invert", "#hp_ring", "#hp_rw", "#hp_thicken", "#hp_style", "#hp_lc", "#hp_bc", "#hp_printer", "#hp_mat"])
+  $(id).addEventListener("change", () => hpSoon(true));
+$("#hp_go").onclick = () => hpMake();
+for (const [id, fmt] of [["#hp_dl_3mf", "3mf"], ["#hp_dl_zip", "zip"], ["#hp_dl_stl", "stl"]])
+  $(id).onclick = () => busy($(id), "Making it...", async () => { const b = await hpFile(fmt); if (b) saveBlob(b, hpName(fmt)); });
 // ---------- Printer: slice in this computer's Bambu Studio, send it to the printer at home ----------
 const pr = { info: null, job: null, poll: null, pin: "", panel: null, panelKey: "" };
 try { pr.pin = sessionStorage.getItem("enclosure.printerpin") || ""; } catch {}
@@ -5128,7 +5330,7 @@ function selectTab(name) {
   tab = name;
   for (const b of $$("[data-tab]")) b.setAttribute("aria-selected", b.dataset.tab === name && (!b.dataset.shape || b.dataset.shape === shapeKind));
   for (const fs of $$("#shapeform fieldset[data-shape]")) fs.hidden = fs.dataset.shape !== shapeKind;
-  printform.hidden = name !== "print"; $("#optform").hidden = name !== "optimize"; $("#stencilform").hidden = name !== "stencil"; $("#ornform").hidden = name !== "ornament"; $("#printerform").hidden = name !== "printer"; $("#canvas").style.display = name === "printer" ? "none" : "";
+  printform.hidden = name !== "print"; $("#optform").hidden = name !== "optimize"; $("#stencilform").hidden = name !== "stencil"; $("#ornform").hidden = name !== "ornament"; $("#hoopform").hidden = name !== "hoop"; $("#printerform").hidden = name !== "printer"; $("#canvas").style.display = name === "printer" ? "none" : "";
   if (name !== "optimize" && tourOn()) tourShow(-1);
   const isBox = BOX_TABS.includes(name);
   if (isBox) lastBox = name;
@@ -5151,6 +5353,7 @@ function selectTab(name) {
   else if (name === "print") { showPlate(); empty(views.print ? "" : "Press Lay it out and slice to see the bed."); showView(views.print); report.replaceChildren(...printNodes); }
   else if (name === "optimize") { optShow(); }
   else if (name === "ornament") { orOpen(); }
+  else if (name === "hoop") { hpOpen(); }
   else if (name === "printer") { prOpen(); }
   else if (name === "stencil") { stShow(); stFontsLoad(); if (!st.made && stMode() === "text") stMake(); }
   else if (name === "custom") { empty(views.custom ? "" : "Describe a part on the Make page to see it here."); showView(views.custom); customReport(); }
@@ -5161,6 +5364,7 @@ $("#boxestab").onclick = () => selectTab(lastBox);
 $("#optcard").onclick = () => selectTab("optimize");
 $("#stcard").onclick = () => selectTab("stencil");
 $("#orcard").onclick = () => selectTab("ornament");
+$("#hpcard").onclick = () => selectTab("hoop");
 $("#tobatt").onclick = ev => { ev.preventDefault(); selectTab("parts"); openPart({ kind: "battery_holder", params: {} }); };
 
 // ---------- Start ----------

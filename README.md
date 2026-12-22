@@ -671,6 +671,31 @@ also a round **3D ball** with fins.
   `grams`, `filaments`, `letter_mm`, `swap_mm`, `swap_layer`, `warnings`.
   `POST /api/ornament/file` (the same plus `format`: 3mf, zip or stl): the file.
 
+### Embroidery hoops
+
+The Hoop tab makes flat discs for embroidery hoops (`enclosure/hoop.py`). Sizes are the hoop's
+nominal size, the one printed on it (3 to 14 in., or any size in mm), which is about the inside of
+the inner ring.
+
+- **Tracing template**: a disc the hoop's size with the design on it. Lay it under the fabric on a
+  light box or a window and trace. The lines are their own colour through the whole thickness, so
+  the disc is flat both sides (two filaments), or raised one layer for a one-colour printer. The
+  design is words in any of the stencil fonts, or a picture.
+- **A drawing with the circle in it**: draw the hoop's circle and the design together, photograph or
+  scan it, and upload it. The circle is found and scaled to the hoop's size, so everything inside
+  comes out where it was drawn. With several circles on one page, "Which circle" picks one (1 is the
+  biggest). A picture without a circle is fitted inside the ring instead.
+- **Plain disc**: just the disc.
+- **Backing disc**: smaller across than the hoop (3 mm by default) so it sits inside the inner ring;
+  trace it onto felt or card for the back of a finished hoop.
+- **Fabric cutting guide**: bigger than the hoop by an allowance each side (25 mm by default), with a
+  line where the hoop sits, for cutting fabric with enough to gather or glue round the back.
+
+Thickness is in layers (3 by default: one layer tears coming off the bed). "How many" lays copies
+out on the bed. Downloads: a 3MF with each copy as one object and a part per colour (filaments 1 and
+2), a ZIP of one STL per colour, or one joined STL. Lines under 0.42 mm are flagged; "Widen lines"
+fattens a fine pen drawing.
+
 ### Stencils
 
 The Stencil tab turns text, a picture or a document into a flat plate with the shapes cut through
