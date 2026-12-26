@@ -2564,7 +2564,7 @@ function openPart(part) {
   }
   if (files) { const keep = {}; for (const el of $$("#pfields input, #pfields select")) if (el.type !== "file") keep[el.name] = el.type === "checkbox" ? el.checked : el.value;
     partFields(); for (const [n, v] of Object.entries(keep)) { const el = partform.elements[n]; if (el) { if (el.type === "checkbox") el.checked = v; else el.value = v; } } }
-  syncFinish();
+  syncFinish(); syncWhen();
   partPreview();
 }
 // ---------- My presets (this browser) ----------
@@ -3566,6 +3566,29 @@ function partFields() {
       h("summary", {}, "Finishing: edge chamfers, engraving, fit test"), h("div", { class: "grid" }, fin)));
     syncFinish();
   }
+  if (k.presets) {
+    // Ready-made starting points: picking one fills in the settings, all still yours to change.
+    const sel = h("select", { name: "pstart" }, h("option", { value: "" }, "Pick one to fill in the settings"), Object.keys(k.presets).map(n => h("option", { value: n }, n)));
+    sel.addEventListener("change", ev => { ev.stopPropagation(); if (sel.value) { fillPart(kindName, k.presets[sel.value]); syncWhen(); partSoon(); } });
+    const lab = field("Start from", sel); lab.style.gridColumn = "1/-1";
+    $("#pfields").prepend(lab);
+  }
+  syncWhen();
+}
+// Settings that only matter for some choices show only with those choices.
+function syncWhen() {
+  const k = PARTS.kinds[partform.elements.kind.value];
+  for (const f of k.fields) {
+    if (!f.when) continue;
+    const el = partform.elements["p_" + f.name]; if (!el) continue;
+    el.closest("label").hidden = !Object.entries(f.when).every(([n, vals]) => vals.includes(partform.elements["p_" + n]?.value));
+  }
+}
+function fillPart(kind, params) {
+  for (const f of PARTS.kinds[kind].fields) {
+    const el = partform.elements["p_" + f.name], v = params[f.name]; if (!el || v === undefined || v === null || f.type === "file") continue;
+    if (f.type === "bool") el.checked = !!v; else if (f.type === "len" && typeof v === "number") { el.value = show(v); el.dataset.mm = String(v); } else if (f.type === "size" && typeof v === "number") el.value = show(v); else el.value = v;
+  }
 }
 // The threads only mean something for screws, nuts and threaded spacers in reference mode (print always has them).
 function partBody() {
@@ -3633,7 +3656,7 @@ async function partPreview() {
 const partSoon = () => { clearTimeout(partTimer); partTimer = setTimeout(partPreview, 350); };
 partform.addEventListener("change", ev => {
   if (ev.target.name === "p_bottom_chamfer") { try { localStorage.setItem("enclosure.foot", String(+len(ev.target).toFixed(3))); } catch {} }
-  if (ev.target.name === "kind" || ev.target.name === "pmode") partFields(); partSoon();
+  if (ev.target.name === "kind" || ev.target.name === "pmode") partFields(); else syncWhen(); partSoon();
 });
 partform.addEventListener("input", partSoon);
 partform.addEventListener("submit", async ev => {
@@ -3764,7 +3787,8 @@ fetch("api/parts").then(r => r.json()).then(c => {
   partform.elements.kind.value = "screw";
   showPresets(); showMake();
   partform.elements.pmaterial.replaceChildren(...c.materials.map(m => h("option", { value: m, selected: m === "PETG" }, m)));
-  partFields(); partPreview();
+  const want = /#part=([a-z0-9_]+)/.exec(location.hash)?.[1];      // a link straight to one part
+  if (want && c.kinds[want]) openPart({ kind: want, params: {} }); else { partFields(); partPreview(); }
 }).catch(() => {});
 
 // ---------- Tabs ----------
@@ -5178,7 +5202,7 @@ fetch("api/presets").then(r => r.json()).then(p => {
 });
 sync();
 rememberPrinter(); showPresets();
-if (/#case=/.test(location.hash)) openCaseLink(); else if (/#flush=/.test(location.hash)) openFlushLink(); else if (!/#d=/.test(location.hash)) selectTab("make");   // start on the list of things to make, unless a shared design was opened
+if (/#case=/.test(location.hash)) openCaseLink(); else if (/#flush=/.test(location.hash)) openFlushLink(); else if (/#part=/.test(location.hash)) selectTab("parts"); else if (!/#d=/.test(location.hash)) selectTab("make");   // start on the list of things to make, unless a shared design was opened
 </script>
 <script>
 // On a phone: buttons to jump between the 3D view (at the top) and the settings under it.

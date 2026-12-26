@@ -1361,7 +1361,9 @@ KINDS.update(_useful.KINDS)
 KINDS.update(_more.KINDS)
 from . import turning as _turning  # noqa: E402
 KINDS.update(_turning.KINDS)
-PRINTED_ONLY |= set(_useful.KINDS) | set(_more.KINDS) | set(_turning.KINDS) | {"thumbscrew"}
+from . import dust as _dust  # noqa: E402
+KINDS.update(_dust.KINDS)
+PRINTED_ONLY |= set(_useful.KINDS) | set(_more.KINDS) | set(_turning.KINDS) | set(_dust.KINDS) | {"thumbscrew"}
 
 # What each part is filed under on the page, and other words people look for it by.
 GROUPS = {
@@ -1400,6 +1402,7 @@ WORDS = {
 }
 WORDS.update(_more.WORDS)
 WORDS.update(_turning.WORDS)
+WORDS.update(_dust.WORDS)
 GROUP_OF = {k: g for g, ks in GROUPS.items() for k in ks}
 RANK = {k: i for ks in GROUPS.values() for i, k in enumerate(ks)}       # the order within a group
 
@@ -1492,6 +1495,7 @@ FIT_TESTS = {
     "rc_wheel": ("fit", lambda p, r: (0, 0, max(_mm(p["hex"]) * 0.58 + 2.5, _mm(p["axle_d"]) / 2 + 3.5),
                                       r["info"]["width"] - r["info"]["mounting_face_from_inner_edge"] - 1.6, float(p["hex_depth"]) + 1.6)),
     "spur_gear": ("clearance", lambda p, r: (0, 0, float(p["bore_d"]) / 2 + 4.0, None, 6.0)),
+    "dust_connector": ("fit", _dust.fit_region),
     "cell_pack_holder": ("fit", lambda p, r: (r["info"]["centres"][0][0], r["info"]["centres"][0][1], r["info"]["pocket"] / 2 + 1.6, None, 6.0)),
 }
 
@@ -1761,13 +1765,13 @@ def catalog() -> dict:
         ("dowel", "fit"): ["press", "slip"], ("dowel", "ends"): ["both", "one", "none"], ("snap_ring", "type"): ["external", "internal"],
         ("snap_ring", "size"): sorted(set(RINGS_EXTERNAL) | set(RINGS_INTERNAL)),
         ("thumbscrew", "style"): list(THUMB_STYLES),
-        **_useful.CHOICES, **_more.CHOICES, **_turning.CHOICES,
+        **_useful.CHOICES, **_more.CHOICES, **_turning.CHOICES, **_dust.CHOICES,
     }
     out = {}
     for kind, (fn, label, defaults) in KINDS.items():
         fields = []
         for name, default in defaults.items():
-            lab, typ = KIND_LABELS.get((kind, name)) or _useful.KIND_LABELS.get((kind, name)) or _more.KIND_LABELS.get((kind, name)) or _turning.KIND_LABELS.get((kind, name)) or LABELS.get(name, (name.replace("_", " ").capitalize(), "len"))
+            lab, typ = KIND_LABELS.get((kind, name)) or _useful.KIND_LABELS.get((kind, name)) or _more.KIND_LABELS.get((kind, name)) or _turning.KIND_LABELS.get((kind, name)) or _dust.KIND_LABELS.get((kind, name)) or LABELS.get(name, (name.replace("_", " ").capitalize(), "len"))
             opts = choices.get((kind, name))
             if name == "wire":
                 opts = list(WIRE)
@@ -1776,6 +1780,8 @@ def catalog() -> dict:
             f = {"name": name, "label": lab, "type": "select" if opts else typ, "default": default}
             if opts:
                 f["options"] = opts
+            if (kind, name) in _dust.WHEN:                 # only shown when another setting has one of these values
+                f["when"] = _dust.WHEN[(kind, name)]
             if name == "size" and kind != "snap_ring":
                 f["options"] = SIZES_METRIC + SIZES_INCH
                 f["type"] = "text"
@@ -1796,6 +1802,7 @@ def catalog() -> dict:
         if "engrave_text" not in params and "text" not in params and not any(f["name"] == "engrave_text" for f in fields):
             fields.append({"name": "engrave_text", "label": "Words cut into the top (a size, a part number, a name)", "type": "text", "default": "", "options": []})
         out[kind] = {"label": label, "fields": fields, "printed_only": kind in PRINTED_ONLY,
+                     "presets": _dust.PRESETS if kind == "dust_connector" else None,
                      "modes": "mode" in params, "material": "material" in params,
                      "doc": " ".join((fn.__doc__ or "").strip().split("\n\n")[0].split()),
                      "group": GROUP_OF.get(kind, "Other"), "words": WORDS.get(kind, ""), "rank": RANK.get(kind, 999)}

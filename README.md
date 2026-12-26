@@ -441,6 +441,12 @@ assembly, CAD workflow, sheet metal (with RMFG's published limits) and moulding.
   files), and can have the corners you hold rounded.
 - **Bottom edge chamfer on any part**: a 45 degree chamfer on the edge that sits on the bed, against
   elephant's foot (`bottom_chamfer`, 0.4 is usual). The page remembers the last one you set.
+- **Magnetic dust connectors** (`enclosure/dust.py`): quick-change dust collection. The hose half screws
+  onto the bare vacuum hose and stays there; each tool gets a tool half, and magnets pull them together.
+  The tool end slips over or inside a round or rectangular port (split with an M4 pinch screw if you
+  like), pushes inside a hose, screws down as a flat plate, or is closed off as a plug; straight or a 30,
+  45 or 90 degree elbow. Starting points fill in the settings. Magnets are sealed in at a pause (the
+  notes give its height) or glued into open pockets. `#part=dust_connector` opens it.
 - **Funnels and hose adapters**: a funnel to a neck size; an adapter between two hose or port sizes.
 - **Panels for trainers**: a labelled test-point or jack plate, a panel bezel, a terminal cover.
 - **Pocket tray for the hinged case**: one lift-out tray with a pocket for each thing

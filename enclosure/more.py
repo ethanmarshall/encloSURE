@@ -1678,7 +1678,7 @@ GROUPS = {
     "T-slot extrusion": ["extrusion_offset_jig", "extrusion_freehand_jig", "extrusion_alignment_jig", "extrusion_end_cap", "extrusion_bracket",
                          "extrusion_cable_guide", "extrusion_panel_clip", "extrusion_handle", "extrusion_foot"],
     "Jigs": ["shelf_pin_jig", "clamp_square", "centre_finder", "setup_blocks", "vise_jaws"],
-    "Funnels and hoses": ["funnel", "hose_adapter", "hose_barb"],
+    "Dust collection and hoses": ["dust_connector", "hose_adapter", "hose_barb", "funnel"],
     "Panels and trainers": ["test_point_plate", "panel_bezel", "terminal_cover"],
 }
 WORDS = {
