@@ -468,6 +468,7 @@ assembly, CAD workflow, sheet metal (with RMFG's published limits) and moulding.
   lip, a lid that snaps onto ball-and-socket hinges and opens right over, and separate latch tabs
   that pivot on the lid and click onto the tray on sprung arms. Dividers in the tray with matching
   ribs under the lid. Hinges and latches are counted from the length, or set by hand.
+  A big 32 mm latch is used wherever the tray is deep enough, and `latch_pull` sets how tight it holds the lid.
 - **Gridfinity feet**: a Quick box can stand on Gridfinity feet (with magnet or screw holes) so it
   drops into a Gridfinity baseplate; one button grows its footprint to fill whole grid units.
 - **Magnets**: round pockets for disc magnets in the floor, lid or a wall, open to the outside or the

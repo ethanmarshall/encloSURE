@@ -978,6 +978,8 @@
       <label class="f">Corner radius<span class="unit" data-unit="mm"><input name="cs_r" type="number" min="0.6" step="0.5" value="3"></span></label>
       <label class="f">Hinges (0: automatic)<input name="cs_hinges" type="number" min="0" max="6" step="1" value="0"></label>
       <label class="f">Latches (0: automatic)<input name="cs_latches" type="number" min="0" max="6" step="1" value="0"></label>
+      <label class="f">Latch size<select name="cs_latsize"><option value="auto" selected>Automatic</option><option value="big">Big</option><option value="small">Small</option></select></label>
+      <label class="f">Latch pull (0: usual 0.55; higher is tighter)<span class="unit" data-unit="mm"><input name="cs_latpull" type="number" min="0" max="0.9" step="0.05" value="0"></span></label>
     </div>
     <label class="check"><input type="checkbox" name="cs_ribs" checked> Ribs under the lid over the dividers (keeps small parts in their pockets)</label>
     <p class="hint" style="margin-top:10px">What goes inside. Open the one you want and leave the rest shut.</p>
@@ -3104,7 +3106,7 @@ function openCaseLink() {
 function caseBody() {
   const e = shapeform.elements, n = k => Math.round(num(e[k].value) || 0);
   return { size: [len(e.cs_l), len(e.cs_w), len(e.cs_h)], lid_depth: len(e.cs_lid), wall: len(e.cs_wall), floor: len(e.cs_floor),
-    corner_radius: len(e.cs_r), hinges: n("cs_hinges"), latches: n("cs_latches"), dividers_x: n("cs_dx"), dividers_y: n("cs_dy"),
+    corner_radius: len(e.cs_r), hinges: n("cs_hinges"), latches: n("cs_latches"), latch_size: e.cs_latsize.value, latch_pull: len(e.cs_latpull) || 0, dividers_x: n("cs_dx"), dividers_y: n("cs_dy"),
     lid_ribs: e.cs_ribs.checked, insert_cols: n("cs_ic"), insert_rows: n("cs_ir"), insert_layers: +e.cs_il.value, insert_wall: len(e.cs_iw),
     insert_bins: e.cs_ibins.value.trim(), insert_fill: e.cs_ifill.checked, insert_scoop: e.cs_iscoop.checked, insert_label: e.cs_ilabel.checked,
     insert_pockets: e.cs_pk.value.trim(), pocket_depth: len(e.cs_pkd),
@@ -3182,7 +3184,7 @@ function applyCase(b) {
   if (b.lid_text != null) { e.cs_lt.value = b.lid_text; if (b.lid_text.trim()) $("#cs_textopt").open = true; }
   if (b.lid_font) csFonts(b.lid_font);
   if (b.lid_text_style) e.cs_ls.value = b.lid_text_style;
-  L("cs_lsz", b.lid_text_size); L("cs_ld", b.lid_text_depth); L("cs_labsz", b.label_size || 0);
+  L("cs_lsz", b.lid_text_size); L("cs_ld", b.lid_text_depth); L("cs_labsz", b.label_size || 0); L("cs_latpull", b.latch_pull || 0); e.cs_latsize.value = b.latch_size || "auto";
   for (const [k, f] of [["cs_hinges", "hinges"], ["cs_latches", "latches"], ["cs_dx", "dividers_x"], ["cs_dy", "dividers_y"], ["cs_ic", "insert_cols"],
                         ["cs_ir", "insert_rows"], ["cs_il", "insert_layers"], ["cs_ibins", "insert_bins"],
                         ["cs_gc", "grid_cols"], ["cs_gr", "grid_rows"], ["cs_gh", "grid_height"], ["cs_gbins", "grid_bins"]]) if (b[f] != null) e[k].value = b[f];

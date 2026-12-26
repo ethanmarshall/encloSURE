@@ -42,6 +42,10 @@ SOCKET_EXTRA = 0.15       # a socket's radius over its ball's
 CATCH_MIN = 13.0   # pivot to catch, at least
 TAIL = 10.0        # the tab runs this far past the catch (the sprung arms' roots and the finger lip)
 PRELOAD = 0.45     # the catch sockets sit this far low, so the latch pulls the lid down
+# The big latch, used wherever the tray is deep enough for it: wider, with longer sprung arms and a deeper catch.
+BIG_W, BIG_TAIL, BIG_CATCH, BIG_ARM = 32.0, 14.0, 15.0, 3.2
+BIG_BALL = (7.0, 1.3)     # 1 mm into its socket
+PULL = 0.55        # how far a shut latch pulls the lid down past the play in its balls, unless told
 RIB = 1.2          # dividers and lid ribs
 
 
@@ -59,6 +63,8 @@ class Case:
     corner_radius: float = 3.0
     hinges: int = 0            # 0 picks by length
     latches: int = 0           # 0 picks by length
+    latch_size: str = "auto"   # auto (big where the tray is deep enough) | big | small
+    latch_pull: float = 0.0    # how tight the latches pull the lid down, mm past the play in the joint; 0 for the usual 0.55
     dividers_x: int = 0        # walls across the tray, splitting its length
     dividers_y: int = 0        # walls along the tray, splitting its width
     lid_ribs: bool = True      # ribs under the lid over the dividers, so small parts stay in their pockets
@@ -112,6 +118,10 @@ class Case:
         for n, what in ((self.hinges, "hinges"), (self.latches, "latches")):
             if not 0 <= int(n) <= 6:
                 raise ValueError(f"{what}: 0 (automatic) to 6")
+        if self.latch_size not in ("auto", "big", "small"):
+            raise ValueError("latch size: auto, big or small")
+        if not (self.latch_pull == 0 or 0.1 <= float(self.latch_pull) <= 0.9):
+            raise ValueError("latch pull: 0.1 (loose) to 0.9 mm (very tight), or 0 for the usual")
         if not (0 <= int(self.dividers_x) <= 12 and 0 <= int(self.dividers_y) <= 12):
             raise ValueError("dividers: 0 to 12 each way")
         if self.sections:
@@ -489,23 +499,23 @@ def lid_text(text: str, font: str, size: float, room: tuple[float, float], depth
     return Pos(0, 0, -depth) * extrude(_polys_to_sketch(g), amount=depth, dir=(0, 0, 1)), h
 
 
-def tab(catch: float = CATCH_MIN):
+def tab(catch: float = CATCH_MIN, width: float = TAB_W, tail: float = TAIL, ball=CATCH_BALL, arm_w: float = 2.4):
     """A latch tab lying flat, as it prints: its outside face on z = 0, the pivot along X through
     (y = 0, z = TAB_T / 2), its length along +Y to the free end."""
-    hw, t = TAB_W / 2, TAB_T
-    end = catch + TAIL
-    body = Pos(0, end / 2, 0) * Box(TAB_W, end, t, align=(Align.CENTER, Align.CENTER, Align.MIN))
-    body += Pos(0, 0, t / 2) * Cylinder(t / 2, TAB_W, rotation=(0, 90, 0))  # the round nose it turns on
+    hw, t = width / 2, TAB_T
+    end = catch + tail
+    body = Pos(0, end / 2, 0) * Box(width, end, t, align=(Align.CENTER, Align.CENTER, Align.MIN))
+    body += Pos(0, 0, t / 2) * Cylinder(t / 2, width, rotation=(0, 90, 0))  # the round nose it turns on
     # The arch between the two pivot lobes, so they can spring in.
-    arch = extrude(RectangleRounded(16.0, 20.0, 3.5), amount=t * 3)
+    arch = extrude(RectangleRounded(width - 9.0, 20.0, 3.5), amount=t * 3)
     body -= Pos(0, 3.7 - 10.0, -t) * arch
     # A notch each side makes a neck for each lobe to bend at.
     for s in (-1, 1):
         notch = extrude(Polygon((s * (hw + 0.1), 3.7), (s * (hw - 3.0), 6.7), (s * (hw + 0.1), 9.7), align=None), amount=t * 3)
         body -= Pos(0, 0, -t) * notch
     # The sprung arms that carry the catch balls: rooted near the free end, free toward the pivot.
-    arm_w, slot = 2.4, 1.0
-    free, root = catch - 2.6, catch + TAIL - 2.5
+    slot = 1.0
+    free, root = catch - 2.6, catch + tail - 2.5
     for s in (-1, 1):
         x_in = hw - arm_w - slot
         body -= Pos(s * (x_in + slot / 2), (free - slot + root) / 2, -t) * Box(slot, root - free + slot, t * 3,
@@ -514,13 +524,20 @@ def tab(catch: float = CATCH_MIN):
         body -= Pos(s * (x_in + (arm_w + slot + 0.2) / 2), free - slot / 2, -t) * Box(arm_w + slot + 0.2, slot, t * 3,
                                                                                     align=(Align.CENTER, Align.CENTER, Align.MIN))
     # The finger lip: the wall side of the free end slopes away so a fingertip gets behind it.
-    body -= _prism_yz([(end - 5.0, t + 0.1), (end + 0.1, t + 0.1), (end + 0.1, 1.2)], -TAB_W, TAB_W)
+    body -= _prism_yz([(end - 5.0, t + 0.1), (end + 0.1, t + 0.1), (end + 0.1, 1.2)], -width, width)
     # The balls, trimmed to the tab's thickness.
-    slab = Pos(0, 0, t / 2) * Box(TAB_W + 10, 400, t)
+    slab = Pos(0, 0, t / 2) * Box(width + 10, 400, t)
     for s in (-1, 1):
         body += _cap(s * hw, s, 0.0, t / 2, PIVOT_BALL) & slab
-        body += _cap(s * hw, s, catch, t / 2, CATCH_BALL) & slab
+        body += _cap(s * hw, s, catch, t / 2, ball) & slab
     return body.clean()
+
+
+def ball_play(ball, extra: float) -> float:
+    """How far a ball can shift sideways in its socket before it bears on the socket's rim."""
+    R, p = ball
+    d = R - p + SIDE
+    return math.sqrt((R + extra) ** 2 - d * d) - math.sqrt(R * R - d * d)
 
 
 SECTION_KINDS = ("space", "holes", "cells")
@@ -954,9 +971,20 @@ def build(c: Case) -> dict:
                  f"and click into their sockets. Don't push it on from above")
 
     # ----- Latches along the front -----
-    l_unit = TAB_W + 2 * SIDE + 2 * CHEEK_W
+    zp = top - TAB_E                         # the tab's pivot
+    small = (TAB_W, TAIL, max(CATCH_MIN, T - TAB_E + 4.5), CATCH_BALL, 2.4)    # the catch must be well under the parting line
+    big = (BIG_W, BIG_TAIL, max(BIG_CATCH, T - TAB_E + 5.5), BIG_BALL, BIG_ARM)
+    hang = lambda k: k[2] + k[1] - (T - TAB_E) + 1.5      # noqa: E731  the tray's height a tab hangs down over
+    slots = lambda k: int((oL - 2 * margin + 4) // (k[0] + 2 * SIDE + 2 * CHEEK_W + 4))      # noqa: E731  how many fit along the front
+    use = big if c.latch_size == "big" or (c.latch_size == "auto" and Hs >= hang(big) and slots(big) >= max(1, int(c.latches))
+                                           ) else small
+    tab_w, tail, catch, catch_ball, arm_w = use
+    # The balls have play in their sockets, and the pull is what's left after it is taken up.
+    pull = float(c.latch_pull) or PULL
+    preload = round(pull + ball_play(PIVOT_BALL, SOCKET_EXTRA) + ball_play(catch_ball, CATCH_EXTRA), 2)
+    l_unit = tab_w + 2 * SIDE + 2 * CHEEK_W
     room_l = int((oL - 2 * margin + 4) // (l_unit + 4))
-    n_l = int(c.latches) or (1 if oL < 100 else 2 if oL < 280 else 3)
+    n_l = int(c.latches) or (1 if oL < 100 else 2 if oL < 220 else 3 if oL < 280 else 4)
     if n_l > room_l:
         if c.latches:
             raise ValueError(f"{n_l} latches don't fit along {oL:g} mm: {room_l} at most")
@@ -965,15 +993,13 @@ def build(c: Case) -> dict:
         raise ValueError(f"the case is too short for a latch: at least {l_unit + 2 * margin - 2 * w:.0f} mm inside")
     if T < 2 * TAB_E + 0.4:
         raise ValueError(f"the lid is too shallow for the latch's pivot: a lid depth of at least {2 * TAB_E + 0.4 - fl:.1f} mm")
-    zp = top - TAB_E                         # the tab's pivot
-    catch = max(CATCH_MIN, T - TAB_E + 4.5)  # pivot to catch: the catch must be well under the parting line
-    need = catch + TAIL - (T - TAB_E) + 1.5  # the tray's height the tab hangs down over
+    need = hang(use)
     if Hs < need:
         raise ValueError(f"the tray is too shallow for the latch tab: it needs {need:.1f} mm from the floor's underside to "
                          f"the parting line and has {Hs:.1f} mm. Make the inside {need - Hs:.1f} mm taller")
     yp = -(yw + TAB_E)
-    gap = TAB_W + 2 * SIDE
-    one = tab(catch)
+    gap = tab_w + 2 * SIDE
+    one = tab(catch, tab_w, tail, catch_ball, arm_w)
     mounted = []
     for xc in _spread(n_l, oL, l_unit, margin):
         for s in (-1, 1):
@@ -983,12 +1009,13 @@ def build(c: Case) -> dict:
             cheek -= _socket(x_in, s, yp, zp, PIVOT_BALL)
             lid += cheek
             post = _block(-1, yw, POST_D, 0.0, Hs, ch, x0, x1, "bottom")
-            post -= _socket(x_in, s, yp, zp - catch - PRELOAD, CATCH_BALL, CATCH_EXTRA)
+            post -= _socket(x_in, s, yp, zp - catch - preload, catch_ball, CATCH_EXTRA)
             tray += post
         mounted.append(Pos(xc, -(yw + TAB_E + TAB_T / 2), zp) * (Rot(-90, 0, 0) * one))
-    notes.append(f"{n_l} latch tab{'s' if n_l > 1 else ''} {TAB_W:g} x {catch + TAIL + TAB_T / 2:g} x {TAB_T:g} mm: each snaps "
-                 f"between two cheeks on the lid and clicks onto two posts on the tray ({CATCH_BALL[1] - SIDE:g} mm catch on "
-                 f"sprung arms, set {PRELOAD:g} mm tight so it pulls the lid down)")
+    notes.append(f"{n_l} latch tab{'s' if n_l > 1 else ''} {tab_w:g} x {catch + tail + TAB_T / 2:g} x {TAB_T:g} mm: each snaps "
+                 f"between two cheeks on the lid and clicks onto two posts on the tray ({catch_ball[1] - SIDE:g} mm catch on "
+                 f"sprung arms, its sockets set {preload:g} mm low: {preload - pull:.2f} mm takes up the play in the balls and the other {pull:g} mm "
+                 f"pulls the lid down tight)")
 
     # ----- Lift-out bins on a grid -----
     inserts, insert_placed = [], []
